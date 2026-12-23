@@ -45,24 +45,28 @@ export class Game {
     if (this.sim) this.applySnap(this.sim.snapshot('local', true));
     this.last = performance.now();
     requestAnimationFrame(this.loop.bind(this));
+    // host keeps the battle running when the page is hidden (phone screen off / other app)
+    if (this.sim) { this.bgLast = performance.now(); this.bg = setInterval(() => { const now = performance.now(); const dt = (now - this.bgLast) / 1000; this.bgLast = now; if (document.hidden && this.running) { this.acc += Math.min(dt, 5) - DT * 0; this.tickSim(0, 60); this.last = now; } }, 250); }
   }
-  destroy() { this.running = false; $('hud').classList.add('hidden'); $('panel').classList.add('hidden'); $('buildBar').classList.add('hidden'); document.body.classList.remove('panel-open'); this.R.r.dispose(); const ctx = $('labels').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999); }
+  destroy() { this.running = false; if (this.bg) clearInterval(this.bg); $('hud').classList.add('hidden'); $('panel').classList.add('hidden'); $('buildBar').classList.add('hidden'); document.body.classList.remove('panel-open'); this.R.r.dispose(); const ctx = $('labels').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999); }
 
   // ---------- loop ----------
   loop(now) {
     if (!this.running) return;
-    const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
-    if (this.sim && !this.paused) {
-      this.acc += dt; let steps = 0;
-      while (this.acc >= DT && steps < 5) { this.sim.step(); this.acc -= DT; steps++; }
-      if (steps) {
-        this.applySnap(this.sim.snapshot('local'));
-        if (this.o.net) { this.netAcc += steps * DT; if (this.netAcc >= 0.5) { this.netAcc = 0; this.o.net(this.sim.snapshot('net')); } }
-      }
-    }
+    const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now; this.bgLast = now;
+    if (this.sim && !this.paused) this.tickSim(dt, 5);
     this.R.frame(dt, (id) => this.groupOf(id));
     this.drawMinimap();
     requestAnimationFrame(this.loop.bind(this));
+  }
+  tickSim(dt, maxSteps) {
+    this.acc += dt; let steps = 0;
+    while (this.acc >= DT && steps < maxSteps) { this.sim.step(); this.acc -= DT; steps++; }
+    if (this.acc > 1) this.acc = 1;
+    if (steps) {
+      this.applySnap(this.sim.snapshot('local'));
+      if (this.o.net) { this.netAcc += steps * DT; if (this.netAcc >= 0.5) { this.netAcc = 0; this.o.net(this.sim.snapshot('net')); } }
+    }
   }
   applySnap(snap) {
     this.snap = snap; this.t = snap.t;
