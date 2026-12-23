@@ -133,3 +133,8 @@ body.panel-open .tip{display:none!important}
 #buildBar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:900px){ #buildBar{bottom:auto;top:calc(46px + env(safe-area-inset-top));max-width:calc(100vw - 20px)} }
 @media (max-width:720px){ #buildBar{top:calc(86px + env(safe-area-inset-top))} }
+/* screens never cut their card on short phones */
+.screen{align-items:flex-start}
+.screen>.menu-card,.screen>.lobby-card{margin:auto}
+#menu{background:linear-gradient(rgba(15,11,7,.35),rgba(15,11,7,.75)),url(assets/menu.jpg) center/cover no-repeat}
+@media (max-height:420px){.menu-card{padding:12px 16px;gap:7px}.menu-card h1{font-size:30px}.menu-card .sub{font-size:15px}.lobby-card{padding:10px 12px;gap:6px}.slot{padding:2px 6px}}

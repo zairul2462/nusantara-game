@@ -129,7 +129,7 @@ function renderLobby() {
   });
   box.querySelectorAll('[data-kick]').forEach(el => el.onclick = () => { const s = lobby.slots[+el.dataset.kick]; room && room.send('kick', { uid: s.uid, reason: 'The host removed you' }); s.kind = 'open'; s.uid = null; renderLobby(); broadcastLobby(); });
   const n = lobby.slots.filter(s => s.kind === 'human' || s.kind === 'ai').length;
-  $('mapInfo').textContent = `${n} kingdoms · map about ${mapSizeFor(n)} hexes`;
+  $("mapInfo").textContent = `${n} kingdom${n === 1 ? "" : "s"} · map about ${mapSizeFor(n)} hexes`;
   $('btnStart').disabled = n < 2;
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
