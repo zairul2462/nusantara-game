@@ -27,8 +27,9 @@ export class Room {
     on('closed', p => !this.isHost && this.h.onKick && this.h.onKick({ reason: 'The host closed the room' }));
     this.ch.on('presence', { event: 'sync' }, () => { const st = this.ch.presenceState(); const list = Object.values(st).map(a => a[0]); this.h.onPresence && this.h.onPresence(list); });
     this.ch.subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') this.open = true;
       this.h.onStatus && this.h.onStatus(status);
-      if (status === 'SUBSCRIBED') { this.open = true; await this.ch.track({ uid: me.uid, name: me.name, host: isHost }); }
+      if (status === 'SUBSCRIBED') await this.ch.track({ uid: me.uid, name: me.name, host: isHost });
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') this.open = false;
     });
   }

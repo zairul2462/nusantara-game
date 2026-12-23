@@ -46,7 +46,7 @@ export class Game {
     this.last = performance.now();
     requestAnimationFrame(this.loop.bind(this));
   }
-  destroy() { this.running = false; $('hud').classList.add('hidden'); $('panel').classList.add('hidden'); this.R.r.dispose(); const ctx = $('labels').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999); }
+  destroy() { this.running = false; $('hud').classList.add('hidden'); $('panel').classList.add('hidden'); $('buildBar').classList.add('hidden'); document.body.classList.remove('panel-open'); this.R.r.dispose(); const ctx = $('labels').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999); }
 
   // ---------- loop ----------
   loop(now) {
@@ -123,6 +123,7 @@ export class Game {
     $('aLearn').onclick = () => { audioUnlock(); this.openResearch(); };
     $('aAge').onclick = () => { audioUnlock(); this.openResearch(); };
     $('panelClose').onclick = () => this.closePanel();
+    $('buildBarCancel').onclick = () => this.exitBuild();
     $('tSplit').onclick = () => this.toolSplit();
     $('tMerge').onclick = () => { if (this.sel.length >= 2) { this.send({ type: 'merge', sq: this.sel }); play('order'); } else this.toolMergeNearby(); };
     $('tForm').onclick = () => { if (!this.sel.length) return; const s = this.squad(this.sel[0]); const order = ['block', 'line', 'square']; const f = order[(order.indexOf(s[9]) + 1) % 3]; this.send({ type: 'formation', sq: this.sel, f }); this.toast('Formation: ' + { block: 'Block (balanced)', line: 'Line (+15% attack, -15% defence)', square: 'Square (+30% defence, slow)' }[f]); };
@@ -269,8 +270,8 @@ export class Game {
   }
 
   // ---------- panels ----------
-  openPanel(kind, html) { this.panelKind = kind; $('panelBody').innerHTML = html; $('panel').classList.remove('hidden'); }
-  closePanel() { this.panelKind = null; $('panel').classList.add('hidden'); if (this.buildType) this.exitBuild(); if (this.selB) { this.selB = 0; this.R.selBuilding = 0; } }
+  openPanel(kind, html) { this.panelKind = kind; $('panelBody').innerHTML = html; $('panel').classList.remove('hidden'); document.body.classList.add('panel-open'); }
+  closePanel() { this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); if (this.buildType) this.exitBuild(); if (this.selB) { this.selB = 0; this.R.selBuilding = 0; } }
   refreshPanelSoon() { const now = performance.now(); if (now - (this._lastPanel || 0) < 500) return; this._lastPanel = now; if (this.panelKind === 'building') this.openBuildingPanel(true); else if (this.panelKind === 'squad') this.openSquadPanel(true); else if (this.panelKind === 'research') this.openResearch(true); else if (this.panelKind === 'build') this.openBuild(true); }
   bindPanel(handlers) { $('panelBody').querySelectorAll('[data-act]').forEach(el => el.onclick = (e) => { e.stopPropagation(); audioUnlock(); const fn = handlers[el.dataset.act]; if (fn) fn(el.dataset); play('click'); }); }
 
@@ -365,10 +366,11 @@ export class Game {
   }
   enterBuild(t) {
     this.buildType = t; this.select([]); const hexes = this.validHexes(t); this.R.setBuildHighlight(hexes);
-    this.panelKind = 'build'; this.openBuild(true);
-    if (!hexes.length) this.toast('No free hex for this inside your borders', true); else this.toast('Tap a green hex to place ' + bldName(this.kingdom(), t));
+    this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open');
+    $('buildBarText').textContent = hexes.length ? 'Tap a green hex to place ' + bldName(this.kingdom(), t) : 'No free hex for ' + bldName(this.kingdom(), t) + ' inside your borders';
+    $('buildBar').classList.remove('hidden');
   }
-  exitBuild() { this.buildType = null; this.R.setBuildHighlight(null); }
+  exitBuild() { this.buildType = null; this.R.setBuildHighlight(null); $('buildBar').classList.add('hidden'); }
   countMine(t) { return this.snap.b.filter(b => b[2] === this.me_id && b[1] === t).length; }
   lockWhy(t) {
     const def = BUILDINGS[t]; const me = this.me;

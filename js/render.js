@@ -17,7 +17,7 @@ export class Renderer {
     this.scene.background = new THREE.Color(0xa9cfe0);
     this.scene.fog = new THREE.Fog(0xa9cfe0, 30, 70);
     this.cam = new THREE.PerspectiveCamera(38, 1, 0.5, 200);
-    this.target = new THREE.Vector3(); this.dist = 15; this.pitch = 0.82; this.BS = 1.45; this.US = 1.7;
+    this.target = new THREE.Vector3(); this.dist = 15; this.pitch = 0.82; this.BS = 1.45; this.US = 2.3;
     this.scene.add(new THREE.HemisphereLight(0xfff6e0, 0x5a6a48, 1.25));
     const sun = new THREE.DirectionalLight(0xfff1d6, 1.6); sun.position.set(-8, 14, 6); this.scene.add(sun);
     this.matV = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
@@ -49,7 +49,7 @@ export class Renderer {
   buildTerrain() {
     const m = this.map; const n = m.n;
     const tile = new THREE.CylinderGeometry(0.995, 0.995, 1, 6); tile.translate(0, -0.5, 0);
-    this.tiles = new THREE.InstancedMesh(tile, new THREE.MeshLambertMaterial({ flatShading: true }), n);
+    this.tiles = new THREE.InstancedMesh(tile, new THREE.MeshLambertMaterial({ flatShading: true }), n); this.tiles.frustumCulled = false;
     this.baseCol = []; let seedv = 7;
     const rnd = () => { seedv = (seedv * 16807) % 2147483647; return seedv / 2147483647; };
     for (let i = 0; i < n; i++) {
@@ -82,15 +82,15 @@ export class Renderer {
     for (let i = 0; i < n; i++) {
       const t = m.terrain[i]; const [x, z] = m.world(i); const y = m.height[i];
       const put = (k, dx, dz, s, ry) => { this.decoOfHex[i].push([k, kinds[k].length]); kinds[k].push([x + dx, y, z + dz, s, ry]); };
-      if (t === 'forest') for (let k = 0; k < 5; k++) put('tree', (rnd() - 0.5) * 1.2, (rnd() - 0.5) * 1.2, 1.3 + rnd() * 0.8, rnd() * 6);
-      if (t === 'jungle') for (let k = 0; k < 5; k++) put('palm', (rnd() - 0.5) * 1.2, (rnd() - 0.5) * 1.2, 1.5 + rnd() * 0.8, rnd() * 6);
+      if (t === 'forest') for (let k = 0; k < 5; k++) put('tree', (rnd() - 0.5) * 1.3, (rnd() - 0.5) * 1.3, 1.1 + rnd() * 0.6, rnd() * 6);
+      if (t === 'jungle') for (let k = 0; k < 5; k++) put('palm', (rnd() - 0.5) * 1.3, (rnd() - 0.5) * 1.3, 1.3 + rnd() * 0.6, rnd() * 6);
       if (t === 'hills') { const dk = m.deposit[i] || 'rock'; put(dk, -0.25, 0.1, 2.6, rnd() * 6); put('rock', 0.35, -0.25, 1.6, rnd() * 6); }
       if (t === 'mountain') put('peak', 0, 0, 1.5, rnd() * 6);
       if (t === 'plains' && rnd() < 0.35) put('grass', (rnd() - 0.5), (rnd() - 0.5), 1.2, rnd() * 6);
     }
     this.deco = {};
     for (const k in kinds) {
-      const list = kinds[k]; const im = new THREE.InstancedMesh(decoGeometry(k), this.matV, Math.max(1, list.length));
+      const list = kinds[k]; const im = new THREE.InstancedMesh(decoGeometry(k), this.matV, Math.max(1, list.length)); im.frustumCulled = false;
       list.forEach(([x, y, z, s, ry], j) => { q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(s, s, s)); im.setMatrixAt(j, m4); });
       im.count = list.length; this.scene.add(im); this.deco[k] = { im, list };
     }
@@ -98,7 +98,7 @@ export class Renderer {
     const cb = new THREE.IcosahedronGeometry(1, 0);
     const cloudGeo = (() => { const g = new THREE.BufferGeometry(); const parts = [[0, 0, 0, 0.7], [0.45, -0.05, 0.2, 0.5], [-0.4, -0.05, -0.15, 0.55], [0.1, 0.1, -0.4, 0.45]]; const arr = []; for (const [x, y, z, s] of parts) { const c = cb.clone().toNonIndexed(); c.scale(s, s * 0.55, s); c.translate(x, y, z); arr.push(c.attributes.position.array); } const tot = arr.reduce((a, b) => a + b.length, 0); const pos = new Float32Array(tot); let o = 0; for (const a of arr) { pos.set(a, o); o += a.length; } g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; })();
     this.clouds = new THREE.InstancedMesh(cloudGeo, new THREE.MeshLambertMaterial({ color: 0xf4f6f8, flatShading: true, transparent: true, opacity: 0.93 }), n);
-    this.clouds.count = 0; this.scene.add(this.clouds);
+    this.clouds.count = 0; this.clouds.frustumCulled = false; this.scene.add(this.clouds);
     this.borders = null;
     // camera start
     const [x0, z0] = m.world(0); const [x1, z1] = m.world(n - 1); this.bounds = [x0, z0, x1, z1];
@@ -154,12 +154,12 @@ export class Renderer {
 
   // ---------- markers ----------
   makeMarkers() {
-    const ring = new THREE.RingGeometry(0.78, 0.9, 6); ring.rotateX(-Math.PI / 2); ring.rotateY(Math.PI / 6);
-    this.selMesh = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false }), 64);
-    this.selMesh.count = 0; this.selMesh.renderOrder = 5; this.scene.add(this.selMesh);
+    const ring = new THREE.RingGeometry(0.84, 0.92, 6); ring.rotateX(-Math.PI / 2); ring.rotateY(Math.PI / 6);
+    this.selMesh = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthTest: false }), 64);
+    this.selMesh.count = 0; this.selMesh.renderOrder = 5; this.selMesh.frustumCulled = false; this.scene.add(this.selMesh);
     const hex = new THREE.CircleGeometry(0.9, 6); hex.rotateX(-Math.PI / 2); hex.rotateY(Math.PI / 6);
-    this.hlMesh = new THREE.InstancedMesh(hex, new THREE.MeshBasicMaterial({ color: 0x7dff9a, transparent: true, opacity: 0.38, depthWrite: false }), this.map.n);
-    this.hlMesh.count = 0; this.scene.add(this.hlMesh);
+    this.hlMesh = new THREE.InstancedMesh(hex, new THREE.MeshBasicMaterial({ color: 0x9dffb0, transparent: true, opacity: 0.5, depthWrite: false }), this.map.n);
+    this.hlMesh.count = 0; this.hlMesh.frustumCulled = false; this.hlMesh.renderOrder = 4; this.scene.add(this.hlMesh);
     this.target3 = new THREE.Mesh(ring.clone(), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, depthTest: false }));
     this.target3.visible = false; this.target3.renderOrder = 6; this.scene.add(this.target3);
     this.fxGeo = new THREE.IcosahedronGeometry(1, 0); this.arrowGeo = new THREE.BoxGeometry(0.02, 0.02, 0.3);
@@ -314,7 +314,7 @@ export class Renderer {
       const key = pk.kingdom + '|' + type + '|' + age;
       const naval = type === 'ship';
       const nFig = type === 'hero' || type === 'mecha' ? 1 : (type === 'siege' || naval) ? count : Math.min(9, Math.max(1, Math.ceil(count / 3)));
-      const slots = nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => [a * 1.25, b * 1.25]);
+      const slots = nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => [a * 1.45, b * 1.45]);
       if (!groups.has(key)) groups.set(key, []);
       const cos = Math.cos(st.face), sin = Math.sin(st.face);
       const fighting = fhex >= 0; const moving = next >= 0;
@@ -363,7 +363,7 @@ export class Renderer {
     const proj = (x, y, z) => { v3.set(x, y, z).project(this.cam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H, v3.z]; };
     const zoomOk = this.dist < 30;
     for (const d of this.drawnSquads || []) {
-      const q = d.q; const [sx, sy, sz] = proj(d.x, d.y + 0.7, d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+      const q = d.q; const [sx, sy, sz] = proj(d.x, d.y + 0.85, d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
       const col = this.meta.players[q[1]].color; const txt = String(q[6]);
       const g = groupOf ? groupOf(q[0]) : 0;
       const w = Math.max(18, ctx.measureText(txt).width + 8) + (g ? 12 : 0);

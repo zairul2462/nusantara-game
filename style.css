@@ -109,3 +109,27 @@ h1,h2,h3{margin:0}
 .rotate{position:fixed;inset:auto 10px 10px 10px;background:rgba(28,21,14,.96);border:1px solid #e0b24f;border-radius:10px;padding:10px;z-index:40;display:flex;gap:10px;align-items:center;font-size:13px}
 .rotate p{margin:0;flex:1}
 .boot{position:fixed;inset:0;background:#17120d;display:flex;align-items:center;justify-content:center;z-index:50;color:#e0b24f;font-family:Georgia,serif;font-size:18px}
+/* keep top bars apart on phones */
+@media (max-width:1100px){
+  #banners.top-center,.unfold.top-center{left:auto;right:calc(50px + env(safe-area-inset-right));transform:none}
+}
+@media (max-width:720px){
+  #banners.top-center,.unfold.top-center{top:calc(44px + env(safe-area-inset-top));right:calc(6px + env(safe-area-inset-right))}
+  #toasts{top:86px}
+}
+@media (max-height:420px){
+  #minimap{width:120px;height:77px}
+  .sheet{max-height:calc(100vh - 60px)}
+  .tip{top:auto;bottom:56px;transform:none;width:min(240px,36vw);font-size:12px}
+}
+/* small screens: the sheet becomes a right side panel and the corner tools step aside */
+@media (max-height:500px),(max-width:900px){
+  .sheet{left:auto;right:calc(6px + env(safe-area-inset-right));transform:none;top:calc(46px + env(safe-area-inset-top));bottom:calc(6px + env(safe-area-inset-bottom));width:min(430px,60vw);min-width:0;max-height:none}
+  body.panel-open #tools,body.panel-open #actions,body.panel-open .unfold.bottom-left,body.panel-open .unfold.bottom-right{display:none!important}
+}
+@media (max-width:720px){ .sheet{top:calc(86px + env(safe-area-inset-top))} }
+body.panel-open .tip{display:none!important}
+#buildBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;background:rgba(22,17,11,.92);border:1px solid #7dde6a;border-radius:10px;padding:5px 6px 5px 12px;font-size:12px;z-index:8;max-width:calc(100vw - 340px)}
+#buildBar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:900px){ #buildBar{bottom:auto;top:calc(46px + env(safe-area-inset-top));max-width:calc(100vw - 20px)} }
+@media (max-width:720px){ #buildBar{top:calc(86px + env(safe-area-inset-top))} }
