@@ -1,0 +1,196 @@
+// Menus, lobby, online rooms and match start.
+import { KINGDOMS, KINGDOM_IDS, PLAYER_COLORS, mapSizeFor } from './data.js';
+import { generateMap } from './hex.js';
+import { Sim } from './sim.js';
+import { makeAI } from './ai.js';
+import { Game } from './game.js';
+import { audioUnlock, play } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+const uid = localStorage.getItem('nus-uid') || (() => { const u = Math.random().toString(36).slice(2, 10); localStorage.setItem('nus-uid', u); return u; })();
+let myName = localStorage.getItem('nus-name') || ('Pemain' + Math.floor(10 + Math.random() * 89));
+let room = null, lobby = null, game = null, isHost = false, online = false, presence = [], dropTimers = new Map();
+let netMod = null; const net = async () => netMod || (netMod = await import('./net.js'));
+
+function show(id) { for (const s of ['menu', 'lobby', 'how']) $(s).classList.toggle('hidden', s !== id); }
+function status(t) { $('lobbyStatus').textContent = t || ''; }
+
+// ---------- menu ----------
+$('myName').value = myName;
+$('myName').oninput = () => { myName = $('myName').value.trim().slice(0, 14) || 'Pemain'; localStorage.setItem('nus-name', myName); };
+if (Q.get('room')) $('joinCode').value = Q.get('room');
+$('btnSolo').onclick = () => { audioUnlock(); openLobby(false); };
+$('btnHost').onclick = async () => { audioUnlock(); const N = await net(); openLobby(true, N.newRoomCode()); };
+$('btnJoin').onclick = async () => { audioUnlock(); const code = $('joinCode').value; if (!code.trim()) { $('menuNote').textContent = 'Type the room code first.'; return; } joinRoom(code); };
+$('btnHow').onclick = () => show('how');
+$('btnHowBack').onclick = () => show('menu');
+$('btnFull').onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch (e) { } };
+$('rotateOk').onclick = () => { $('rotate').classList.add('hidden'); sessionStorage.setItem('nus-rot', '1'); };
+function checkRotate() { const portrait = window.innerHeight > window.innerWidth && /Android|iPhone/i.test(navigator.userAgent); $('rotate').classList.toggle('hidden', !portrait || sessionStorage.getItem('nus-rot') === '1'); }
+window.addEventListener('resize', checkRotate); checkRotate();
+
+// ---------- lobby ----------
+function defaultSlots(onlineRoom) {
+  const s = [];
+  for (let i = 0; i < 10; i++) s.push({ kind: i === 0 ? 'human' : onlineRoom ? (i < 4 ? 'open' : 'closed') : (i === 1 ? 'ai' : 'closed'), uid: i === 0 ? uid : null, name: i === 0 ? myName : '', kingdom: KINGDOM_IDS[i % 3], ai: 'normal', team: i % 2 + 1 });
+  return s;
+}
+function openLobby(asHost, code) {
+  isHost = true; online = !!asHost; lobby = { code: code || null, slots: defaultSlots(online), teams: 'ffa', win: 'conquest' };
+  $('lobbyKind').textContent = online ? 'Online room · you are the host' : 'Solo battle vs AI';
+  $('lobbyTitle').textContent = online ? 'Waiting for players' : 'Set up your battle';
+  $('codeBox').classList.toggle('hidden', !online); $('roomCode').textContent = code || '';
+  $('btnStart').classList.remove('hidden'); $('setTeams').disabled = false; $('setWin').disabled = false;
+  show('lobby'); renderLobby();
+  if (online) startRoom(code, true);
+}
+async function joinRoom(code) {
+  const N = await net(); isHost = false; online = true; lobby = null;
+  $('lobbyKind').textContent = 'Online room'; $('lobbyTitle').textContent = 'Joining…';
+  $('codeBox').classList.remove('hidden'); $('roomCode').textContent = N.cleanCode(code);
+  $('btnStart').classList.add('hidden'); $('setTeams').disabled = true; $('setWin').disabled = true;
+  $('slots').innerHTML = '<p class="tiny">Connecting to the room…</p>';
+  show('lobby'); startRoom(code, false);
+}
+async function startRoom(code, host) {
+  const N = await net();
+  if (room) await room.leave();
+  status('Connecting…');
+  room = new N.Room(code, { uid, name: myName }, host, {
+    onStatus: (s) => { if (s === 'SUBSCRIBED') { status(host ? 'Room open. Share the code or link.' : 'Connected. Waiting for the host…'); if (!host) { room.send('join', { uid, name: myName, kingdom: 'melaka' }); room.send('hello', { uid }); } else broadcastLobby(); } else if (s !== 'SUBSCRIBED') status('Connection: ' + s.toLowerCase()); },
+    onPresence: (list) => { presence = list; if (isHost) hostPresence(); else clientPresence(); },
+    onJoin: (p) => hostJoin(p), onPick: (p) => hostPick(p), onCmd: (p) => hostCmd(p), onHello: (p) => hostHello(p),
+    onLobby: (p) => { lobby = p; $('lobbyTitle').textContent = 'Room ' + p.code; renderLobby(); },
+    onStart: (p) => clientStart(p), onSnap: (p) => { if (game && !game.sim) game.applySnap(p); },
+    onKick: (p) => { alert(p.reason || 'You were removed from the room'); quitToMenu(); },
+  });
+}
+function broadcastLobby() { if (room && isHost && !game) room.send('lobby', lobby); }
+setInterval(() => { if (isHost && online && !game) broadcastLobby(); }, 3000);
+
+function hostJoin(p) {
+  if (!lobby || game) return;
+  let s = lobby.slots.find(x => x.uid === p.uid);
+  if (!s) { s = lobby.slots.find(x => x.kind === 'open'); if (!s) { room.send('kick', { uid: p.uid, reason: 'The room is full' }); return; } }
+  Object.assign(s, { kind: 'human', uid: p.uid, name: String(p.name || 'Pemain').slice(0, 14), kingdom: KINGDOM_IDS.includes(p.kingdom) ? p.kingdom : s.kingdom });
+  play('click'); renderLobby(); broadcastLobby();
+}
+function hostPick(p) { if (!lobby || game) return; const s = lobby.slots.find(x => x.uid === p.uid); if (s && KINGDOM_IDS.includes(p.kingdom)) { s.kingdom = p.kingdom; renderLobby(); broadcastLobby(); } }
+function hostPresence() {
+  const here = new Set(presence.map(p => p.uid));
+  if (lobby && !game) { for (const s of lobby.slots) if (s.kind === 'human' && s.uid !== uid && !here.has(s.uid)) { s.kind = 'open'; s.uid = null; s.name = ''; } renderLobby(); broadcastLobby(); return; }
+  if (game && game.sim) {
+    for (const p of game.sim.players) {
+      if (!p.human || p.uid === uid || !p.alive) continue;
+      if (!here.has(p.uid) && !dropTimers.has(p.uid) && !p.ai) dropTimers.set(p.uid, setTimeout(() => { if (!p.ai) { p.ai = 'normal'; game.sim.ai.set(p.id, makeAI(game.sim, p.id, 'normal')); game.toast(p.name + ' left: an AI takes over their kingdom'); } }, 20000));
+      if (here.has(p.uid) && dropTimers.has(p.uid)) { clearTimeout(dropTimers.get(p.uid)); dropTimers.delete(p.uid); if (p.ai && p.wasHuman) { p.ai = null; game.sim.ai.delete(p.id); game.toast(p.name + ' is back'); } }
+      if (p.ai) p.wasHuman = true;
+    }
+  }
+}
+function clientPresence() {
+  const hostHere = presence.some(p => p.host);
+  if (game && !hostHere) { if (!clientPresence.t) clientPresence.t = setTimeout(() => { if (game && !presence.some(p => p.host)) { game.toast('The host has left the battle', true); } }, 12000); }
+  else if (clientPresence.t) { clearTimeout(clientPresence.t); clientPresence.t = null; }
+}
+function hostCmd(p) { if (!game || !game.sim) return; const pl = game.sim.players.find(x => x.uid === p.uid); if (pl && !pl.ai) game.sim.command(pl.id, p.cmd); }
+function hostHello(p) {
+  if (!game || !game.sim) { if (lobby) broadcastLobby(); return; }
+  const pl = game.sim.players.find(x => x.uid === p.uid); if (!pl) return;
+  game.sim._tv.net = -1; // force borders in the next snapshot
+  room.send('start', { ...startInfo, to: p.uid });
+}
+
+function slotColor(i) { return PLAYER_COLORS[i]; }
+function renderLobby() {
+  const box = $('slots'); if (!lobby) return;
+  const canEdit = isHost; const teams = lobby.teams;
+  $('setTeams').value = lobby.teams; $('setWin').value = lobby.win;
+  const kOpts = (sel) => KINGDOM_IDS.map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${KINGDOMS[k].en}</option>`).join('');
+  const rows = lobby.slots.map((s, i) => {
+    const kindSel = canEdit && s.kind !== 'human' ? `<select data-i="${i}" data-f="kind">${[['open', online ? 'Open (for a player)' : null], ['ai:easy', 'AI · easy'], ['ai:normal', 'AI · normal'], ['ai:hard', 'AI · hard'], ['closed', 'Closed']].filter(o => o[1]).map(([v, l]) => `<option value="${v}" ${(s.kind === 'ai' ? 'ai:' + s.ai : s.kind) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+      : `<span class="nm">${s.kind === 'human' ? (s.uid === uid ? '★ ' : '') + esc(s.name) : s.kind === 'ai' ? 'AI · ' + s.ai : s.kind === 'open' ? 'Open' : 'Closed'}</span>`;
+    const active = s.kind === 'human' || s.kind === 'ai';
+    const kEdit = active && (canEdit && s.kind === 'ai' || s.uid === uid);
+    const kingdom = active ? (kEdit ? `<select data-i="${i}" data-f="kingdom">${kOpts(s.kingdom)}</select>` : `<span class="nm">${KINGDOMS[s.kingdom].en}</span>`) : '<span></span>';
+    const team = active ? (teams === 'custom' && canEdit ? `<select data-i="${i}" data-f="team">${[1, 2, 3, 4, 5].map(t => `<option ${t === s.team ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<span class="tiny">${teams === 'ffa' ? 'Solo' : 'Team ' + (teams === '2' ? (i % 2) + 1 : s.team)}</span>`) : '<span></span>';
+    const kick = canEdit && s.kind === 'human' && s.uid !== uid ? `<button class="small ghost" data-kick="${i}">Remove</button>` : '<span></span>';
+    if (!active && !canEdit && s.kind === 'closed') return '';
+    return `<div class="slot"><span class="dot" style="background:${slotColor(i)}"></span>${kindSel}${kingdom}${team}${kick}</div>`;
+  }).join('');
+  box.innerHTML = rows;
+  box.querySelectorAll('select').forEach(el => el.onchange = () => {
+    const s = lobby.slots[+el.dataset.i]; const v = el.value;
+    if (el.dataset.f === 'kind') { if (v.startsWith('ai:')) { s.kind = 'ai'; s.ai = v.slice(3); s.name = 'AI'; } else { s.kind = v; s.uid = null; } }
+    if (el.dataset.f === 'kingdom') { if (!isHost) { room && room.send('pick', { uid, kingdom: v }); } s.kingdom = v; }
+    if (el.dataset.f === 'team') s.team = +v;
+    renderLobby(); broadcastLobby();
+  });
+  box.querySelectorAll('[data-kick]').forEach(el => el.onclick = () => { const s = lobby.slots[+el.dataset.kick]; room && room.send('kick', { uid: s.uid, reason: 'The host removed you' }); s.kind = 'open'; s.uid = null; renderLobby(); broadcastLobby(); });
+  const n = lobby.slots.filter(s => s.kind === 'human' || s.kind === 'ai').length;
+  $('mapInfo').textContent = `${n} kingdoms · map about ${mapSizeFor(n)} hexes`;
+  $('btnStart').disabled = n < 2;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+$('setTeams').onchange = () => { lobby.teams = $('setTeams').value; renderLobby(); broadcastLobby(); };
+$('setWin').onchange = () => { lobby.win = $('setWin').value; broadcastLobby(); };
+$('btnLeaveLobby').onclick = () => quitToMenu();
+$('btnCopyCode').onclick = async () => { const link = location.origin + location.pathname + '?room=' + encodeURIComponent($('roomCode').textContent); try { await navigator.clipboard.writeText(link); status('Link copied: ' + link); } catch (e) { status(link); } };
+
+// ---------- start ----------
+let startInfo = null;
+$('btnStart').onclick = () => {
+  audioUnlock();
+  const act = lobby.slots.map((s, i) => ({ ...s, color: slotColor(i), idx: i })).filter(s => s.kind === 'human' || s.kind === 'ai');
+  if (act.length < 2) return;
+  const players = act.map((s, i) => ({ name: s.kind === 'ai' ? `${KINGDOMS[s.kingdom].en.split(' ')[0]} AI` : s.name, kingdom: s.kingdom, color: s.color, uid: s.uid, ai: s.kind === 'ai' ? s.ai : null, human: s.kind === 'human',
+    team: lobby.teams === 'ffa' ? i : lobby.teams === '2' ? (s.idx % 2) : s.team }));
+  const seed = +(Q.get('seed') || Math.floor(Math.random() * 1e9));
+  startInfo = { seed, players, win: lobby.win };
+  if (online && room) room.send('start', startInfo);
+  beginMatch(startInfo, true);
+};
+function clientStart(p) {
+  if (game && game.sim) return;
+  if (game) return; // already playing (rejoin snapshots continue)
+  startInfo = p; beginMatch(p, false);
+}
+function beginMatch(info, host) {
+  const meIdx = info.players.findIndex(p => p.uid === uid);
+  if (meIdx < 0) { alert('This battle started without you.'); quitToMenu(); return; }
+  for (const s of ['menu', 'lobby', 'how']) $(s).classList.add('hidden');
+  const meta = { players: info.players.map((p, i) => ({ id: i, name: p.name, kingdom: p.kingdom, color: p.color, team: p.team })), me: meIdx };
+  let sim = null, map;
+  if (host) {
+    sim = new Sim({ seed: info.seed, slots: info.players, winMode: info.win, aiFactory: makeAI });
+    sim.players.forEach((p, i) => { p.uid = info.players[i].uid; });
+    sim.netOn = online; map = sim.map;
+  } else map = generateMap(info.seed, mapSizeFor(info.players.length), info.players.length).map;
+  game = new Game({
+    map, meta, sim, winMode: info.win,
+    send: host ? (c) => sim.command(meIdx, c) : (c) => room && room.send('cmd', { uid, cmd: c }),
+    net: host && online ? (snap) => room.send('snap', snap) : null,
+    onQuit: () => quitToMenu(),
+  });
+  window.__game = game;
+  const fast = +(Q.get('fast') || 0); if (fast && sim) for (let i = 0; i < fast * 10; i++) { sim.step(); sim.snapshot('local'); }
+}
+async function quitToMenu() {
+  if (game) { game.destroy(); game = null; }
+  if (room) { await room.leave(); room = null; }
+  lobby = null; isHost = false; startInfo = null; show('menu');
+}
+
+// ---------- test hooks ----------
+$('boot').classList.add('hidden');
+if (Q.get('autotest') === 'solo') {
+  openLobby(false);
+  const n = +(Q.get('ais') || 1); for (let i = 1; i <= n; i++) { lobby.slots[i].kind = 'ai'; lobby.slots[i].ai = Q.get('level') || 'normal'; }
+  if (Q.get('k')) lobby.slots[0].kingdom = Q.get('k');
+  setTimeout(() => $('btnStart').click(), 50);
+}
+if (Q.get('autotest') === 'host') { (async () => { const N = await net(); openLobby(true, Q.get('code') || N.newRoomCode()); })(); }
+if (Q.get('autotest') === 'join' && Q.get('code')) joinRoom(Q.get('code'));
+window.__start = () => $('btnStart').click();
+window.__lobby = () => lobby;

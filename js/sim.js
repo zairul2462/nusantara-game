@@ -2,7 +2,7 @@
 import {
   RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD,
   counterMult, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
-  unitStats, MATCH_SECONDS, WONDER_HOLD, mapSizeFor,
+  unitStats, MATCH_SECONDS, WONDER_HOLD, mapSizeFor, unitCost, buildCostFor, unitTimeFor,
 } from './data.js';
 import { generateMap, findPath } from './hex.js';
 
@@ -65,16 +65,7 @@ export class Sim {
     if (b.type === 'istana' && killed) this.eliminate(b.owner);
     this.updatePop(p);
   }
-  queueCost(owner, u) {
-    if (u === 'rakyat') return RAKYAT.cost;
-    const p = this.players[owner]; const st = this.stats(owner, u);
-    const c = { ...st.cost };
-    const m = AGE_UNIT_COST[p.age];
-    for (const k in c) c[k] = c[k] * m;
-    if (p.age >= 3 && u !== 'ship') c.spice = (c.spice || 0) + 2; // solar robots need spice power cores
-    if (p.age >= 2 && (u === 'sword' || u === 'cavalry' || u === 'archer')) c.iron = (c.iron || 0) + 2;
-    return c;
-  }
+  queueCost(owner, u) { const p = this.players[owner]; return unitCost(p.kingdom, u, p.age); }
   recomputeTerritory() {
     const m = this.map; const cities = [...this.buildings.values()].filter(b => BUILDINGS[b.type].city && b.built >= 1);
     const old = this.hexOwner; const nw = new Int16Array(m.n).fill(-1);
@@ -243,13 +234,7 @@ export class Sim {
     this.addBuilding(p.id, c.b, c.hex);
     this.ev('place', c.hex, c.b, p.id);
   }
-  buildCost(p, type) {
-    const c = { ...BUILDINGS[type].cost };
-    if (type === 'pelabuhan' && p.kingdom === 'melaka') for (const k in c) c[k] = Math.ceil(c[k] / 2);
-    if (type === 'kota') { const n = this.countB(p.id, 'kota'); for (const k in c) c[k] = Math.ceil(c[k] * (1 + 0.5 * n)); }
-    if (type === 'rumah' || type === 'sawah' || type === 'kayu') { const n = this.countB(p.id, type); const m = 1 + Math.max(0, n - 4) * 0.1; for (const k in c) c[k] = Math.ceil(c[k] * m); }
-    return c;
-  }
+  buildCost(p, type) { return buildCostFor(p.kingdom, type, this.countB(p.id, type)); }
   countB(pid, type) { let n = 0; for (const b of this.buildings.values()) if (b.owner === pid && b.type === type) n++; return n; }
   hasBuilt(pid, type) { for (const b of this.buildings.values()) if (b.owner === pid && b.type === type && b.built >= 1) return true; return false; }
   reqOk(p, def) {
@@ -287,11 +272,7 @@ export class Sim {
     b.queue.push({ u: c.u, n, t: 0, total });
     this.updatePop(p);
   }
-  unitTime(p, u) {
-    const st = this.stats(p.id, u); let t = st.time;
-    if (p.kingdom === 'ayutthaya' && u === 'cavalry') t *= 0.7;
-    return t;
-  }
+  unitTime(p, u) { return unitTimeFor(p.kingdom, u); }
   canTrain(p, b, u, n) {
     if (b.queue.length >= 5) return 'Queue full';
     if (u !== 'rakyat') {

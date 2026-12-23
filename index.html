@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#17120d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Nusantara: Age of Kingdoms</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="labels"></canvas>
+
+<!-- ===== MENU ===== -->
+<section id="menu" class="screen">
+  <div class="menu-card">
+    <p class="kicker">Mobile RTS · version 1</p>
+    <h1>Nusantara</h1>
+    <p class="sub">Age of Kingdoms</p>
+    <label class="field">Your name <input id="myName" maxlength="14" autocomplete="off"></label>
+    <div class="menu-btns">
+      <button id="btnSolo" class="primary">Play vs AI</button>
+      <button id="btnHost">Create online room</button>
+      <div class="join-row"><input id="joinCode" placeholder="ROOM CODE" maxlength="12" autocomplete="off"><button id="btnJoin">Join</button></div>
+      <button id="btnHow" class="ghost">How to play</button>
+    </div>
+    <p class="tiny" id="menuNote">Best in landscape. Tap ⛶ for full screen.</p>
+  </div>
+  <button id="btnFull" class="corner" aria-label="Full screen">⛶</button>
+</section>
+
+<!-- ===== LOBBY ===== -->
+<section id="lobby" class="screen hidden">
+  <div class="lobby-card">
+    <header class="lobby-head">
+      <div><p class="kicker" id="lobbyKind">Online room</p><h2 id="lobbyTitle">Room</h2></div>
+      <div class="code-box hidden" id="codeBox"><span class="tiny">Room code</span><strong id="roomCode">-</strong><button id="btnCopyCode" class="ghost small">Copy link</button></div>
+    </header>
+    <div class="lobby-body">
+      <div class="slots" id="slots"></div>
+      <aside class="settings">
+        <label class="field">Teams <select id="setTeams"><option value="ffa">Free-for-all</option><option value="2">2 teams</option><option value="custom">Custom (pick per slot)</option></select></label>
+        <label class="field">Win by <select id="setWin"><option value="conquest">Conquest (destroy every enemy Istana)</option><option value="score">Score at 20:00</option><option value="wonder">Wonder (hold 3 min)</option></select></label>
+        <p class="tiny" id="mapInfo"></p>
+        <p class="tiny" id="lobbyStatus"></p>
+      </aside>
+    </div>
+    <footer class="lobby-foot">
+      <button id="btnLeaveLobby" class="ghost">Back</button>
+      <button id="btnStart" class="primary">Start battle</button>
+    </footer>
+  </div>
+</section>
+
+<!-- ===== HOW TO ===== -->
+<section id="how" class="screen hidden">
+  <div class="lobby-card how">
+    <h2>How to play</h2>
+    <div class="how-grid">
+      <div><h3>Grow</h3><p>Tap your <b>Istana</b> to train <b>Rakyat</b> (villagers). Tap <b>Build</b> and pick a hex: Sawah on plains (food), Kem Kayu on forest (wood), Lombong on hills (gold / iron), Kebun Rempah on jungle (spices). Rakyat work in them by themselves.</p></div>
+      <div><h3>Learn</h3><p>Build a <b>Balai Ilmu</b> to research 4 lines. Research unlocks buildings. With 2 lines done and enough resources, <b>Age up</b>: every building and soldier upgrades by itself. 4 ages, up to the Sun Age robots.</p></div>
+      <div><h3>Fight</h3><p>Train squads of up to 25. Tap a squad, then tap a hex to move or an enemy to attack. Drag from a squad to split it; drag onto a friend of the same type to merge. Spear beats cavalry, cavalry beats archers, archers beat spears.</p></div>
+      <div><h3>Banners</h3><p>The 10 banners at the top are your groups. Tap one to select it. With squads selected, tap an empty banner (or hold one) to save them there. Pinch to zoom, drag the ground to look around.</p></div>
+    </div>
+    <footer class="lobby-foot"><button id="btnHowBack" class="primary">Got it</button></footer>
+  </div>
+</section>
+
+<!-- ===== HUD ===== -->
+<section id="hud" class="hidden">
+  <div id="resBar" class="pane top-left">
+    <div class="res" id="resList"></div>
+    <div class="age-chip" id="ageChip">Kerajaan</div>
+    <div class="timer" id="timer">0:00</div>
+    <button class="fold" data-fold="resBar" aria-label="Hide resources">‹</button>
+  </div>
+  <button class="unfold top-left hidden" data-unfold="resBar" aria-label="Show resources">›</button>
+
+  <div id="banners" class="pane top-center"><div id="bannerList"></div><button class="fold" data-fold="banners" aria-label="Hide banners">˄</button></div>
+  <button class="unfold top-center hidden" data-unfold="banners" aria-label="Show banners">˅</button>
+
+  <div id="topRight" class="top-right">
+    <button id="btnMenu" class="icon-btn" aria-label="Menu">☰</button>
+  </div>
+
+  <div id="tools" class="pane bottom-left">
+    <button id="tSplit" class="tool">Split</button>
+    <button id="tMerge" class="tool">Merge</button>
+    <button id="tForm" class="tool">Formation</button>
+    <button id="tRetreat" class="tool">Retreat</button>
+    <button class="fold" data-fold="tools" aria-label="Hide tools">‹</button>
+  </div>
+  <button class="unfold bottom-left hidden" data-unfold="tools" aria-label="Show tools">›</button>
+
+  <div id="actions" class="pane bottom-right">
+    <canvas id="minimap" width="150" height="96"></canvas>
+    <div class="act-row">
+      <button id="aBuild" class="act primary">Build</button>
+      <button id="aLearn" class="act">Research</button>
+      <button id="aAge" class="act">Age up</button>
+    </div>
+    <button class="fold" data-fold="actions" aria-label="Hide map and actions">›</button>
+  </div>
+  <button class="unfold bottom-right hidden" data-unfold="actions" aria-label="Show map and actions">‹</button>
+
+  <div id="panel" class="sheet hidden"><button id="panelClose" class="close" aria-label="Close">✕</button><div id="panelBody"></div></div>
+  <div id="toasts"></div>
+  <div id="tip" class="tip hidden"><p id="tipText"></p><div class="tip-btns"><button id="tipNext" class="small primary">OK</button><button id="tipOff" class="small ghost">Turn tips off</button></div></div>
+</section>
+
+<!-- ===== SPLIT DIALOG ===== -->
+<div id="splitDlg" class="dialog hidden">
+  <p><b>Split squad</b> <span id="splitInfo"></span></p>
+  <input type="range" id="splitRange" min="1" max="24" value="12">
+  <div class="tip-btns"><button id="splitOk" class="primary small">Split</button><button id="splitCancel" class="ghost small">Cancel</button></div>
+</div>
+
+<!-- ===== GAME MENU / END ===== -->
+<div id="gameMenu" class="dialog hidden">
+  <p><b>Menu</b></p>
+  <button id="gmSound" class="small">Sound: on</button>
+  <button id="gmTips" class="small">Tips: on</button>
+  <button id="gmResign" class="small ghost">Resign</button>
+  <button id="gmQuit" class="small ghost">Quit to menu</button>
+  <button id="gmClose" class="small primary">Back to battle</button>
+</div>
+<div id="endDlg" class="dialog hidden"><h2 id="endTitle">Victory</h2><div id="endStats"></div><div class="tip-btns"><button id="endWatch" class="small ghost">Keep watching</button><button id="endMenu" class="small primary">Main menu</button></div></div>
+<div id="rotate" class="rotate hidden"><p>Turn your phone sideways for the best view.</p><button id="rotateOk" class="small ghost">OK</button></div>
+<div id="boot" class="boot"><p>Loading Nusantara…</p></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

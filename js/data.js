@@ -121,7 +121,7 @@ export const KINGDOMS = {
     unitNote: { sword: 'dodges 20% of arrows', archer: '+1 range from forest/jungle', hero: 'nearby squads +25% attack' },
     bld: {},
     wonder: 'Grand Istana Melaka',
-    look: { wall: 0x8a5a33, roof: 0x5a3b22, trim: 0xd9a63a, cloth: 0x2b2b2b, skin: 0xc48a5a, accent: 0xf2c230 },
+    look: { wall: 0xc08d56, roof: 0x5a3820, trim: 0xd9a63a, cloth: 0x2b2b2b, skin: 0xc48a5a, accent: 0xf2c230 },
   },
   ayutthaya: {
     name: 'Kerajaan Ayutthaya', en: 'Ayutthaya Kingdom', color: '#d23a2e',
@@ -130,7 +130,7 @@ export const KINGDOMS = {
     unitNote: { sword: 'fast hits', cavalry: 'war elephant: slow, very strong', hero: 'on an elephant, enemies nearby -20% attack' },
     bld: { istana: 'Wang Luang', rumah: 'Ruean Thai', sawah: 'Na Khao', pasar: 'Talat', kota: 'Mueang', kandang: 'Phaniat', pelabuhan: 'Tha Ruea', menara: 'Pom', pintu: 'Pratu Mueang' },
     wonder: 'Royal Palace of Ayutthaya',
-    look: { wall: 0x9c6b3e, roof: 0x8e2b22, trim: 0xe0b040, cloth: 0x9b2420, skin: 0xc08a5c, accent: 0xd23a2e },
+    look: { wall: 0xf0e6d2, roof: 0xa8322a, trim: 0xe0b040, cloth: 0x9b2420, skin: 0xc08a5c, accent: 0xd23a2e },
   },
   japan: {
     name: 'Sengoku Nihon', en: 'Sengoku Japan', color: '#3a5fc8',
@@ -172,4 +172,25 @@ export function mapSizeFor(players) {
   if (players <= 4) return 256;
   if (players <= 6) return 384;
   return 512;
+}
+
+// shared cost rules (used by the host simulation and by every phone's screen)
+export function unitCost(kingdom, u, age) {
+  if (u === 'rakyat') return { ...RAKYAT.cost };
+  const st = unitStats(kingdom, u); const c = { ...st.cost };
+  const m = AGE_UNIT_COST[age]; for (const k in c) c[k] = c[k] * m;
+  if (age >= 3 && u !== 'ship') c.spice = (c.spice || 0) + 2;
+  if (age >= 2 && (u === 'sword' || u === 'cavalry' || u === 'archer')) c.iron = (c.iron || 0) + 2;
+  return c;
+}
+export function buildCostFor(kingdom, type, countSame) {
+  const c = { ...BUILDINGS[type].cost };
+  if (type === 'pelabuhan' && kingdom === 'melaka') for (const k in c) c[k] = Math.ceil(c[k] / 2);
+  if (type === 'kota') for (const k in c) c[k] = Math.ceil(c[k] * (1 + 0.5 * countSame));
+  if (type === 'rumah' || type === 'sawah' || type === 'kayu') { const m = 1 + Math.max(0, countSame - 4) * 0.1; for (const k in c) c[k] = Math.ceil(c[k] * m); }
+  return c;
+}
+export function unitTimeFor(kingdom, u) {
+  if (u === 'rakyat') return RAKYAT.time;
+  let t = unitStats(kingdom, u).time; if (kingdom === 'ayutthaya' && u === 'cavalry') t *= 0.7; return t;
 }
