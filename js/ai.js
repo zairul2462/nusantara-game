@@ -83,11 +83,14 @@ class AI {
     if (p.research.mil >= 2 && !this.mine('pandai').length) this.build('pandai');
     if (p.research.sci >= 1 && !this.mine('pelabuhan').length && Math.random() < 0.3) this.build('pelabuhan');
     if (sim.winMode === 'wonder' && age >= 2 && p.research.sci >= 2 && !this.mine('wonder').length) this.build('wonder');
+    if (!threat && Math.random() < 0.3) this.cmd({ type: 'repair', all: true });
     // --- trade extra stock
     if (this.mine('pasar').some(b => b.built >= 1)) {
       if (res.food > 700) this.cmd({ type: 'trade', kind: 'sellFood' });
       if (res.wood < 300 && res.gold > 300) this.cmd({ type: 'trade', kind: 'buyWood' });
       if (res.food < 400 && res.gold > 300) this.cmd({ type: 'trade', kind: 'buyFood' });
+      const need = p.age < 3 && AGE_UP[p.age].cost; // swap spare gold for what the next age still needs
+      if (need && res.gold > need.gold + 120) { if (res.food < need.food) this.cmd({ type: 'trade', kind: 'buyFood' }); else if (res.wood < need.wood) this.cmd({ type: 'trade', kind: 'buyWood' }); }
       if (res.wood > 1500) this.cmd({ type: 'trade', kind: 'sellWood' });
       if (res.iron < 120 && res.gold > 400 && age >= 1) this.cmd({ type: 'trade', kind: 'buyIron' });
     }

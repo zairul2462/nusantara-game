@@ -24,17 +24,18 @@
 <!-- ===== MENU ===== -->
 <section id="menu" class="screen">
   <div class="menu-card">
-    <p class="kicker">Mobile RTS · version 1</p>
+    <p class="kicker">Mobile RTS · version 2</p>
     <h1>Nusantara</h1>
-    <p class="sub">Age of Kingdoms</p>
-    <label class="field">Your name <input id="myName" maxlength="14" autocomplete="off"></label>
+    <p class="sub" data-bm="Zaman Kerajaan">Age of Kingdoms</p>
+    <div class="lang" role="group" aria-label="Language / Bahasa"><button data-lang="en">English</button><button data-lang="bm">Bahasa Melayu</button></div>
+    <label class="field"><span data-bm="Nama anda">Your name</span> <input id="myName" maxlength="14" autocomplete="off"></label>
     <div class="menu-btns">
-      <button id="btnSolo" class="primary">Play vs AI</button>
-      <button id="btnHost">Create online room</button>
-      <div class="join-row"><input id="joinCode" placeholder="ROOM CODE" maxlength="12" autocomplete="off"><button id="btnJoin">Join</button></div>
-      <button id="btnHow" class="ghost">How to play</button>
+      <button id="btnSolo" class="primary" data-bm="Lawan komputer">Play vs AI</button>
+      <button id="btnHost" data-bm="Buka bilik dalam talian">Create online room</button>
+      <div class="join-row"><input id="joinCode" placeholder="ROOM CODE" data-bm-ph="KOD BILIK" maxlength="12" autocomplete="off"><button id="btnJoin" data-bm="Masuk">Join</button></div>
+      <button id="btnHow" class="ghost" data-bm="Cara bermain">How to play</button>
     </div>
-    <p class="tiny" id="menuNote">Best in landscape. Tap ⛶ for full screen.</p>
+    <p class="tiny" id="menuNote" data-bm="Paling sesuai melintang. Tekan ⛶ untuk skrin penuh.">Best in landscape. Tap ⛶ for full screen.</p>
   </div>
   <button id="btnFull" class="corner" aria-label="Full screen">⛶</button>
 </section>
@@ -44,20 +45,20 @@
   <div class="lobby-card">
     <header class="lobby-head">
       <div><p class="kicker" id="lobbyKind">Online room</p><h2 id="lobbyTitle">Room</h2></div>
-      <div class="code-box hidden" id="codeBox"><span class="tiny">Room code</span><strong id="roomCode">-</strong><button id="btnCopyCode" class="ghost small">Copy link</button></div>
+      <div class="code-box hidden" id="codeBox"><span class="tiny" data-bm="Kod bilik">Room code</span><strong id="roomCode">-</strong><button id="btnCopyCode" class="ghost small" data-bm="Salin pautan">Copy link</button></div>
     </header>
     <div class="lobby-body">
       <div class="slots" id="slots"></div>
       <aside class="settings">
-        <label class="field">Teams <select id="setTeams"><option value="ffa">Free-for-all</option><option value="2">2 teams</option><option value="custom">Custom (pick per slot)</option></select></label>
-        <label class="field">Win by <select id="setWin"><option value="conquest">Conquest (destroy every enemy Istana)</option><option value="score">Score at 20:00</option><option value="wonder">Wonder (hold 3 min)</option></select></label>
+        <label class="field"><span data-bm="Pasukan">Teams</span> <select id="setTeams"><option value="ffa" data-bm="Semua lawan semua">Free-for-all</option><option value="2" data-bm="2 pasukan">2 teams</option><option value="custom" data-bm="Pilih sendiri">Custom (pick per slot)</option></select></label>
+        <label class="field"><span data-bm="Cara menang">Win by</span> <select id="setWin"><option value="conquest" data-bm="Penaklukan (musnahkan semua istana musuh)">Conquest (destroy every enemy palace)</option><option value="score" data-bm="Markah pada 20:00">Score at 20:00</option><option value="wonder" data-bm="Keajaiban (pertahankan 3 minit)">Wonder (hold 3 min)</option></select></label>
         <p class="tiny" id="mapInfo"></p>
         <p class="tiny" id="lobbyStatus"></p>
       </aside>
     </div>
     <footer class="lobby-foot">
-      <button id="btnLeaveLobby" class="ghost">Back</button>
-      <button id="btnStart" class="primary">Start battle</button>
+      <button id="btnLeaveLobby" class="ghost" data-bm="Kembali">Back</button>
+      <button id="btnStart" class="primary" data-bm="Mula bertempur">Start battle</button>
     </footer>
   </div>
 </section>
@@ -65,14 +66,14 @@
 <!-- ===== HOW TO ===== -->
 <section id="how" class="screen hidden">
   <div class="lobby-card how">
-    <h2>How to play</h2>
+    <h2 data-bm="Cara bermain">How to play</h2>
     <div class="how-grid">
-      <div><h3>Grow</h3><p>Tap your <b>Istana</b> to train <b>Rakyat</b> (villagers). Tap <b>Build</b> and pick a hex: Sawah on plains (food), Kem Kayu on forest (wood), Lombong on hills (gold / iron). Rakyat work in them by themselves.</p></div>
-      <div><h3>Learn</h3><p>Build a <b>Balai Ilmu</b> to research 4 lines. Research unlocks buildings. With 2 lines done and enough resources, <b>Age up</b>: every building and soldier upgrades by itself. 4 ages, up to the Sun Age robots.</p></div>
-      <div><h3>Fight</h3><p>Train squads of up to 25. Tap a squad, then tap a hex to move or an enemy to attack. Drag from a squad to split it; drag onto a friend of the same type to merge. Spear beats cavalry, cavalry beats archers, archers beat spears.</p></div>
-      <div><h3>Banners</h3><p>The 10 banners at the top are your groups. Tap one to select it. With squads selected, tap an empty banner (or hold one) to save them there. Pinch to zoom, drag the ground to look around.</p></div>
+      <div data-bm="<h3>Bangun</h3><p>Tekan <b>Istana</b> untuk latih <b>Rakyat</b>. Tekan <b>Bina</b> dan pilih petak: Sawah di padang (makanan), Kem Kayu di hutan (kayu), Lombong di bukit (emas dan besi), Jeti di tepi air (ikan). Rakyat cari kerja sendiri.</p>"><h3>Grow</h3><p>Tap your <b>Palace</b> to train <b>villagers</b>. Tap <b>Build</b> and pick a hex: rice fields on plains (food), lumber camps on trees (wood), mines on hills (gold and iron), piers beside water (fish). Villagers find work by themselves.</p></div>
+      <div data-bm="<h3>Naik taraf</h3><p>Bina <b>Balai Ilmu</b> dan tekan bangunan itu untuk naik taraf 4 bidang. Bila 2 bidang siap dan sumber cukup, <b>Naik zaman</b>: semua bangunan dan askar berubah. Ada 4 zaman, hingga robot Zaman Suria.</p>"><h3>Upgrade</h3><p>Build a <b>Hall of learning</b> and tap it to upgrade 4 lines. With 2 lines done and enough resources, <b>Age up</b>: every building and soldier changes. 4 ages, up to the Sun Age robots.</p></div>
+      <div data-bm="<h3>Bertempur</h3><p>Latih pasukan hingga 25 orang. Tekan pasukan, kemudian tekan petak untuk bergerak atau tekan musuh untuk menyerang. Seret pasukan untuk pecahkan, atau seret ke pasukan jenis sama untuk gabung. Tombak kalahkan berkuda, berkuda kalahkan pemanah, pemanah kalahkan tombak.</p>"><h3>Fight</h3><p>Train squads of up to 25. Tap a squad, then tap a hex to move or an enemy to attack. Drag from a squad to split it; drag onto a friend of the same type to merge. Spear beats cavalry, cavalry beats archers, archers beat spears.</p></div>
+      <div data-bm="<h3>Panji</h3><p>10 panji di atas ialah kumpulan anda. Tekan satu untuk pilih. Bila pasukan sudah dipilih, tekan panji kosong (atau tekan lama) untuk simpan. Cubit untuk zum, seret tanah untuk lihat sekeliling.</p>"><h3>Banners</h3><p>The 10 banners at the top are your groups. Tap one to select it. With squads selected, tap an empty banner (or hold one) to save them there. Pinch to zoom, drag the ground to look around.</p></div>
     </div>
-    <footer class="lobby-foot"><button id="btnHowBack" class="primary">Got it</button></footer>
+    <footer class="lobby-foot"><button id="btnHowBack" class="primary" data-bm="Faham">Got it</button></footer>
   </div>
 </section>
 
@@ -90,26 +91,29 @@
   <button class="unfold top-center hidden" data-unfold="banners" aria-label="Show banners">˅</button>
 
   <div id="topRight" class="top-right">
-    <button id="camL" class="icon-btn" aria-label="Turn left" title="Turn left (Q)">⟲</button>
-    <button id="camN" class="icon-btn" aria-label="Face north" title="Face north (N)"><span class="needle">▲</span></button>
-    <button id="camR" class="icon-btn" aria-label="Turn right" title="Turn right (E)">⟳</button>
+    <button id="camL" class="icon-btn" aria-label="Turn left (Q)" data-bm-label="Pusing kiri (Q)" title="Turn left (Q)">⟲</button>
+    <button id="camN" class="icon-btn" aria-label="Face north (N)" data-bm-label="Hadap utara (N)" title="Face north (N)"><span class="needle">▲</span></button>
+    <button id="camR" class="icon-btn" aria-label="Turn right (E)" data-bm-label="Pusing kanan (E)" title="Turn right (E)">⟳</button>
     <button id="btnMenu" class="icon-btn" aria-label="Menu">☰</button>
   </div>
 
-  <div id="tools" class="pane bottom-left">
-    <button id="tSplit" class="tool">Split</button>
-    <button id="tMerge" class="tool">Merge</button>
-    <button id="tForm" class="tool">Formation</button>
-    <button id="tRetreat" class="tool">Retreat</button>
-    <button class="fold" data-fold="tools" aria-label="Hide tools">‹</button>
+  <div id="tools" class="pane bottom-left hidden">
+    <div id="sqInfo"></div>
+    <div class="tool-row">
+      <button id="tSplit" class="tool" data-bm="Pecah">Split</button>
+      <button id="tMerge" class="tool" data-bm="Gabung">Merge</button>
+      <button id="tForm" class="tool" data-bm="Formasi">Formation</button>
+      <button id="tRetreat" class="tool" data-bm="Undur">Retreat</button>
+      <button id="tStop" class="tool" data-bm="Henti">Stop</button>
+      <button id="tNone" class="tool" aria-label="Deselect" data-bm-label="Nyahpilih">✕</button>
+    </div>
   </div>
-  <button class="unfold bottom-left hidden" data-unfold="tools" aria-label="Show tools">›</button>
 
   <div id="actions" class="pane bottom-right">
     <canvas id="minimap" width="150" height="96"></canvas>
     <div class="act-row">
       <button id="aBuild" class="act primary">Build</button>
-      <button id="aLearn" class="act">Research</button>
+      <button id="aLearn" class="act">Upgrade</button>
       <button id="aAge" class="act">Age up</button>
     </div>
     <button class="fold" data-fold="actions" aria-label="Hide map and actions">›</button>
@@ -117,30 +121,31 @@
   <button class="unfold bottom-right hidden" data-unfold="actions" aria-label="Show map and actions">‹</button>
 
   <div id="panel" class="sheet hidden"><button id="panelClose" class="close" aria-label="Close">✕</button><div id="panelBody"></div></div>
-  <div id="buildBar" class="hidden"><span id="buildBarText">Tap a green hex</span><button id="buildBarCancel" class="small">Cancel</button></div>
+  <div id="buildBar" class="hidden"><span id="buildBarText">Tap a green hex</span><button id="buildBarCancel" class="small" data-bm="Batal">Cancel</button></div>
   <div id="toasts"></div>
-  <div id="tip" class="tip hidden"><p id="tipText"></p><div class="tip-btns"><button id="tipNext" class="small primary">OK</button><button id="tipOff" class="small ghost">Turn tips off</button></div></div>
+  <div id="tip" class="tip hidden"><p id="tipText"></p><div class="tip-btns"><button id="tipNext" class="small primary">OK</button><button id="tipOff" class="small ghost" data-bm="Tutup petua">Turn tips off</button></div></div>
 </section>
 
 <!-- ===== SPLIT DIALOG ===== -->
 <div id="splitDlg" class="dialog hidden">
-  <p><b>Split squad</b> <span id="splitInfo"></span></p>
+  <p><b data-bm="Pecahkan pasukan">Split squad</b> <span id="splitInfo"></span></p>
   <input type="range" id="splitRange" min="1" max="24" value="12">
-  <div class="tip-btns"><button id="splitOk" class="primary small">Split</button><button id="splitCancel" class="ghost small">Cancel</button></div>
+  <div class="tip-btns"><button id="splitOk" class="primary small" data-bm="Pecah">Split</button><button id="splitCancel" class="ghost small" data-bm="Batal">Cancel</button></div>
 </div>
 
 <!-- ===== GAME MENU / END ===== -->
 <div id="gameMenu" class="dialog hidden">
   <p><b>Menu</b></p>
+  <div class="lang" role="group" aria-label="Language / Bahasa"><button data-lang="en">English</button><button data-lang="bm">Bahasa Melayu</button></div>
   <button id="gmSound" class="small">Sound: on</button>
   <button id="gmTips" class="small">Tips: on</button>
-  <button id="gmResign" class="small ghost">Resign</button>
-  <button id="gmQuit" class="small ghost">Quit to menu</button>
-  <button id="gmClose" class="small primary">Back to battle</button>
+  <button id="gmResign" class="small ghost" data-bm="Menyerah">Resign</button>
+  <button id="gmQuit" class="small ghost" data-bm="Keluar ke menu">Quit to menu</button>
+  <button id="gmClose" class="small primary" data-bm="Sambung bertempur">Back to battle</button>
 </div>
-<div id="endDlg" class="dialog hidden"><h2 id="endTitle">Victory</h2><div id="endStats"></div><div class="tip-btns"><button id="endWatch" class="small ghost">Keep watching</button><button id="endMenu" class="small primary">Main menu</button></div></div>
-<div id="rotate" class="rotate hidden"><p>Turn your phone sideways for the best view.</p><button id="rotateOk" class="small ghost">OK</button></div>
-<div id="boot" class="boot"><p>Loading Nusantara…</p></div>
+<div id="endDlg" class="dialog hidden"><h2 id="endTitle">Victory</h2><div id="endStats"></div><div class="tip-btns"><button id="endWatch" class="small ghost" data-bm="Terus menonton">Keep watching</button><button id="endMenu" class="small primary" data-bm="Menu utama">Main menu</button></div></div>
+<div id="rotate" class="rotate hidden"><p data-bm="Pusingkan telefon melintang untuk paparan terbaik.">Turn your phone sideways for the best view.</p><button id="rotateOk" class="small ghost">OK</button></div>
+<div id="boot" class="boot"><p data-bm="Memuatkan Nusantara…">Loading Nusantara…</p></div>
 
 <script type="module" src="js/main.js"></script>
 </body>

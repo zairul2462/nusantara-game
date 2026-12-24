@@ -61,10 +61,12 @@ export class HexMap {
   high(i) { return this.terrain[i] === 'hills'; }
   // up or down a hill only over a ramp
   step(a, b) { return this.high(a) === this.high(b) || this.rampEdge.has(this.edge(a, b)); }
-  // height of the ground at a point; on a ramp tile it rises from the middle to the hill
+  // shape of a ramp, 0 at the foot to 1 at the top. t = steps from the middle of the low tile to the hill, o = sideways
+  rise(t, o) { const u = t <= -0.2 ? 0 : t < 0.2 ? (t + 0.2) * (t + 0.2) / 0.8 : t, k = Math.max(0, Math.min(1, (Math.abs(o) - 0.27) / 0.38)); return Math.min(1, u / 0.84) * (1 - k * k * (3 - 2 * k)); }
+  // height of the ground at a point, with the ramps
   groundY(x, z) {
-    const i = this.pick(x, z); if (i < 0) return 0; const L = this.ramps.get(i); let y = this.height[i]; if (!L) return y; const [cx, cz] = this.world(i);
-    for (const h of L) { const [u, w] = this.world(h), dx = (u - cx) / SQ3, dz = (w - cz) / SQ3, t = (x - cx) * dx + (z - cz) * dz, o = Math.abs((x - cx) * dz - (z - cz) * dx); if (t > 0 && o < 0.46) y = Math.max(y, this.height[i] + (this.height[h] - this.height[i]) * Math.min(1, t / 0.866)); }
+    const i = this.pick(x, z); if (i < 0) return 0; const L = this.ramps.get(i); let y = this.height[i]; if (!L) return y; const [cx, cz] = this.world(i), y0 = y;
+    for (const h of L) { const [u, w] = this.world(h), dx = (u - cx) / SQ3, dz = (w - cz) / SQ3; y = Math.max(y, y0 + (this.height[h] - y0) * this.rise((x - cx) * dx + (z - cz) * dz, (x - cx) * dz - (z - cz) * dx)); }
     return y;
   }
   isWater(i) { return !!TERRAIN[this.terrain[i]].water; }
@@ -114,8 +116,8 @@ export function generateMap(seed, targetHexes, players) {
   land.forEach((i, k) => {
     if (k < nMount) m.terrain[i] = 'mountain';
     else if (k < nMount + nHill) m.terrain[i] = 'hills';
-    else if (moist[i] > 0.62) m.terrain[i] = 'jungle';
-    else if (moist[i] > 0.44) m.terrain[i] = 'forest';
+    else if (moist[i] > 0.66) m.terrain[i] = 'jungle';
+    else if (moist[i] > 0.51) m.terrain[i] = 'forest';
   });
   // rivers: from a few high points walk downhill to the sea as shallow fords
   const rivers = Math.max(1, Math.round(land.length / 160));
@@ -187,6 +189,9 @@ function prepareStart(m, s, rand) {
   // keep a few plains next to the palace
   let plains = m.within(s, 2).filter(i => m.terrain[i] === 'plains').length;
   for (const i of m.within(s, 2)) { if (plains >= 10) break; if (m.terrain[i] !== 'plains' && m.dist(i, s) === 2 && m.terrain[i] !== 'hills') { m.terrain[i] = 'plains'; plains++; } }
+  // trees and ore are kept for camps and mines, so every palace gets enough open land for its town
+  const near = m.within(s, 3); plains = near.filter(i => m.terrain[i] === 'plains').length; let wood = near.filter(i => m.terrain[i] === 'forest' || m.terrain[i] === 'jungle').length;
+  for (const t of ['jungle', 'mountain', 'forest', 'shallow', 'sea', 'hills']) for (const i of near) { if (plains >= 17) break; const k = m.terrain[i]; if (k !== t || (wood <= 6 && (t === 'jungle' || t === 'forest'))) continue; if (t === 'hills' && near.filter(j => m.terrain[j] === 'hills' && m.deposit[j] === m.deposit[i]).length <= 2) continue; m.terrain[i] = 'plains'; if (t === 'jungle' || t === 'forest') wood--; plains++; }
 }
 
 function carve(m, a, b) {

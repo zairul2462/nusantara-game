@@ -1,7 +1,7 @@
 // three.js view of the match: terrain, fog, borders, buildings, squads, labels, effects.
 import * as THREE from 'three';
 import { buildingGeometry, unitGeometry, decoGeometry } from './models.js';
-import { BUILDINGS, UNITS, SQUAD_TYPES } from './data.js';
+import { BUILDINGS, UNITS, SQUAD_TYPES, AGE_PROD_MULT } from './data.js';
 import { Life } from './life.js';
 import { groundMaterial, waterMaterial, foamMesh } from './ground.js';
 
@@ -119,7 +119,7 @@ export class Renderer {
       if (!sp && this.explored[i] && !this.visible[i]) c.multiplyScalar(0.62);
       this.tiles.setColorAt(i, c);
     }
-    this.tiles.instanceColor.needsUpdate = true;
+    this.tiles.instanceColor.needsUpdate = true; this.paintRamps();
     // clouds over unexplored land/sea
     let k = 0;
     for (let i = 0; i < m.n; i++) {
@@ -152,7 +152,7 @@ export class Renderer {
   hideDecoAt(hexes) {
     const touched = new Set();
     for (const k in this.deco) { const d = this.deco[k]; d.hidden = d.hidden || new Set(); }
-    for (const i of hexes) for (const [k, j] of this.decoOfHex[i]) { if (k === 'peak') continue; this.deco[k].hidden.add(j); touched.add(k); }
+    for (const i of hexes) for (const [k, j] of this.decoOfHex[i]) { if (k === 'peak') continue; if (this.camps && this.camps.has(i)) { const q = this.deco[k].list[j], [x, z] = this.map.world(i), dx = q[0] - x, dz = q[2] - z; if (Math.hypot(dx, dz) > 0.68 && !(dz > 0.3 && Math.abs(dx) < 0.3)) continue; } this.deco[k].hidden.add(j); touched.add(k); } // a lumber camp keeps the trees around it
     if (this.walls && hexes.length) for (const b of this.walls.values()) { const e = this.edgeAt(b[3], b[10]), g = b[1] === 'pintu' ? 0.5 : 0.24; for (const i of [b[3], b[10]]) for (const [k, j] of this.decoOfHex[i]) { if (k === 'peak') continue; const q = this.deco[k].list[j], dx = q[0] - e.x, dz = q[2] - e.z; if (Math.abs(dx * -e.uz + dz * e.ux) < g && Math.abs(dx * e.ux + dz * e.uz) < 0.6) { this.deco[k].hidden.add(j); touched.add(k); } } }
     for (const k of touched) {
       const d = this.deco[k];
@@ -161,22 +161,44 @@ export class Renderer {
     }
   }
 
-  // dirt ramps up to the hills
+  // Ramps: the ground itself rises softly to the hill, with a worn dirt path up the middle. Same painted ground as the tiles, so no seams.
   makeRamps() {
-    const m = this.map, P = [], C = [], col = new THREE.Color(); let sd = 7; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    const m = this.map, P = [], I = [], V = this.rampV = []; let sd = 7; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, NT = 20, NO = 16;
     for (const [l, L] of m.ramps) for (const h of L) {
-      const [x, z] = m.world(l), [u, w] = m.world(h), dx = (u - x) / Math.sqrt(3), dz = (w - z) / Math.sqrt(3), y0 = Math.max(m.height[l], -0.2), y1 = m.height[h];
-      const pt = (t, o, y) => [x + dx * t - dz * o, y, z + dz * t + dx * o], top = t => y0 + 0.007 + (y1 - y0) * Math.max(0, Math.min(1, t / 0.866)), tri = (a, b, c, k, s = 1) => { col.set(k).multiplyScalar(s); for (const v of [a, b, c]) { P.push(...v); C.push(col.r, col.g, col.b); } }, quad = (a, b, c, d, k, s) => { tri(a, b, c, k, s); tri(a, c, d, k, s); };
-      const T = [-0.12, 0.1, 0.3, 0.5, 0.7, 0.866, 0.98], W = T.map((t, i) => [0.47, 0.44, 0.42, 0.41, 0.4, 0.42, 0.34][i] + (rnd() - 0.5) * 0.03), B = T.map((t, i) => W[i] + Math.max(0, (top(t) - y0)) * 0.55);
-      for (let i = 0; i < 6; i++) {
-        const a = T[i], b = T[i + 1], s = 0.94 + rnd() * 0.12; quad(pt(a, -W[i], top(a)), pt(a, W[i], top(a)), pt(b, W[i + 1], top(b)), pt(b, -W[i + 1], top(b)), 0xc79a62, s);
-        if (i < 5) for (const e of [-1, 1]) quad(pt(a, e * W[i], top(a)), pt(b, e * W[i + 1], top(b)), pt(b, e * B[i + 1], y0), pt(a, e * B[i], y0), 0x9a6e42, s);
+      const [x, z] = m.world(l), [u, w] = m.world(h), dx = (u - x) / Math.sqrt(3), dz = (w - z) / Math.sqrt(3), y0 = Math.max(m.height[l], -0.2), up = m.height[h] - y0, base = P.length / 3;
+      for (let a = 0; a <= NT; a++) for (let b = 0; b <= NO; b++) {
+        const t = -0.34 + a / NT * 1.56, o = (b / NO - 0.5) * (1.36 - 0.5 * Math.max(0, Math.min(1, (t - 0.72) / 0.14))), px = x + dx * t - dz * o, pz = z + dz * t + dx * o, i = m.pick(px, pz), k = m.rise(t, o), wob = (rnd() - 0.5) * 0.07;
+        const own = i >= 0 ? Math.max(m.height[i], -0.2) : y0, edge = a === 0 || b === 0 || b === NO || a === NT; P.push(px, edge ? own - 0.004 : Math.max(own, y0 + up * k) + 0.009, pz);
+        const st = (e0, e1, v) => { const q = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return q * q * (3 - 2 * q); };
+        V.push([i < 0 ? l : i, h, i === h ? 0 : st(0.25, 1, k) * 0.9, st(0.42, 0.31, Math.abs(o + wob)) * st(-0.34, 0.05, t + wob) * st(1.2, 0.9, t + wob)]);
       }
-      for (let i = 1; i < 5; i++) { const t = i * 0.18, o = 0.3; quad(pt(t, -o, top(t) + 0.003), pt(t, o, top(t) + 0.003), pt(t + 0.03, o * 0.97, top(t + 0.03) + 0.003), pt(t + 0.03, -o * 0.97, top(t + 0.03) + 0.003), 0xa87a48, 0.95 + rnd() * 0.1); }
-      for (let i = 0; i < 9; i++) { const e = i % 2 ? 1 : -1, t = rnd() * 0.8, o = e * (0.4 + rnd() * 0.05), r = 0.025 + rnd() * 0.03, y = top(t), q = [pt(t - r, o - r, y), pt(t + r, o - r, y), pt(t + r, o + r, y), pt(t - r, o + r, y)], a = pt(t, o, y + r * 1.4); for (let k = 0; k < 4; k++) tri(q[k], q[(k + 1) % 4], a, 0x9c948a, 0.85 + rnd() * 0.3); }
+      for (let a = 0; a < NT; a++) for (let b = 0; b < NO; b++) { const q = base + a * (NO + 1) + b; I.push(q, q + 1, q + NO + 1, q + 1, q + NO + 2, q + NO + 1); }
     }
-    if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true })); mesh.receiveShadow = true; this.scene.add(mesh);
+    if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(P.length), 3)); g.setIndex(I); g.computeVertexNormals();
+    const mat = groundMaterial(); mat.flatShading = false; mat.vertexColors = true; const mesh = this.rampMesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; this.scene.add(mesh); this.makeRampRocks(rnd);
+  }
+  // boulders close both sides of every ramp, small stones at the foot
+  makeRampRocks(rnd) {
+    const m = this.map, M = [], Q = new THREE.Quaternion(), E = new THREE.Euler(), V = this.rockV = [], S3 = Math.sqrt(3);
+    const free = (l, L, h, x, z) => L.every(q => { if (q === h) return true; const [cx, cz] = m.world(l), [u, w] = m.world(q), dx = (u - cx) / S3, dz = (w - cz) / S3, t = (x - cx) * dx + (z - cz) * dz, o = (x - cx) * dz - (z - cz) * dx; return t < 0.1 || Math.abs(o) > 0.36; });
+    for (const [l, L] of m.ramps) for (const h of L) {
+      const [x, z] = m.world(l), [u, w] = m.world(h), dx = (u - x) / S3, dz = (w - z) / S3, y0 = Math.max(m.height[l], -0.2), up = m.height[h] - y0;
+      const put = (t, o, r, hgt) => { const px = x + dx * t - dz * o, pz = z + dz * t + dx * o; if (!free(l, L, h, px, pz)) return; E.set((rnd() - 0.5) * 0.35, rnd() * 6.28, (rnd() - 0.5) * 0.35); Q.setFromEuler(E); const hy = hgt / 2 + 0.03; M.push(new THREE.Matrix4().compose(new THREE.Vector3(px, y0 + hgt / 2 - 0.02, pz), Q, new THREE.Vector3(r * (0.9 + rnd() * 0.3), hy, r * (0.9 + rnd() * 0.3)))); V.push([l, 0.74 + rnd() * 0.42]); };
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 5; i++) { const t = 0.26 + i * 0.145 + (rnd() - 0.5) * 0.05, big = rnd(); put(t, s * (0.44 + rnd() * 0.05), 0.085 + i * 0.012 + big * 0.045, up * m.rise(t, 0) + 0.01 + big * 0.13); }
+        for (let i = 0; i < 3; i++) { const t = 0.48 + i * 0.16 + (rnd() - 0.5) * 0.1; put(t, s * (0.56 + rnd() * 0.1), 0.06 + rnd() * 0.075, up * m.rise(t, 0) * (0.25 + rnd() * 0.4) + 0.03); }
+        for (let i = 0; i < 2; i++) put(0.2 + rnd() * 0.12, s * (0.4 + i * 0.13), 0.045 + rnd() * 0.03, 0.05 + rnd() * 0.03);
+      }
+    }
+    if (!M.length) return; const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, hs = (a, b, c) => { const q = Math.sin(a * 12.9 + b * 78.2 + c * 37.7) * 43758.5; return q - Math.floor(q); };
+    for (let i = 0; i < p.count; i++) { const a = +p.getX(i).toFixed(3), b = +p.getY(i).toFixed(3), c = +p.getZ(i).toFixed(3), k = 0.86 + hs(a, b, c) * 0.28; p.setXYZ(i, a * k, Math.max(-0.95, Math.min(0.82, b * k * 1.1)), c * k); } g.computeVertexNormals();
+    const r = this.rampRocks = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), M.length); M.forEach((q, i) => { r.setMatrixAt(i, q); r.setColorAt(i, new THREE.Color(1, 1, 1)); }); r.castShadow = r.receiveShadow = true; r.frustumCulled = false; this.scene.add(r);
+  }
+  // the ramps take the colours of the tiles they lie on (borders, streets, fog)
+  paintRamps() {
+    if (!this.rampMesh) return; const T = this.tiles.instanceColor.array, A = this.rampMesh.geometry.attributes.color, a = new THREE.Color(), b = new THREE.Color(), dirt = new THREE.Color(0xa98c5e), d = new THREE.Color();
+    this.rampV.forEach(([i, h, k, p], n) => { a.fromArray(T, i * 3); b.fromArray(T, h * 3); a.lerp(b, k); d.copy(dirt); if (!this.meta.spectate && this.explored[i] && !this.visible[i]) d.multiplyScalar(0.62); a.lerp(d, p); A.setXYZ(n, a.r, a.g, a.b); }); A.needsUpdate = true;
+    if (this.rampRocks) { this.rockV.forEach(([i, k], n) => { a.set(0x9a9183).multiplyScalar(k * (!this.meta.spectate && this.explored[i] && !this.visible[i] ? 0.62 : 1)); this.rampRocks.setColorAt(n, a); }); this.rampRocks.instanceColor.needsUpdate = true; }
   }
 
   // ---------- markers ----------
@@ -275,14 +297,14 @@ export class Renderer {
       }
       const geoOf = g.geometry; if (!geoOf.boundingBox) geoOf.computeBoundingBox(); list.forEach((b, j) => {
         if (b.tf) { const f = b.tf; let px = f.x, pz = f.z, sx = f.sx; if (f.fit) { const B = geoOf.boundingBox, o = (B.min.x + B.max.x) / 2; sx = 1 / (B.max.x - B.min.x); px -= Math.cos(f.ry) * o * sx; pz += Math.sin(f.ry) * o * sx; } q4.setFromAxisAngle(yAxis, f.ry); m4.compose(v3.set(px, f.y, pz), q4, s3.set(sx, f.sy * (b[5] < 100 ? 0.25 + 0.75 * b[5] / 100 : 1), f.sz)); (g.items = j ? g.items : []).push({ x: f.x, z: f.z, m: m4.clone() }); if (f.main) this.place.set(b[0], { x: f.x, y: f.y, z: f.z, ry: f.ry, hex: b[3], owner: b[2], built: b[5], top: geoOf.boundingBox.max.y * f.sy }); return; }
-        let [x, z] = m.world(b[3]); const y = Math.max(m.height[b[3]], -0.08); const sy = b[5] < 100 ? 0.25 + 0.75 * b[5] / 100 : 1;
+        let [x, z] = m.world(b[3]); const y = Math.max(m.height[b[3]], -0.08); const sy = b[5] < 100 ? (b[9] & 4 ? 0.04 : 0.12 + 0.88 * b[5] / 100) : 1;
         const ry = this.facing(b[1], b[3]); if (b[1] === 'jeti' || b[1] === 'pelabuhan') { const d = b[1] === 'jeti' ? 0.26 : 0.36; x += Math.cos(ry) * d; z -= Math.sin(ry) * d; }
-        this.place.set(b[0], { x, y, z, ry, hex: b[3], owner: b[2], built: b[5], smoke: geoOf.userData.smoke, top: geoOf.boundingBox.max.y * this.BS * 1.15 });
+        this.place.set(b[0], { x, y, z, ry, type: b[1], site: b[5] < 100, hex: b[3], owner: b[2], built: b[5], smoke: geoOf.userData.smoke, top: geoOf.boundingBox.max.y * this.BS * 1.15 });
         q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(this.BS, sy * this.BS * 1.15, this.BS)); (g.items = j ? g.items : []).push({ x, z, m: m4.clone() });
       });
     }
     this.cullBuildings(); const tk = [...town].join(); if (tk !== this._townKey) { this._townKey = tk; this.townTile = town; this.refreshTiles(); }
-    this.occupied = occupied;
+    this.occupied = occupied; this.camps = new Set(s.b.filter(b => b[1] === 'kayu').map(b => b[3]));
   }
   // no trees under buildings, parks and pitches
   clearLand() { const list = this.occupied.concat(this.life.sceneHex), key = list.join() + '|' + [...this.walls.keys()].join(); if (key === this._occKey) return; if (this._occKey) this.showDeco(); this._occKey = key; this.hideDecoAt(list); }
@@ -355,7 +377,7 @@ export class Renderer {
     if (q[4] < 0) return [x0, z0];
     const [x1, z1] = m.world(q[4]);
     const el = (now - this.snapT) / 1000; const cost = { forest: 1.5, jungle: 1.5, hills: 1.5, shallow: 2 }[m.terrain[q[4]]] || 1;
-    const u = Math.min(0.95, q[5] + q[12] * el / cost);
+    const u = Math.min(1, q[5] + q[12] * el / cost);
     return [x0 + (x1 - x0) * u, z0 + (z1 - z0) * u];
   }
   formation(n, form) {
@@ -437,12 +459,20 @@ export class Renderer {
     for (const b of this.snap.b) {
       const [id, type, owner, hex, , built] = b, ic = BLD_ICON[type], p = this.place.get(id); if (!ic || !p) continue;
       if (!this.allies.has(owner) && !this.explored[hex] && !this.meta.spectate) continue;
-      const [sx, sy, sz] = proj(p.x, p.y + p.top * (built < 100 ? 0.25 + 0.75 * built / 100 : 1) + 0.03, p.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -10 || sy > H + 40) continue; list.push([sx, sy, sz, ic, owner, built]);
+      const [sx, sy, sz] = proj(p.x, p.y + p.top * (built < 100 ? Math.max(0.45, built / 100) : 1) + 0.03, p.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -10 || sy > H + 40) continue; list.push([sx, sy, sz, ic, owner, built, b]);
     }
     list.sort((a, b) => b[2] - a[2]); ctx.save(); ctx.font = Math.round(R * 1.22) + 'px system-ui, "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
-    for (const [sx, sy, , ic, owner, built] of list) {
-      const cy = sy - R - 5; ctx.globalAlpha = built < 100 ? 0.6 : 1; ctx.fillStyle = this.meta.players[owner].color; ctx.beginPath(); ctx.moveTo(sx - R * 0.55, cy + R * 0.75); ctx.lineTo(sx, sy); ctx.lineTo(sx + R * 0.55, cy + R * 0.75); ctx.fill();
+    const small = '700 ' + Math.max(9, Math.round(R * 0.88)) + 'px system-ui, sans-serif', big = ctx.font, me = this.meta.me;
+    for (const [sx, sy0, , ic, owner, built, b] of list) {
+      const hint = b[1] === 'balai' && owner === me && built >= 100 ? this.hint : null, pulse = hint && hint.go ? 0.5 + 0.5 * Math.sin(this.time * 4) : 0, sy = sy0 - pulse * 5, cy = sy - R - 5;
+      if (hint && hint.go) { ctx.globalAlpha = 0.35 + pulse * 0.4; ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(sx, cy, R + 5 + pulse * 5, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = built < 100 ? 0.6 : 1; ctx.fillStyle = this.meta.players[owner].color; ctx.beginPath(); ctx.moveTo(sx - R * 0.55, cy + R * 0.75); ctx.lineTo(sx, sy); ctx.lineTo(sx + R * 0.55, cy + R * 0.75); ctx.fill();
       ctx.beginPath(); ctx.arc(sx, cy, R + 1.8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2b1d12'; ctx.beginPath(); ctx.arc(sx, cy, R, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(ic, sx, cy + 1);
+      if (built < 100 || !this.allies.has(owner)) continue; ctx.font = small;
+      const def = BUILDINGS[b[1]], pill = (text, x, y, bg, fg, left) => { const w = ctx.measureText(text).width + 9, h = R * 1.35; ctx.fillStyle = bg; roundRect(ctx, left ? x : x - w / 2, y - h / 2, w, h, h / 2); ctx.fill(); ctx.fillStyle = fg; ctx.fillText(text, left ? x + w / 2 : x, y + 0.5); };
+      if (def.slots) pill(b[6] + '/' + def.slots, sx + R * 0.72, cy + R * 0.55, b[6] ? '#2f7a3a' : '#a83a2a', '#fff', true); // villagers working here
+      if (hint) { if (hint.go) pill('⬆ ' + hint.text, sx, cy - R - 14, '#ffd84a', '#2b1d12'); else if (hint.prog >= 0) { ctx.strokeStyle = '#6ab8ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx, cy, R + 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hint.prog); ctx.stroke(); } }
+      if (def.prod && b[6] && owner === me && this.dist < 22) { const k = Object.keys(def.prod)[0], ph = (this.time + b[0] * 0.7) % 4, n = def.prod[k] * b[6] * AGE_PROD_MULT[this.snap.p[owner][2]] * 4; if (ph < 1.6) { ctx.globalAlpha = Math.min(1, (1.6 - ph) * 2); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,8,.85)'; ctx.fillStyle = { food: '#ffe27a', wood: '#f0b878', gold: '#ffd02a', iron: '#cfd8e4' }[k]; const tx = '+' + Math.max(1, Math.round(n)) + ' ' + ic; ctx.strokeText(tx, sx, cy - R - 10 - ph * 12); ctx.fillText(tx, sx, cy - R - 10 - ph * 12); } }
+      ctx.font = big;
     }
     ctx.restore();
   }

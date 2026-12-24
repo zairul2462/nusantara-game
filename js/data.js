@@ -1,18 +1,15 @@
 // Nusantara: Age of Kingdoms - game data (stats, buildings, research, kingdoms)
 // Pure data, used by the simulation (host) and the UI (all clients).
 
-export const RES = ['food', 'wood', 'gold', 'iron'];
-export const RES_NAMES = {
-  food: ['Makanan', 'Food'], wood: ['Kayu', 'Wood'], gold: ['Emas', 'Gold'],
-  iron: ['Besi', 'Iron'],
-};
+import { getLang } from './lang.js';
+const P = o => o[getLang() === 'bm' ? 1 : 0]; // [English, Bahasa Melayu]
 
-export const AGES = [
-  { id: 0, name: 'Kerajaan', en: 'Kingdom Age' },
-  { id: 1, name: 'Kesultanan', en: 'Sultanate Age' },
-  { id: 2, name: 'Mesiu', en: 'Gunpowder Age' },
-  { id: 3, name: 'Suria', en: 'Sun Age' },
-];
+export const RES = ['food', 'wood', 'gold', 'iron'];
+const RES_N = { food: ['Food', 'Makanan'], wood: ['Wood', 'Kayu'], gold: ['Gold', 'Emas'], iron: ['Iron', 'Besi'] };
+export const resName = k => P(RES_N[k]);
+
+const AGE_N = [['Kingdom Age', 'Zaman Kerajaan'], ['Sultanate Age', 'Zaman Kesultanan'], ['Gunpowder Age', 'Zaman Mesiu'], ['Sun Age', 'Zaman Suria']];
+export const ageName = i => P(AGE_N[i]);
 // cost and time to go FROM age i to i+1
 export const AGE_UP = [
   { cost: { food: 300, wood: 250, gold: 150 }, time: 30 },
@@ -23,6 +20,9 @@ export const AGE_UNIT_MULT = [1, 1.3, 1.7, 2.4];   // hp and attack
 export const AGE_PROD_MULT = [1, 1.15, 1.3, 1.5];  // building output
 export const AGE_BLD_HP = [1, 1.3, 1.7, 2.2];
 export const AGE_UNIT_COST = [1, 1.2, 1.45, 1.8];
+
+const TERR_N = { plains: ['plains', 'padang'], forest: ['forest', 'hutan'], jungle: ['jungle', 'rimba'], hills: ['hills', 'bukit'], sea: ['sea', 'laut'], shallow: ['river', 'sungai'], mountain: ['mountain', 'gunung'] };
+export const terrName = t => P(TERR_N[t]);
 
 export const TERRAIN = {
   sea:      { name: 'Laut', en: 'Sea', water: true, pass: false, cost: 1 },
@@ -64,24 +64,24 @@ export function counterMult(a, d) {
 // on: allowed terrain. slots: max Rakyat. prod: per Rakyat per second.
 export const BUILDINGS = {
   istana:   { name: 'Istana', en: 'Palace', hp: 1500, cost: {}, time: 0, slots: 0, pop: 10, sight: 3, shoot: { range: 1, dps: 5 }, on: ['plains'], start: true, city: true },
-  rumah:    { name: 'Rumah', en: 'House', hp: 200, cost: { wood: 40 }, time: 8, pop: 8, on: ['plains', 'hills', 'jungle'] },
+  rumah:    { name: 'Rumah', en: 'House', hp: 200, cost: { wood: 40 }, time: 8, pop: 8, on: ['plains', 'hills'] },
   sawah:    { name: 'Sawah', en: 'Rice field', hp: 150, cost: { wood: 40 }, time: 10, slots: 5, prod: { food: 0.6 }, on: ['plains'] },
-  jeti:     { name: 'Jeti Nelayan', en: 'Fishing pier', hp: 150, cost: { wood: 50 }, time: 10, slots: 3, prod: { food: 0.65 }, on: ['plains', 'jungle', 'forest', 'hills'], coast: true },
-  kayu:     { name: 'Kem Kayu', en: 'Lumber camp', hp: 150, cost: { food: 30, wood: 20 }, time: 10, slots: 5, prod: { wood: 0.5 }, on: ['forest'] },
+  jeti:     { name: 'Jeti Nelayan', en: 'Fishing pier', hp: 150, cost: { wood: 50 }, time: 10, slots: 3, prod: { food: 0.65 }, on: ['plains', 'hills'], coast: true },
+  kayu:     { name: 'Kem Kayu', en: 'Lumber camp', hp: 150, cost: { food: 30, wood: 20 }, time: 10, slots: 5, prod: { wood: 0.5 }, on: ['forest', 'jungle'] },
   emas:     { name: 'Lombong Emas', en: 'Gold mine', hp: 250, cost: { wood: 80 }, time: 14, slots: 4, prod: { gold: 0.35 }, on: ['hills'], deposit: 'gold' },
   besi:     { name: 'Lombong Besi', en: 'Iron mine', hp: 250, cost: { wood: 80, gold: 20 }, time: 14, slots: 4, prod: { iron: 0.3 }, on: ['hills'], deposit: 'iron', req: { trade: 1 } },
-  pasar:    { name: 'Pasar', en: 'Market', hp: 300, cost: { wood: 100, gold: 30 }, time: 16, passive: { gold: 0.5 }, on: ['plains', 'hills', 'jungle'], req: { trade: 1 } },
-  kota:     { name: 'Kota', en: 'New town', hp: 800, cost: { food: 100, wood: 150, gold: 50 }, time: 25, pop: 5, sight: 3, shoot: { range: 1, dps: 3 }, on: ['plains', 'hills', 'jungle'], req: { civic: 1 }, city: true },
-  balai:    { name: 'Balai Ilmu', en: 'Hall of learning', hp: 400, cost: { wood: 100, gold: 40 }, time: 15, on: ['plains', 'hills', 'jungle'], max: 1 },
-  berek:    { name: 'Berek', en: 'Barracks', hp: 400, cost: { wood: 80 }, time: 14, on: ['plains', 'hills', 'jungle'] },
-  panah:    { name: 'Rumah Panah', en: 'Archery range', hp: 350, cost: { wood: 80, food: 20 }, time: 14, on: ['plains', 'hills', 'jungle', 'forest'] },
+  pasar:    { name: 'Pasar', en: 'Market', hp: 300, cost: { wood: 100, gold: 30 }, time: 16, passive: { gold: 0.5 }, on: ['plains', 'hills'], req: { trade: 1 } },
+  kota:     { name: 'Kota', en: 'Town', hp: 800, cost: { food: 100, wood: 150, gold: 50 }, time: 25, pop: 5, sight: 3, shoot: { range: 1, dps: 3 }, on: ['plains', 'hills'], req: { civic: 1 }, city: true },
+  balai:    { name: 'Balai Ilmu', en: 'Hall of learning', hp: 400, cost: { wood: 100, gold: 40 }, time: 15, on: ['plains', 'hills'], max: 1 },
+  berek:    { name: 'Berek', en: 'Barracks', hp: 400, cost: { wood: 80 }, time: 14, on: ['plains', 'hills'] },
+  panah:    { name: 'Rumah Panah', en: 'Archery range', hp: 350, cost: { wood: 80, food: 20 }, time: 14, on: ['plains', 'hills'] },
   kandang:  { name: 'Kandang', en: 'Stable', hp: 400, cost: { wood: 100, gold: 40 }, time: 16, on: ['plains', 'hills'], req: { mil: 1 } },
-  pandai:   { name: 'Pandai Besi', en: 'Blacksmith', hp: 450, cost: { wood: 120, gold: 60 }, time: 18, on: ['plains', 'hills', 'jungle'], req: { mil: 2 } },
-  pelabuhan:{ name: 'Pelabuhan', en: 'Dock', hp: 450, cost: { wood: 120 }, time: 16, slots: 3, prod: { food: 0.5 }, on: ['plains', 'jungle', 'forest', 'hills'], coast: true, req: { sci: 1 } },
-  menara:   { name: 'Menara', en: 'Watchtower', hp: 400, cost: { wood: 60, gold: 20 }, time: 12, sight: 4, shoot: { range: 2, dps: 3 }, on: ['plains', 'hills', 'jungle', 'forest'], req: { sci: 1 } },
-  kubu:     { name: 'Kubu', en: 'Wall on the grid lines. Tap a wall to make a gate', hp: 300, cost: { wood: 10 }, time: 5, on: ['plains', 'hills', 'jungle', 'forest'], wall: true },
+  pandai:   { name: 'Pandai Besi', en: 'Blacksmith', hp: 450, cost: { wood: 120, gold: 60 }, time: 18, on: ['plains', 'hills'], req: { mil: 2 } },
+  pelabuhan:{ name: 'Pelabuhan', en: 'Dock', hp: 450, cost: { wood: 120 }, time: 16, slots: 3, prod: { food: 0.5 }, on: ['plains', 'hills'], coast: true, req: { sci: 1 } },
+  menara:   { name: 'Menara', en: 'Watchtower', hp: 400, cost: { wood: 60, gold: 20 }, time: 12, sight: 4, shoot: { range: 2, dps: 3 }, on: ['plains', 'hills'], req: { sci: 1 } },
+  kubu:     { name: 'Kubu', en: 'Wall', hp: 300, cost: { wood: 10 }, time: 5, on: ['plains', 'hills', 'jungle', 'forest'], wall: true },
   pintu:    { name: 'Pintu Kota', en: 'Town gate', hp: 500, from: 'kubu', cost: { gold: 40 }, time: 8, on: ['plains', 'hills', 'jungle', 'forest'], wall: true, gate: true },
-  wonder:   { name: 'Keajaiban', en: 'Wonder', hp: 3000, cost: { food: 800, wood: 800, gold: 950, iron: 280 }, time: 90, pop: 20, on: ['plains'], req: { sci: 2 }, minAge: 2, max: 1 },
+  wonder:   { name: 'Keajaiban Agung', en: 'Wonder', hp: 3000, cost: { food: 800, wood: 800, gold: 950, iron: 280 }, time: 90, pop: 20, on: ['plains'], req: { sci: 2 }, minAge: 2, max: 1 },
 };
 export const BUILD_ORDER = ['rumah', 'sawah', 'kayu', 'emas', 'jeti', 'balai', 'berek', 'panah', 'kandang', 'pasar', 'besi', 'kota', 'menara', 'pelabuhan', 'pandai', 'kubu', 'wonder'];
 
@@ -93,12 +93,13 @@ export const TRAINS = {
 export const RAKYAT = { cost: { food: 30 }, time: 2.5, pop: 1 };
 
 // ---------- research ----------
-export const RESEARCH = {
-  mil:   { name: 'Ketenteraan', en: 'Military', lv: ['Kandang (stable)', 'Pandai Besi + hero', 'Giant mecha (Sun Age)'], fx: '+10% soldier health per level' },
-  civic: { name: 'Pentadbiran', en: 'Civic', lv: ['Kota (new towns)', '+1 border range', '+1 border range'], fx: '+1 town and +10 population per level' },
-  trade: { name: 'Perdagangan', en: 'Commerce', lv: ['Pasar, iron mine', 'Better trade', 'Best trade'], fx: '+10% resource output per level' },
-  sci:   { name: 'Sains', en: 'Science', lv: ['Menara + Pelabuhan', 'Wonder (Gunpowder Age)', '+1 sight'], fx: '-15% research and age-up time per level' },
+const RESEARCH_N = {
+  mil:   [['Military', 'Ketenteraan'], [['Stable', 'Kandang'], ['Blacksmith and hero', 'Pandai Besi dan wira'], ['Giant robot (Sun Age)', 'Robot gergasi (Zaman Suria)']], ['+10% soldier health per level', '+10% nyawa askar setiap tahap']],
+  civic: [['Civic', 'Pentadbiran'], [['New towns', 'Kota baharu'], ['Wider borders', 'Sempadan lebih luas'], ['Wider borders', 'Sempadan lebih luas']], ['+1 town and +10 population per level', '+1 kota dan +10 penduduk setiap tahap']],
+  trade: [['Commerce', 'Perdagangan'], [['Market and iron mine', 'Pasar dan lombong besi'], ['Better trade', 'Dagangan lebih baik'], ['Best trade', 'Dagangan terbaik']], ['+10% resources per level', '+10% hasil setiap tahap']],
+  sci:   [['Science', 'Sains'], [['Watchtower and dock', 'Menara dan pelabuhan'], ['Wonder (Gunpowder Age)', 'Keajaiban (Zaman Mesiu)'], ['+1 sight', '+1 jarak penglihatan']], ['-15% research and age-up time per level', '-15% masa kajian dan naik zaman setiap tahap']],
 };
+export const resLine = id => { const [n, lv, fx] = RESEARCH_N[id]; return { name: P(n), lv: lv.map(P), fx: P(fx) }; };
 export const RESEARCH_IDS = ['mil', 'civic', 'trade', 'sci'];
 export function researchCost(level) { // level being researched: 1..3
   const c = { food: 70 * level, wood: 70 * level, gold: 50 * level };
@@ -109,38 +110,33 @@ export function researchCost(level) { // level being researched: 1..3
 export function researchTime(level) { return 15 + 10 * level; }
 
 // ---------- kingdoms ----------
-const UNIT_EN = { sword: 'Swordsmen', spear: 'Spearmen', archer: 'Archers', cavalry: 'Cavalry', siege: 'Siege', ship: 'Warship', scout: 'Scout', hero: 'Hero', mecha: 'Mecha', rakyat: 'Villager' };
-export function unitEn(t) { return UNIT_EN[t]; }
+const UNIT_N = { sword: ['Swordsmen', 'Askar pedang'], spear: ['Spearmen', 'Askar tombak'], archer: ['Archers', 'Pemanah'], cavalry: ['Cavalry', 'Askar berkuda'], siege: ['Siege', 'Jentera kepung'], ship: ['Warship', 'Kapal perang'], scout: ['Scout', 'Peninjau'], hero: ['Hero', 'Wira'], mecha: ['Giant robot', 'Robot gergasi'], rakyat: ['Villager', 'Rakyat'] };
 
+// text pairs are [English, Bahasa Melayu]
 export const KINGDOMS = {
   melaka: {
-    name: 'Kesultanan Melaka', en: 'Melaka Sultanate', color: '#f2c230',
-    bonus: 'Trade port: Pasar +30% gold, gold mines +15%, cheaper Pelabuhan',
-    units: { sword: 'Pendekar Silat', spear: 'Tombak', archer: 'Pemanah', cavalry: 'Pasukan Berkuda', siege: 'Lela Rentaka', ship: 'Lancang', scout: 'Peninjau', hero: 'Hang Tuah', mecha: 'Garuda-Keris', rakyat: 'Rakyat' },
-    unitNote: { sword: 'dodges 20% of arrows', archer: '+1 range from forest/jungle', hero: 'nearby squads +25% attack' },
-    bld: {},
-    wonder: 'Grand Istana Melaka',
+    color: '#f2c230', name: ["Melaka Sultanate","Kesultanan Melaka"], bonus: ["Trade port: market +30% gold, gold mines +15%, cheaper dock","Pelabuhan dagang: pasar +30% emas, lombong emas +15%, pelabuhan lebih murah"],
+    units: {"sword":["Silat warriors","Pendekar silat"],"hero":["Hang Tuah","Hang Tuah"],"mecha":["Garuda robot","Robot Garuda"],"siege":["Swivel cannon","Lela rentaka"]},
+    note: {"sword":["dodges 20% of arrows","elak 20% anak panah"],"archer":["+1 range from trees","+1 jarak dari hutan"],"hero":["nearby squads +25% attack","pasukan berdekatan +25% serangan"]},
+    wonder: ["Great Palace of Melaka","Istana Besar Melaka"],
     look: { wall: 0xc08d56, roof: 0x5a3820, trim: 0xd9a63a, cloth: 0x2b2b2b, skin: 0xc48a5a, accent: 0xf2c230 },
   },
   ayutthaya: {
-    name: 'Kerajaan Ayutthaya', en: 'Ayutthaya Kingdom', color: '#d23a2e',
-    bonus: 'Rice kingdom: Sawah +25% food, elephants train faster',
-    units: { sword: 'Krabi-Krabong', spear: 'Thuan Yao', archer: 'Nak Thanu', cavalry: 'Chang Suek', siege: 'Chang Krathung', ship: 'Ruea Rob', scout: 'Sod Naem', hero: 'Naresuan', mecha: 'Iron Elephant', rakyat: 'Phrai' },
-    unitNote: { sword: 'fast hits', cavalry: 'war elephant: slow, very strong', hero: 'on an elephant, enemies nearby -20% attack' },
-    bld: { istana: 'Wang Luang', rumah: 'Ruean Thai', sawah: 'Na Khao', pasar: 'Talat', kota: 'Mueang', kandang: 'Phaniat', pelabuhan: 'Tha Ruea', menara: 'Pom', pintu: 'Pratu Mueang' },
-    wonder: 'Royal Palace of Ayutthaya',
+    color: '#d23a2e', name: ["Ayutthaya Kingdom","Kerajaan Ayutthaya"], bonus: ["Rice kingdom: rice fields +25% food, elephants train faster","Kerajaan padi: sawah +25% makanan, gajah dilatih lebih cepat"],
+    units: {"sword":["Twin-sword fighters","Pahlawan dua pedang"],"cavalry":["War elephants","Gajah perang"],"siege":["Elephant cannon","Meriam gajah"],"hero":["King Naresuan","Raja Naresuan"],"mecha":["Iron elephant","Gajah besi"]},
+    note: {"sword":["fast hits","serangan pantas"],"cavalry":["slow, very strong","perlahan, sangat kuat"],"hero":["enemies nearby -20% attack","musuh berdekatan -20% serangan"]},
+    wonder: ["Royal Palace of Ayutthaya","Istana Diraja Ayutthaya"],
     look: { wall: 0xf0e6d2, roof: 0xa8322a, trim: 0xe0b040, cloth: 0x9b2420, skin: 0xc08a5c, accent: 0xd23a2e },
   },
   japan: {
-    name: 'Sengoku Nihon', en: 'Sengoku Japan', color: '#3a5fc8',
-    bonus: 'Bushido: +15% attack when a squad is under half strength',
-    units: { sword: 'Samurai', spear: 'Ashigaru Yari', archer: 'Yumi', cavalry: 'Kiba Musha', siege: 'Ozutsu', ship: 'Atakebune', scout: 'Monomi', hero: 'Ninja Master', mecha: 'Oni Mecha', rakyat: 'Nomin' },
-    unitNote: { sword: 'strong, costly', spear: 'cheap', archer: 'strongest shot', hero: 'invisible until close, x3 vs buildings' },
-    bld: { istana: 'Shiro', rumah: 'Minka', sawah: 'Tanbo', pasar: 'Ichiba', kota: 'Jokamachi', balai: 'Gakumonjo', berek: 'Heisha', kandang: 'Umaya', pandai: 'Kajiya', pelabuhan: 'Minato', menara: 'Yagura', kubu: 'Saku', pintu: 'Mon', emas: 'Kinzan', besi: 'Tetsuzan' },
-    wonder: 'Great Tenshu Castle',
+    color: '#3a5fc8', name: ["Sengoku Japan","Jepun Sengoku"], bonus: ["Bushido: +15% attack when a squad is under half strength","Bushido: +15% serangan bila pasukan kurang separuh"],
+    units: {"sword":["Samurai","Samurai"],"hero":["Ninja master","Ketua ninja"],"mecha":["Oni robot","Robot Oni"]},
+    note: {"sword":["strong, costly","kuat, mahal"],"spear":["cheap","murah"],"archer":["strongest shot","panahan terkuat"],"hero":["unseen until close, x3 against buildings","tidak nampak sehingga dekat, x3 pada bangunan"]},
+    wonder: ["Great Tenshu Castle","Istana Kota Tenshu"],
     look: { wall: 0xe8e0cc, roof: 0x3a3f4a, trim: 0x2a2a2a, cloth: 0x1f2f5a, skin: 0xd9a77a, accent: 0x3a5fc8 },
   },
 };
+export const kingdomName = k => P(KINGDOMS[k].name), kingdomBonus = k => P(KINGDOMS[k].bonus), unitNote = (k, u) => KINGDOMS[k].note[u] ? P(KINGDOMS[k].note[u]) : '';
 export const KINGDOM_IDS = ['melaka', 'ayutthaya', 'japan'];
 
 // per-kingdom stat tweaks applied on top of UNITS
@@ -155,11 +151,12 @@ export function unitStats(kingdom, type) {
   const k = (KINGDOM_UNIT[kingdom] || {})[type] || {};
   return { ...base, ...k, cost: k.cost || base.cost };
 }
+// one name only, in the chosen language
 export function bldName(kingdom, type) {
-  if (type === 'wonder') return KINGDOMS[kingdom].wonder;
-  return (KINGDOMS[kingdom].bld || {})[type] || BUILDINGS[type].name;
+  if (type === 'wonder') return P(KINGDOMS[kingdom].wonder);
+  return P([BUILDINGS[type].en, BUILDINGS[type].name]);
 }
-export function unitName(kingdom, type) { return KINGDOMS[kingdom].units[type] || UNIT_EN[type]; }
+export function unitName(kingdom, type) { return P(KINGDOMS[kingdom].units[type] || UNIT_N[type]); }
 
 export const PLAYER_COLORS = ['#f2c230', '#d23a2e', '#3a5fc8', '#3fae4a', '#9b4fd1', '#f08a24', '#22b5b0', '#e85d9e', '#e8e8e8', '#5a5a5a'];
 export const MATCH_SECONDS = 20 * 60;
@@ -193,4 +190,9 @@ export function buildCostFor(kingdom, type, countSame) {
 export function unitTimeFor(kingdom, u) {
   if (u === 'rakyat') return RAKYAT.time;
   let t = unitStats(kingdom, u).time; if (kingdom === 'ayutthaya' && u === 'cavalry') t *= 0.7; return t;
+}
+// mending costs 40% of the price for the part that is broken. hp = health in percent
+export function repairCostFor(kingdom, type, hp) {
+  const base = type === 'istana' ? { wood: 250, gold: 60 } : BUILDINGS[type].cost, out = {};
+  for (const k in base) out[k] = Math.max(1, Math.ceil(base[k] * 0.4 * (100 - hp) / 100)); return out;
 }

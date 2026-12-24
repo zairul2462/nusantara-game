@@ -148,3 +148,18 @@ body.panel-open .tip{display:none!important}
 @media (max-width:560px){#topRight{top:calc(98px + env(safe-area-inset-top));flex-direction:column}#tools,.unfold.bottom-left{bottom:calc(166px + env(safe-area-inset-bottom))}}
 .card .t svg{width:13px;height:13px;vertical-align:-2px}
 .auto{display:flex;align-items:center;gap:8px;padding:4px 2px}.auto input{margin:0;width:16px;height:16px}
+
+/* one language at a time */
+.lang{display:flex;gap:6px}.lang button{flex:1;min-height:36px;padding:4px 10px;font-size:13px}.lang button[aria-pressed=true]{background:#e0b24f;border-color:#e0b24f;color:#1a120a;font-weight:700}
+/* small bar for the chosen soldiers, only there while some are chosen */
+#tools{flex-direction:column;align-items:stretch;gap:4px;padding:5px 6px;max-width:calc(100vw - 12px)}
+#sqInfo{display:flex;align-items:center;gap:8px;font-size:12px;white-space:nowrap;padding:0 2px}
+#sqInfo span{font-variant-numeric:tabular-nums;color:#cdbd9f}
+#sqInfo i{flex:1;min-width:40px;height:5px;border-radius:3px;background:#120d08;overflow:hidden}#sqInfo u{display:block;height:100%}
+.tool-row{display:flex;gap:4px}.tool-row .tool{padding:5px 8px;min-height:36px}
+/* something worth tapping */
+.call{border-color:#ffd84a!important;box-shadow:0 0 0 2px #ffd84a;animation:call 1.4s ease-in-out infinite}
+@keyframes call{50%{box-shadow:0 0 0 2px #ffd84a,0 0 14px 4px rgba(255,216,74,.65)}}
+@media (prefers-reduced-motion:reduce){.call{animation:none}}
+@media (max-width:560px){.tool-row .tool{padding:5px 6px;font-size:11px;flex:1}}
+.row>.cost{display:flex;gap:6px;font-size:12px}.cost span{display:inline-flex;align-items:center;gap:2px}.cost svg{width:13px;height:13px;flex:none}
