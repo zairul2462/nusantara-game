@@ -86,6 +86,8 @@ export const BUILDINGS = {
   pintu:    { name: 'Pintu Kota', en: 'Town gate', hp: 500, from: 'kubu', cost: { gold: 40 }, time: 8, on: ['plains', 'hills', 'jungle', 'forest'], wall: true, gate: true },
   wonder:   { name: 'Keajaiban Agung', en: 'Wonder', hp: 3000, cost: { food: 800, wood: 800, gold: 950, iron: 280 }, time: 90, pop: 20, on: ['plains'], req: { sci: 2 }, minAge: 2, max: 1 },
 };
+// tabs of the build menu
+export const BUILD_TABS = { town: ['balai', 'rumah', 'kota', 'wonder'], res: ['sawah', 'kayu', 'jeti', 'emas', 'besi', 'pasar'], army: ['berek', 'panah', 'kandang', 'pandai', 'pelabuhan'], def: ['kubu', 'menara'] };
 export const BUILD_ORDER = ['rumah', 'sawah', 'kayu', 'emas', 'jeti', 'balai', 'berek', 'panah', 'kandang', 'pasar', 'besi', 'kota', 'menara', 'pelabuhan', 'pandai', 'kubu', 'wonder'];
 
 // what each building trains

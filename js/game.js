@@ -1,10 +1,11 @@
 // One match on this phone: renderer + HUD + input. The host also steps the simulation here.
 import { Renderer } from './render.js';
 import {
-  RES, resName, ageName, terrName, resLine, unitNote, AGE_UP, BUILDINGS, BUILD_ORDER, TRAINS, RESEARCH_IDS, researchCost,
+  RES, resName, ageName, terrName, resLine, unitNote, AGE_UP, BUILDINGS, BUILD_ORDER, BUILD_TABS, TRAINS, RESEARCH_IDS, researchCost,
   unitName, bldName, repairCostFor, unitCost, buildCostFor, unitStats, MAX_SQUAD, MATCH_SECONDS, WONDER_HOLD, UNITS, BOAT_CAP,
 } from './data.js';
 import { DT } from './sim.js';
+import { pic } from './pics.js';
 import { T } from './lang.js';
 import { play, audioUnlock, setSound, soundOn } from './audio.js';
 
@@ -360,7 +361,7 @@ export class Game {
     }
     h += `<div class="card"><div class="t">${T('New work place', 'Tempat kerja baharu')}</div><div class="d">${T('Build a farm, mine or camp first', 'Bina sawah, lombong atau kem dahulu')}</div><div class="btns"><button data-act="build" class="small">${T('Build', 'Bina')}</button></div></div></div><div class="row"><label class="tiny auto"><input type="checkbox" data-act="auto" ${me.autoW ? 'checked' : ''}> ${T('villagers without a job find one by themselves', 'rakyat tanpa kerja cari kerja sendiri')}</label></div>`;
     this.openPanel('worker', h);
-    this.bindPanel({ send: d => { const b = +d.b, n = +d.n; if (!b) return; this.send({ type: 'send', from: w.job || 0, to: b, n }); this.R.pingTarget(this.bld(b)[3], 0x7dff9a); this.toast((n > 1 ? n + T(' villagers go', ' rakyat pergi') : T('Villager goes', 'Rakyat pergi')) + T(' to ', ' ke ') + bldName(k, this.bld(b)[1])); play('order'); this.closePanel(); }, build: () => this.openBuild(), auto: () => this.send({ type: 'autoW', on: !me.autoW }) });
+    this.bindPanel({ send: d => { const b = +d.b, n = +d.n; if (!b) return; this.send({ type: 'send', from: w.job || 0, to: b, n }); this.R.pingTarget(this.bld(b)[3], 0x7dff9a); this.toast((n > 1 ? n + T(' villagers go', ' rakyat pergi') : T('Villager goes', 'Rakyat pergi')) + T(' to ', ' ke ') + bldName(k, this.bld(b)[1])); play('order'); this.closePanel(); }, build: () => { this.buildTab = 'res'; this.openBuild(); }, auto: () => this.send({ type: 'autoW', on: !me.autoW }) });
   }
   openBuildingPanel(refresh) {
     const b = this.bld(this.selB); if (!b) return; const [id, type, owner, hex, hp, built, workers, queue, qp] = b;
@@ -368,8 +369,8 @@ export class Game {
     let h = `<h3>${bldName(k, type)}</h3><p class="en">${T('Health', 'Keadaan')} ${hp}%${built < 100 ? (b[9] & 4 ? T(' · builders on the way', ' · pembina dalam perjalanan') : T(' · building ', ' · sedang dibina ') + built + '%') : ''}</p>` + this.repairRow(b);
     if (built >= 100 && def.slots) {
       const prod = def.prod ? Object.keys(def.prod)[0] : null;
-      h += `<div class="row"><span>${T('Villagers working', 'Rakyat bekerja')}: </span><div class="stepper"><button data-act="wm" class="small">−</button><b>${workers}/${def.slots}</b><button data-act="wp" class="small" ${me.idle ? '' : 'disabled'}>+</button></div><span class="tiny">${T('no job', 'tiada kerja')}: ${me.idle}${prod ? T(' · makes ', ' · hasil ') + resName(prod).toLowerCase() : ''}</span>
-        <label class="tiny"><input type="checkbox" data-act="auto" ${me.autoW ? 'checked' : ''}> ${T('jobs by themselves', 'cari kerja sendiri')}</label></div>`;
+      h += `<div class="row"><span>${T('Villagers working', 'Rakyat bekerja')}: </span><div class="stepper"><button data-act="wm" class="small">−</button><b class="wnum ${workers >= def.slots ? 'full' : workers ? 'some' : 'none'}">${workers}/${def.slots}</b><button data-act="wp" class="small" ${me.idle ? '' : 'disabled'}>+</button></div><span class="men" aria-hidden="true">${'<i class="on"></i>'.repeat(workers)}${'<i></i>'.repeat(Math.max(0, def.slots - workers))}</span><span class="tiny">${T('no job', 'tiada kerja')}: ${me.idle}${prod ? T(' · makes ', ' · hasil ') + resName(prod).toLowerCase() : ''}</span>
+        <label class="tiny auto"><input type="checkbox" data-act="auto" ${me.autoW ? 'checked' : ''}> ${T('jobs by themselves', 'cari kerja sendiri')}</label></div>`;
     }
     const trains = TRAINS[type] || [];
     if (built >= 100 && trains.length) {
@@ -379,7 +380,7 @@ export class Game {
         const c = unitCost(k, u, me.age); const why = this.trainWhy(b, u);
         const st = u === 'rakyat' ? null : unitStats(k, u); const single = st && (st.max || st.maxSquad === 1);
         const big = u === 'rakyat' ? 5 : (st.maxSquad && st.maxSquad < 5 ? st.maxSquad : 5);
-        h += `<div class="card ${why ? 'locked' : ''}"><div class="t">${unitName(k, u)}</div><div class="d">${st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina')}</div><div class="cost">${costHtml(c, me.res)}<span class="tiny">${T('each', 'seorang')}</span></div>${why ? `<div class="why">${why}</div>` : ''}
+        h += `<div class="card pic ${why ? 'locked' : ''}">${this.picture(u, true)}<div class="t">${unitName(k, u)}</div><div class="d">${st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina')}</div><div class="cost">${costHtml(c, me.res)}<span class="tiny">${T('each', 'seorang')}</span></div>${why ? `<div class="why">${why}</div>` : ''}
           <div class="btns">${[1, big].slice(0, single ? 1 : 2).map(n => { const poor = !canPay(me.res, c, n); return `<button data-act="train" data-u="${u}" data-n="${n}" class="${poor ? 'poor' : ''}" ${why && !poor ? 'disabled' : ''}>×${n}</button>`; }).join('')}</div></div>`;
       }
       h += '</div>';
@@ -436,19 +437,22 @@ export class Game {
   // ---------- build mode ----------
   openBuild(refresh) {
     if (!refresh && this.panelKind === 'build') { this.closePanel(); return; }
-    const k = this.kingdom(); const me = this.me;
-    let h = `<h3>${T('Build', 'Bina')}</h3><p class="en">${T('Pick a building, then tap a green hex inside your borders.', 'Pilih bangunan, kemudian tekan petak hijau dalam sempadan anda.')}</p><div class="row">`;
-    for (const t of this.wantHall ? ['balai', ...BUILD_ORDER.filter(t => t !== 'balai')] : BUILD_ORDER) {
+    const k = this.kingdom(); const me = this.me; if (!refresh && this.wantHall) this.buildTab = 'town'; const tab = this.buildTab = this.buildTab || 'res';
+    const names = { town: '🏠 ' + T('Town', 'Bandar'), res: '🌾 ' + T('Resources', 'Sumber'), army: '⚔ ' + T('Army', 'Tentera'), def: '🛡 ' + T('Defence', 'Pertahanan') };
+    let h = `<h3>${T('Build', 'Bina')}</h3><div class="tabs" role="tablist">${Object.keys(BUILD_TABS).map(t => `<button role="tab" aria-selected="${t === tab}" data-act="tab" data-t="${t}" class="small ${t === tab ? 'on' : ''} ${t === 'town' && t !== tab && this.wantHall ? 'call' : ''}">${names[t]}</button>`).join('')}</div><p class="en">${T('Pick a building, then tap a green place on the map.', 'Pilih bangunan, kemudian tekan tempat hijau di peta.')}</p><div class="row">`;
+    for (const t of BUILD_TABS[tab]) {
       const def = BUILDINGS[t]; const why = this.lockWhy(t); const c = buildCostFor(k, t, this.countMine(t));
-      h += `<div class="card pick ${t === 'balai' && this.wantHall ? 'call' : ''} ${why ? 'locked' : ''} ${this.buildType === t ? 'on' : ''}" data-act="pick" data-t="${t}"><div class="t">${bldName(k, t)}</div><div class="d">${this.buildLine(t)}</div><div class="cost">${costHtml(c, me.res)}</div>${why ? `<div class="why">${why}</div>` : ''}</div>`;
+      h += `<div class="card pick pic ${t === 'balai' && this.wantHall ? 'call' : ''} ${why ? 'locked' : ''} ${this.buildType === t ? 'on' : ''}" data-act="pick" data-t="${t}">${this.picture(t)}<div class="t">${bldName(k, t)}</div><div class="d">${this.buildLine(t)}</div><div class="cost">${costHtml(c, me.res)}</div>${why ? `<div class="why">${why}</div>` : ''}</div>`;
     }
     h += '</div>';
     this.openPanel('build', h);
-    this.bindPanel({ pick: (d) => { const why = this.lockWhy(d.t); if (why) { const c = buildCostFor(k, d.t, this.countMine(d.t)); if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(c); else this.toast(why, true); return; } this.enterBuild(d.t); } });
+    this.bindPanel({ tab: d => { this.buildTab = d.t; this.openBuild(true); $('panel').scrollTop = 0; }, pick: (d) => { const why = this.lockWhy(d.t); if (why) { const c = buildCostFor(k, d.t, this.countMine(d.t)); if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(c); else this.toast(why, true); return; } this.enterBuild(d.t); } });
   }
+  // the real model in the look of my kingdom and age
+  picture(t, unit = false) { const u = pic(this.kingdom(), t, this.me.age, this.meta.players[this.me_id].color, unit); return u ? `<img alt="" src="${u}">` : ''; }
   buildLine(t) {
     const d = BUILDINGS[t], pop = d.pop ? `+${d.pop} ${T('population', 'penduduk')} · ` : '', makes = d.prod ? T('makes ', 'hasil ') + resName(Object.keys(d.prod)[0]).toLowerCase() + ' · ' : '';
-    const what = { balai: T('Start here! Unlocks upgrades and new ages', 'Mula di sini! Buka naik taraf dan zaman baharu'), berek: T('trains swordsmen and spearmen', 'latih askar pedang dan tombak'), panah: T('trains archers', 'latih pemanah'), kandang: T('trains cavalry', 'latih askar berkuda'), pandai: T('trains siege, army +10% attack', 'latih jentera, tentera +10% serangan'), pasar: T('gold and trading', 'emas dan dagangan'), kota: T('more land, also far from home: a wagon goes there and builds it', 'tambah wilayah, juga jauh dari rumah: gerabak pergi dan membinanya'), menara: T('sees far and shoots', 'nampak jauh dan memanah'), kubu: T('on the grid lines, tap one to make a gate', 'di garisan petak, tekan untuk jadikan pintu'), wonder: T('hold it to win', 'pertahankan untuk menang') }[t];
+    const what = { balai: T('Start here! Unlocks upgrades and new ages', 'Mula di sini! Buka naik taraf dan zaman baharu'), berek: T('trains swordsmen and spearmen', 'latih askar pedang dan tombak'), panah: T('trains archers', 'latih pemanah'), kandang: T('trains cavalry', 'latih askar berkuda'), pandai: T('trains siege, army +10% attack', 'latih jentera, tentera +10% serangan'), pasar: T('gold and trading', 'emas dan dagangan'), kota: T('more land, also far from home: a wagon goes there and builds it', 'tambah wilayah, juga jauh dari rumah: gerabak pergi dan membinanya'), jeti: T('trains transport boats', 'latih bot pengangkut'), pelabuhan: T('trains boats and warships', 'latih bot dan kapal perang'), menara: T('sees far and shoots', 'nampak jauh dan memanah'), kubu: T('on the grid lines, tap one to make a gate', 'di garisan petak, tekan untuk jadikan pintu'), wonder: T('hold it to win', 'pertahankan untuk menang') }[t];
     const on = d.deposit ? T('on hills with ', 'di bukit ada ') + resName(d.deposit).toLowerCase() : d.coast ? T('beside water', 'tepi air') : t === 'kubu' ? '' : T('on ', 'di ') + (d.on.includes('plains') ? ['plains'] : d.on).map(terrName).join('/');
     return pop + makes + [what, on].filter(Boolean).join(' · ');
   }

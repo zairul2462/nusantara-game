@@ -178,3 +178,12 @@ body.panel-open .tip{display:none!important}
 @media (max-width:900px){#buildBar{top:calc(96px + env(safe-area-inset-top))}#buildBar:not(.hidden)~#toasts{top:calc(148px + env(safe-area-inset-top))}}
 @media (max-height:500px),(max-width:900px){body.panel-open #toasts{left:20vw;top:calc(52px + env(safe-area-inset-top))}body.panel-open .toast{max-width:36vw}}
 @media (max-width:560px){body.panel-open #toasts{top:calc(100px + env(safe-area-inset-top))}}
+/* build menu tabs */
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}.tabs button{flex:1 1 auto;min-height:36px;padding:4px 8px;font-size:12px}.tabs .on{background:#e0b24f;border-color:#e0b24f;color:#1a120a;font-weight:700}
+/* cards with a picture on the left */
+.card.pic{display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:8px;align-content:start;flex-basis:190px}
+.card.pic>img{grid-column:1;grid-row:1/span 4;width:64px;height:64px;border-radius:6px;background:linear-gradient(#a9cfe0 40%,#8fb950);object-fit:contain}
+.card.pic>:not(img){grid-column:2}.card.pic>.btns{grid-column:1/-1}.card.pic .t{white-space:normal}.row:has(>.card.pic){align-items:stretch}
+/* people working in a building */
+.wnum{font-size:22px;min-width:52px;text-align:center;font-variant-numeric:tabular-nums}.wnum.full{color:#7dde6a}.wnum.some{color:#f2c230}.wnum.none{color:#ff5148}
+.men{display:inline-flex;gap:5px}.men i{position:relative;width:16px;height:22px;opacity:.3}.men i::before{content:"";position:absolute;left:4px;top:0;width:8px;height:8px;border-radius:50%;background:#cdbd9f}.men i::after{content:"";position:absolute;left:0;bottom:0;width:16px;height:12px;border-radius:8px 8px 2px 2px;background:#cdbd9f}.men i.on{opacity:1}.men i.on::before{background:#e8b58a}.men i.on::after{background:#7dde6a}
