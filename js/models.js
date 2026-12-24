@@ -257,6 +257,14 @@ export function unitGeometry(k, type, age) {
     for (let i = 0; i < 5; i++) { const a = -0.9 + i * 0.45; f.box(0x5a3b22, x + 0.05 * s + Math.cos(a) * 0.01, y + 0.12 * s + Math.sin(a) * 0.07 * s, z, 0.01 * s, 0.035 * s, 0.01 * s); }
   };
   switch (type) {
+    case 'rakyat': { // villager: tunic in player colour, wide straw hat, hoe
+      f.box(0x3a2e24, -0.018, 0, 0, 0.022, 0.07, 0.025); f.box(0x3a2e24, 0.018, 0, 0, 0.022, 0.07, 0.025);
+      t.box(0xffffff, 0, 0.065, 0, 0.07, 0.08, 0.045);
+      f.ball(skin, 0, 0.17, 0, 0.028);
+      f.cone(robot ? 0x9aa2aa : 0xd8b860, 0, 0.19, 0, 0.075, 0.045, 'cone8');
+      f.add(G.box, WOOD, 0.05, 0.1, 0.02, 0.008, 0.2, 0.008, 0.5, 0, 0.25);
+      f.box(robot ? GLOW : 0x8a8a90, 0.05, 0.19, 0.08, 0.03, 0.01, 0.03);
+      break; }
     case 'sword': person(0, 0); sword(0, 0); shield(0, 0); break;
     case 'spear': person(0, 0); spear(0, 0); if (k !== 'japan') shield(0, 0); break;
     case 'archer': person(0, 0); bow(0, 0); f.box(0x5a3b22, -0.03, 0.08, -0.03, 0.02, 0.08, 0.02); break;

@@ -259,6 +259,7 @@ export class Game {
     if (!this.sel.length) return;
     const enemy = this.snap.s.find(s => s[3] === hex && s[1] !== this.me_id && this.meta.players[s[1]].team !== this.meta.players[this.me_id].team) || this.snap.b.find(b => b[3] === hex && this.meta.players[b[2]].team !== this.meta.players[this.me_id].team);
     this.send({ type: 'order', sq: this.sel.slice(), hex }); this.R.pingTarget(hex, enemy ? 0xff5a4a : 0xffe066); play('order');
+    this.select([]); // order given: free the finger, tap the squad or banner again to give a new order
   }
   openSplit(sq, hex) {
     this.splitDlg = { id: sq[0], hex, n: sq[6] };

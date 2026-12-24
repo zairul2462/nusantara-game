@@ -327,6 +327,25 @@ export class Renderer {
       this.drawnSquads.push({ q, x: st.x, y: st.y, z: st.z });
     }
     for (const id of [...this.sqState.keys()]) if (!alive.has(id)) this.sqState.delete(id);
+    // villagers: one small figure per worker (max 5) working beside each building
+    for (const b of s.b) {
+      const workers = b[6]; if (!(workers > 0) || b[5] < 100) continue;
+      const owner = b[2]; const hex = b[3];
+      if (!this.allies.has(owner) && !this.seen(hex) && !this.meta.spectate) continue;
+      const pk = this.meta.players[owner]; const age = s.p[owner] ? s.p[owner][2] : 0;
+      const key = pk.kingdom + '|rakyat|' + age;
+      if (!groups.has(key)) groups.set(key, []);
+      const [bx, bz] = m.world(hex); const y = Math.max(m.height[hex], -0.05);
+      const n = Math.min(5, workers);
+      for (let i = 0; i < n; i++) {
+        const a = Math.PI * (0.15 + 0.7 * (i + 0.5) / n) + Math.sin(this.time * 0.35 + i * 2 + hex) * 0.18; // front half, toward the camera
+        const r = 0.72 + Math.sin(this.time * 0.5 + i * 1.3) * 0.05;
+        const x = bx + Math.cos(a) * r, z = bz + Math.sin(a) * r;
+        const face = Math.atan2(bx - x, bz - z) + Math.sin(this.time * 0.8 + i) * 0.6;
+        const bob = Math.abs(Math.sin(this.time * 5 + i * 1.9 + hex)) * 0.015;
+        groups.get(key).push([x, y + bob, z, face, owner, 0.8]);
+      }
+    }
     for (const [, g] of this.uGroups) { g.t.count = 0; g.f.count = 0; }
     for (const [key, list] of groups) {
       let g = this.uGroups.get(key);

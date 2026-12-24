@@ -159,6 +159,12 @@ export class Sim {
   }
   setMove(s, hex, kind = 'move', extra = {}) {
     s.cmd = { k: kind, hex, ...extra }; s.wait = 0;
+    if (s.prog > 0 && s.path.length) { // mid-step: finish the step it is on, then turn (no snapping back)
+      const step = s.path[0];
+      if (step === hex) { s.path = [step]; return; }
+      const p = findPath(this.map, step, hex, this.passFor(s), this.costFor(s));
+      s.path = [step, ...p]; return;
+    }
     if (s.hex === hex) { s.path = []; return; }
     this.pathTo(s, hex);
   }

@@ -167,11 +167,12 @@ export const MATCH_SECONDS = 20 * 60;
 export const WONDER_HOLD = 180;
 
 export function mapSizeFor(players) {
-  if (players <= 2) return 128;
-  if (players <= 3) return 192;
-  if (players <= 4) return 256;
-  if (players <= 6) return 384;
-  return 512;
+  // 3x bigger maps (user, 2026-12-24): more room to move
+  if (players <= 2) return 384;
+  if (players <= 3) return 576;
+  if (players <= 4) return 768;
+  if (players <= 6) return 1152;
+  return 1536;
 }
 
 // shared cost rules (used by the host simulation and by every phone's screen)
