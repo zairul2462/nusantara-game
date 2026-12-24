@@ -82,12 +82,14 @@ export class Renderer {
     }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     this.scene.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x2a3a14, transparent: true, opacity: 0.13 })));
+    this.makeRamps();
     // decorations
     const kinds = { tree: [], palm: [], rock: [], gold: [], iron: [], peak: [], grass: [] };
     this.decoOfHex = Array.from({ length: n }, () => []);
     for (let i = 0; i < n; i++) {
       const t = m.terrain[i]; const [x, z] = m.world(i); const y = m.height[i];
       const put = (k, dx, dz, s, ry) => { this.decoOfHex[i].push([k, kinds[k].length]); kinds[k].push([x + dx, y, z + dz, s, ry]); };
+      if (m.ramps.has(i)) continue;
       if (t === 'forest') for (let k = 0; k < 7; k++) put('tree', (rnd() - 0.5) * 1.35, (rnd() - 0.5) * 1.35, 0.85 + rnd() * 0.5, rnd() * 6);
       if (t === 'jungle') for (let k = 0; k < 7; k++) put(rnd() < 0.7 ? 'palm' : 'tree', (rnd() - 0.5) * 1.35, (rnd() - 0.5) * 1.35, 0.85 + rnd() * 0.4, rnd() * 6);
       if (t === 'hills') { const dk = m.deposit[i] || 'rock'; put(dk, -0.25, 0.1, 2.6, rnd() * 6); put('rock', 0.35, -0.25, 1.6, rnd() * 6); }
@@ -151,11 +153,30 @@ export class Renderer {
     const touched = new Set();
     for (const k in this.deco) { const d = this.deco[k]; d.hidden = d.hidden || new Set(); }
     for (const i of hexes) for (const [k, j] of this.decoOfHex[i]) { if (k === 'peak') continue; this.deco[k].hidden.add(j); touched.add(k); }
+    if (this.walls && hexes.length) for (const b of this.walls.values()) { const e = this.edgeAt(b[3], b[10]), g = b[1] === 'pintu' ? 0.5 : 0.24; for (const i of [b[3], b[10]]) for (const [k, j] of this.decoOfHex[i]) { if (k === 'peak') continue; const q = this.deco[k].list[j], dx = q[0] - e.x, dz = q[2] - e.z; if (Math.abs(dx * -e.uz + dz * e.ux) < g && Math.abs(dx * e.ux + dz * e.uz) < 0.6) { this.deco[k].hidden.add(j); touched.add(k); } } }
     for (const k of touched) {
       const d = this.deco[k];
       d.list.forEach(([x, y, z, s, ry], j) => { const sc = d.hidden.has(j) ? 0.0001 : s; q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(sc, sc, sc)); d.im.setMatrixAt(j, m4); });
       d.im.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  // dirt ramps up to the hills
+  makeRamps() {
+    const m = this.map, P = [], C = [], col = new THREE.Color(); let sd = 7; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for (const [l, L] of m.ramps) for (const h of L) {
+      const [x, z] = m.world(l), [u, w] = m.world(h), dx = (u - x) / Math.sqrt(3), dz = (w - z) / Math.sqrt(3), y0 = Math.max(m.height[l], -0.2), y1 = m.height[h];
+      const pt = (t, o, y) => [x + dx * t - dz * o, y, z + dz * t + dx * o], top = t => y0 + 0.007 + (y1 - y0) * Math.max(0, Math.min(1, t / 0.866)), tri = (a, b, c, k, s = 1) => { col.set(k).multiplyScalar(s); for (const v of [a, b, c]) { P.push(...v); C.push(col.r, col.g, col.b); } }, quad = (a, b, c, d, k, s) => { tri(a, b, c, k, s); tri(a, c, d, k, s); };
+      const T = [-0.12, 0.1, 0.3, 0.5, 0.7, 0.866, 0.98], W = T.map((t, i) => [0.47, 0.44, 0.42, 0.41, 0.4, 0.42, 0.34][i] + (rnd() - 0.5) * 0.03), B = T.map((t, i) => W[i] + Math.max(0, (top(t) - y0)) * 0.55);
+      for (let i = 0; i < 6; i++) {
+        const a = T[i], b = T[i + 1], s = 0.94 + rnd() * 0.12; quad(pt(a, -W[i], top(a)), pt(a, W[i], top(a)), pt(b, W[i + 1], top(b)), pt(b, -W[i + 1], top(b)), 0xc79a62, s);
+        if (i < 5) for (const e of [-1, 1]) quad(pt(a, e * W[i], top(a)), pt(b, e * W[i + 1], top(b)), pt(b, e * B[i + 1], y0), pt(a, e * B[i], y0), 0x9a6e42, s);
+      }
+      for (let i = 1; i < 5; i++) { const t = i * 0.18, o = 0.3; quad(pt(t, -o, top(t) + 0.003), pt(t, o, top(t) + 0.003), pt(t + 0.03, o * 0.97, top(t + 0.03) + 0.003), pt(t + 0.03, -o * 0.97, top(t + 0.03) + 0.003), 0xa87a48, 0.95 + rnd() * 0.1); }
+      for (let i = 0; i < 9; i++) { const e = i % 2 ? 1 : -1, t = rnd() * 0.8, o = e * (0.4 + rnd() * 0.05), r = 0.025 + rnd() * 0.03, y = top(t), q = [pt(t - r, o - r, y), pt(t + r, o - r, y), pt(t + r, o + r, y), pt(t - r, o + r, y)], a = pt(t, o, y + r * 1.4); for (let k = 0; k < 4; k++) tri(q[k], q[(k + 1) % 4], a, 0x9c948a, 0.85 + rnd() * 0.3); }
+    }
+    if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true })); mesh.receiveShadow = true; this.scene.add(mesh);
   }
 
   // ---------- markers ----------
@@ -166,11 +187,14 @@ export class Renderer {
     const hex = new THREE.CircleGeometry(0.9, 6); hex.rotateX(-Math.PI / 2); hex.rotateY(Math.PI / 6);
     this.hlMesh = new THREE.InstancedMesh(hex, new THREE.MeshBasicMaterial({ color: 0x9dffb0, transparent: true, opacity: 0.5, depthWrite: false }), this.map.n);
     this.hlMesh.count = 0; this.hlMesh.frustumCulled = false; this.hlMesh.renderOrder = 4; this.scene.add(this.hlMesh);
+    this.edgeMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.76, 0.02, 0.13), new THREE.MeshBasicMaterial({ color: 0x9dffb0, transparent: true, opacity: 0.7, depthWrite: false }), 6000);
+    this.edgeMesh.count = 0; this.edgeMesh.frustumCulled = false; this.edgeMesh.renderOrder = 4; this.scene.add(this.edgeMesh);
     this.target3 = new THREE.Mesh(ring.clone(), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, depthTest: false }));
     this.target3.visible = false; this.target3.renderOrder = 6; this.scene.add(this.target3);
     this.fxGeo = new THREE.IcosahedronGeometry(1, 0); this.arrowGeo = new THREE.BoxGeometry(0.02, 0.02, 0.3);
   }
   setBuildHighlight(hexes) {
+    if (!hexes || Array.isArray(hexes[0])) { this.setEdgeHighlight(hexes); hexes = null; } else this.setEdgeHighlight(null);
     this.buildHL = hexes; let k = 0;
     if (hexes) for (const i of hexes) { const [x, z] = this.map.world(i); m4.makeTranslation(x, this.map.height[i] + 0.03, z); this.hlMesh.setMatrixAt(k++, m4); }
     this.hlMesh.count = k; this.hlMesh.instanceMatrix.needsUpdate = true;
@@ -225,7 +249,7 @@ export class Renderer {
   layoutBuildings() {
     const s = this.snap; const m = this.map;
     const groups = new Map(); let fl = 0;
-    this.walls = new Map(); for (const b of s.b) if (b[1] === 'kubu' || b[1] === 'pintu') this.walls.set(b[3], b[2]);
+    this.walls = new Map(); const posts = new Map(); // walls stand on the grid lines: b[10] is the hex on the other side
     const occupied = [], town = new Map(); this.place.clear();
     for (const b of s.b) {
       const [id, type, owner, hex, hp, built] = b;
@@ -233,14 +257,8 @@ export class Renderer {
       const pk = this.meta.players[owner]; const age = s.p[owner] ? s.p[owner][2] : 0;
       const key = pk.kingdom + '|' + type + '|' + age;
       if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(b); occupied.push(hex); if (type !== 'kubu' && type !== 'sawah') town.set(hex, age);
-      if (type === 'kubu' || type === 'pintu') { // wall arms toward neighbouring walls and gates
-        const ak = pk.kingdom + '|kubuarm|' + age; for (const n of m.nb(hex)) if (this.walls.get(n) === owner) { const [ax, az] = m.world(hex), [bx, bz] = m.world(n), arm = b.slice(); let dx = (bx - ax) / 2, dz = (bz - az) / 2; arm.sx = 1.44;
-          if (type === 'pintu') { // the gate itself covers its own line; side walls start at the nearer gate tower so the way through stays open
-            const f = this.facing(type, hex), ux = Math.cos(f), uz = -Math.sin(f), d = dx * ux + dz * uz; if (Math.abs(d) > 0.8) continue; const e = Math.sign(d) * 0.39; arm.ox = ux * e; arm.oz = uz * e; dx -= arm.ox; dz -= arm.oz; arm.sx = Math.hypot(dx, dz) / 0.6;
-          }
-          arm.ry = Math.atan2(-dz, dx); if (!groups.has(ak)) groups.set(ak, []); groups.get(ak).push(arm); }
-      }
+      if (b[10] !== undefined) { this.layWall(b, pk.kingdom, age, groups, posts); continue; }
+      groups.get(key).push(b); occupied.push(hex); if (type !== 'sawah') town.set(hex, age);
       // flag
       const [x, z] = m.world(hex); const y = m.height[hex];
       if (fl < 400) { m4.compose(v3.set(x - 0.6, y, z - 0.56), q4.identity(), s3.set(0.85, 0.95, 0.85)); this.flagPole.setMatrixAt(fl, m4); this.flagCloth.setMatrixAt(fl, m4); this.flagCloth.setColorAt(fl, this.pcol[owner]); fl++; }
@@ -256,24 +274,41 @@ export class Renderer {
         g = new THREE.InstancedMesh(geo, this.matV, Math.max(8, list.length * 2)); g.frustumCulled = false; g.castShadow = g.receiveShadow = true; this.scene.add(g); this.bGroups.set(key, g);
       }
       const geoOf = g.geometry; if (!geoOf.boundingBox) geoOf.computeBoundingBox(); list.forEach((b, j) => {
+        if (b.tf) { const f = b.tf; let px = f.x, pz = f.z, sx = f.sx; if (f.fit) { const B = geoOf.boundingBox, o = (B.min.x + B.max.x) / 2; sx = 1 / (B.max.x - B.min.x); px -= Math.cos(f.ry) * o * sx; pz += Math.sin(f.ry) * o * sx; } q4.setFromAxisAngle(yAxis, f.ry); m4.compose(v3.set(px, f.y, pz), q4, s3.set(sx, f.sy * (b[5] < 100 ? 0.25 + 0.75 * b[5] / 100 : 1), f.sz)); (g.items = j ? g.items : []).push({ x: f.x, z: f.z, m: m4.clone() }); if (f.main) this.place.set(b[0], { x: f.x, y: f.y, z: f.z, ry: f.ry, hex: b[3], owner: b[2], built: b[5], top: geoOf.boundingBox.max.y * f.sy }); return; }
         let [x, z] = m.world(b[3]); const y = Math.max(m.height[b[3]], -0.08); const sy = b[5] < 100 ? 0.25 + 0.75 * b[5] / 100 : 1;
-        const ry = b.ry ?? this.facing(b[1], b[3]), arm = b.ry !== undefined, long = arm ? b.sx : b[1] === 'pintu' ? 1.44 : this.BS; if (b.ox !== undefined) { x += b.ox; z += b.oz; } if (b[1] === 'jeti' || b[1] === 'pelabuhan') { const d = b[1] === 'jeti' ? 0.26 : 0.36; x += Math.cos(ry) * d; z -= Math.sin(ry) * d; }
-        if (!arm) this.place.set(b[0], { x, y, z, ry, hex: b[3], owner: b[2], built: b[5], smoke: geoOf.userData.smoke, top: geoOf.boundingBox.max.y * this.BS * 1.15 });
-        q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(long, sy * this.BS * 1.15, this.BS)); (g.items = j ? g.items : []).push({ x, z, m: m4.clone() });
+        const ry = this.facing(b[1], b[3]); if (b[1] === 'jeti' || b[1] === 'pelabuhan') { const d = b[1] === 'jeti' ? 0.26 : 0.36; x += Math.cos(ry) * d; z -= Math.sin(ry) * d; }
+        this.place.set(b[0], { x, y, z, ry, hex: b[3], owner: b[2], built: b[5], smoke: geoOf.userData.smoke, top: geoOf.boundingBox.max.y * this.BS * 1.15 });
+        q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(this.BS, sy * this.BS * 1.15, this.BS)); (g.items = j ? g.items : []).push({ x, z, m: m4.clone() });
       });
     }
     this.cullBuildings(); const tk = [...town].join(); if (tk !== this._townKey) { this._townKey = tk; this.townTile = town; this.refreshTiles(); }
     this.occupied = occupied;
   }
   // no trees under buildings, parks and pitches
-  clearLand() { const list = this.occupied.concat(this.life.sceneHex), key = list.join(); if (key === this._occKey) return; if (this._occKey) this.showDeco(); this._occKey = key; this.hideDecoAt(list); }
-  // docks turn to the water, gates line up with their walls
+  clearLand() { const list = this.occupied.concat(this.life.sceneHex), key = list.join() + '|' + [...this.walls.keys()].join(); if (key === this._occKey) return; if (this._occKey) this.showDeco(); this._occKey = key; this.hideDecoAt(list); }
+  // the grid line between two hexes: middle, direction, height
+  edgeAt(a, b) { const m = this.map, [x, z] = m.world(a), [u, w] = m.world(b), dx = u - x, dz = w - z, L = Math.hypot(dx, dz); return { x: (x + u) / 2, z: (z + w) / 2, y: Math.max(m.height[a], m.height[b]), ux: -dz / L, uz: dx / L, ry: Math.atan2(-dx, -dz) }; }
+  // one wall or gate on a grid line, with a post at both ends shared with the next wall
+  layWall(b, kingdom, age, groups, posts) {
+    const e = this.edgeAt(b[3], b[10]), put = (t, tf) => { const k = kingdom + '|' + t + '|' + age, c = b.slice(); c.tf = tf; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }, cx = Math.cos(e.ry), cz = -Math.sin(e.ry);
+    this.walls.set(this.map.edge(b[3], b[10]), b);
+    if (b[1] === 'pintu') put('pintu', { x: e.x, y: e.y, z: e.z, ry: e.ry, sx: 0.84, sy: 0.95, sz: 0.8, main: 1 });
+    else put('kubuarm', { x: e.x, y: e.y, z: e.z, ry: e.ry, fit: 1, sy: 0.95, sz: 0.85, main: 1 });
+    for (const s of [-0.5, 0.5]) { const x = e.x + cx * s, z = e.z + cz * s, k = b[2] + ':' + Math.round(x * 40) + ',' + Math.round(z * 40), o = posts.get(k); if (o) { o.lo = Math.min(o.lo, e.y); o.hi = Math.max(o.hi, e.y); o.y = o.lo; o.sy = 0.92 + (o.hi - o.lo) / 0.25; continue; } const tf = { x, y: e.y, lo: e.y, hi: e.y, z, ry: 0, sx: 0.62, sy: 0.92, sz: 0.62 }; posts.set(k, tf); put('kubu', tf); }
+  }
+  // grid line nearest to a point on the screen, out of a list of [hex, side]
+  pickEdge(cx, cy, list) { const p = this.groundAt(cx, cy); let best = null, bd = 0.8; if (p) for (const q of list) { const e = this.edgeAt(q[0], q[1]), dx = p.x - e.x, dz = p.z - e.z; if (Math.abs(dx) > 1 || Math.abs(dz) > 1) continue; const c = Math.cos(e.ry), s = -Math.sin(e.ry), t = Math.max(-0.5, Math.min(0.5, dx * c + dz * s)), d = Math.hypot(dx - c * t, dz - s * t); if (d < bd) { bd = d; best = q; } } return best; }
+  // wall or gate under the finger
+  pickWall(cx, cy, touch) {
+    let best = null, bd = touch ? 20 : 14; const W = window.innerWidth, H = window.innerHeight;
+    for (const b of this.walls.values()) { const p = this.place.get(b[0]); if (!p || Math.abs(p.x - this.target.x) > 30) continue; const c = Math.cos(p.ry), s = -Math.sin(p.ry); for (const h of [0.2, 0.8]) { const e = [-0.42, 0.42].map(t => { v3.set(p.x + c * t, p.y + p.top * h, p.z + s * t).project(this.cam); return [(v3.x + 1) / 2 * W - cx, (1 - v3.y) / 2 * H - cy, v3.z]; }), ux = e[1][0] - e[0][0], uy = e[1][1] - e[0][1], k = Math.max(0, Math.min(1, -(e[0][0] * ux + e[0][1] * uy) / (ux * ux + uy * uy || 1))), d = Math.hypot(e[0][0] + ux * k, e[0][1] + uy * k); if (e[0][2] < 1 && d < bd) { bd = d; best = b; } } }
+    return best;
+  }
+  setEdgeHighlight(list) { let k = 0; if (list) for (const [a, b] of list) { if (k >= 6000) break; const e = this.edgeAt(a, b); q4.setFromAxisAngle(yAxis, e.ry); m4.compose(v3.set(e.x, e.y + 0.04, e.z), q4, s3.set(1, 1, 1)); this.edgeMesh.setMatrixAt(k++, m4); } this.edgeMesh.count = k; this.edgeMesh.instanceMatrix.needsUpdate = true; }
+  // docks turn to the water
   facing(type, hex) {
     const m = this.map, [x, z] = m.world(hex); let to = -1;
     if (type === 'jeti' || type === 'pelabuhan') { const w = m.nb(hex).filter(n => m.isWater(n)); if (w.length) { let sx = 0, sz = 0; for (const n of w) { const [a, c] = m.world(n); sx += a - x; sz += c - z; } let best = -9; for (const n of w) { const [a, c] = m.world(n), d = (a - x) * sx + (c - z) * sz; if (d > best) { best = d; to = n; } } } }
-    else if (type === 'pintu') { // the straight line with the most walls on it
-      const own = this.walls.get(hex), w = m.nb(hex).filter(n => this.walls.get(n) === own).map(n => { const [a, c] = m.world(n); return [n, a - x, c - z]; }); let best = 0;
-      for (const p of w) { const s = w.some(q => p[1] * q[1] + p[2] * q[2] < -2.5) ? 2 : 1; if (s > best) { best = s; to = p[0]; } } }
     if (to < 0) return 0; const [a, c] = m.world(to); return Math.atan2(-(c - z), a - x);
   }
   // draw only the buildings near the view
@@ -349,7 +384,7 @@ export class Renderer {
       else if (fhex >= 0) { const [x1, z1] = m.world(fhex); dir = Math.atan2(x1 - st.x, z1 - st.z); }
       if (dir !== null) { let d = dir - st.face; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; st.face += d * Math.min(1, dt * 8); }
       const hexNow = next >= 0 && prog > 0.5 ? next : hex;
-      st.y = Math.max(m.height[hexNow], -0.05);
+      const slope = m.ramps.has(hexNow) || m.high(hexNow); st.y = Math.max(slope ? m.groundY(st.x, st.z) : m.height[hexNow], -0.05);
       const pk = this.meta.players[owner]; const age = s.p[owner] ? s.p[owner][2] : 0;
       const key = pk.kingdom + '|' + type + '|' + age;
       const naval = type === 'ship';
@@ -362,7 +397,7 @@ export class Renderer {
         const wx = st.x + ox * cos + oz * sin, wz = st.z - ox * sin + oz * cos;
         const air = type === 'scout' && age >= 2; let bob = air ? 0.28 + Math.sin(this.time * 1.6 + id) * 0.05 : moving ? Math.abs(Math.sin(this.time * 9 + i * 1.7)) * 0.02 : 0;
         let fwd = fighting ? Math.sin(this.time * 12 + i * 2.1) * 0.03 : 0;
-        groups.get(key).push([wx + Math.sin(st.face) * fwd, st.y + bob + (naval ? Math.sin(this.time * 2 + i) * 0.01 : 0), wz + Math.cos(st.face) * fwd, st.face, owner, type === 'mecha' ? 1.25 : type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : 1]);
+        groups.get(key).push([wx + Math.sin(st.face) * fwd, (slope && nFig > 1 ? Math.max(m.groundY(wx, wz), -0.05) : st.y) + bob + (naval ? Math.sin(this.time * 2 + i) * 0.01 : 0), wz + Math.cos(st.face) * fwd, st.face, owner, type === 'mecha' ? 1.25 : type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : 1]);
       });
       this.drawnSquads.push({ q, x: st.x, y: st.y, z: st.z });
     }
@@ -382,7 +417,7 @@ export class Renderer {
     // selection rings
     let k = 0;
     for (const d of this.drawnSquads) if (this.selected.has(d.q[0]) && k < 64) { m4.makeTranslation(d.x, d.y + 0.03, d.z); this.selMesh.setMatrixAt(k++, m4); }
-    if (this.selBuilding) { const b = s.b.find(x => x[0] === this.selBuilding); if (b) { const [x, z] = m.world(b[3]); m4.makeTranslation(x, Math.max(m.height[b[3]], 0) + 0.03, z); this.selMesh.setMatrixAt(k++, m4); } }
+    if (this.selBuilding) { const b = s.b.find(x => x[0] === this.selBuilding); if (b && b[10] !== undefined) { const p = this.place.get(b[0]); if (p) { m4.makeScale(0.62, 1, 0.62).setPosition(p.x, p.y + 0.03, p.z); this.selMesh.setMatrixAt(k++, m4); } } else if (b) { const [x, z] = m.world(b[3]); m4.makeTranslation(x, Math.max(m.height[b[3]], 0) + 0.03, z); this.selMesh.setMatrixAt(k++, m4); } }
     this.selMesh.count = k; this.selMesh.instanceMatrix.needsUpdate = true;
   }
   ninjaHidden(q) {
@@ -434,7 +469,7 @@ export class Renderer {
       const [id, type, owner, hex, hp, built, , queue, qp, hit] = b;
       if (!this.allies.has(owner) && !this.explored[hex] && !this.meta.spectate) continue;
       if (hp >= 100 && built >= 100 && !(this.allies.has(owner) && queue.length)) continue;
-      const [x, z] = this.map.world(hex); const [sx, sy, sz] = proj(x, Math.max(this.map.height[hex], 0) + (this.place.get(id)?.top ?? 0.8) + 0.03, z); if (sz > 1 || sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
+      const pl = this.place.get(id), [x, z] = pl ? [pl.x, pl.z] : this.map.world(hex); const [sx, sy, sz] = proj(x, Math.max(this.map.height[hex], 0) + (this.place.get(id)?.top ?? 0.8) + 0.03, z); if (sz > 1 || sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
       if (built < 100) { bar(ctx, sx, sy + 3, 34, built / 100, '#f2c230'); }
       else if (hp < 100) { bar(ctx, sx, sy, 34, hp / 100, hp > 50 ? '#7dde6a' : '#e85a4a'); }
       if (built >= 100 && this.allies.has(owner) && queue.length && owner === this.meta.me) bar(ctx, sx, sy + 5, 34, qp, '#6ab8ff');

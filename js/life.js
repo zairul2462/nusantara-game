@@ -23,44 +23,45 @@ export class Life {
   // ---------- corner graph: every hex corner is a crossing, every hex edge can become a road ----------
   buildGraph() {
     const m = this.map, key = (x, z) => Math.round(x * 40) + ',' + Math.round(z * 40), byKey = new Map(); this.N = []; this.corner = new Int32Array(m.n * 6); this.E = new Map();
-    for (let i = 0; i < m.n; i++) { const [cx, cz] = m.world(i); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3, x = cx + Math.cos(a), z = cz + Math.sin(a), q = key(x, z); let id = byKey.get(q); if (id === undefined) { id = this.N.length; byKey.set(q, id); this.N.push({ x, z, y: 0, land: false, adj: [] }); } this.corner[i * 6 + k] = id; if (!m.isWater(i)) { const n = this.N[id]; n.land = true; n.y = Math.max(n.y, m.height[i]); } } }
+    for (let i = 0; i < m.n; i++) { const [cx, cz] = m.world(i); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3, x = cx + Math.cos(a), z = cz + Math.sin(a), q = key(x, z); let id = byKey.get(q); if (id === undefined) { id = this.N.length; byKey.set(q, id); this.N.push({ x, z, y: 0, land: false, hi: false, adj: [] }); } this.corner[i * 6 + k] = id; if (!m.isWater(i)) { const n = this.N[id]; n.land = true; n.y = Math.max(n.y, m.height[i]); if (m.high(i)) n.hi = true; } } }
     for (let i = 0; i < m.n; i++) for (let k = 0; k < 6; k++) {
       const a = this.corner[i * 6 + k], b = this.corner[i * 6 + (k + 1) % 6], id = a < b ? a * 65536 + b : b * 65536 + a; let e = this.E.get(id); if (!e) { e = { id, a: Math.min(a, b), b: Math.max(a, b), hex: [], land: 0, water: 0 }; this.E.set(id, e); }
       e.hex.push(i); const t = m.terrain[i]; if (m.isWater(i)) e.water++; else if (t !== 'mountain') e.land++;
     }
-    for (const e of this.E.values()) if (e.land) { const A = this.N[e.a], B = this.N[e.b], c = 1 + e.water * 0.9 + (2 - e.land - e.water > 0 ? 0.8 : 0) + Math.abs(A.y - B.y) * 4; A.adj.push([e.b, e, c]); B.adj.push([e.a, e, c]); }
-  }
-  crossWall(e, shut) { return e.hex.length === 2 && shut.has(e.hex[0]) && shut.has(e.hex[1]); }
-  // the way through a gate: near corner, middle of the hex, far corner
-  gateWay(hex) {
-    const m = this.map, [x, z] = m.world(hex), f = this.R.facing('pintu', hex), px = Math.sin(f), pz = Math.cos(f); let a = 0, b = 0, hi = -9, lo = 9;
-    for (let k = 0; k < 6; k++) { const id = this.corner[hex * 6 + k], n = this.N[id], d = (n.x - x) * px + (n.z - z) * pz; if (d > hi) { hi = d; a = id; } if (d < lo) { lo = d; b = id; } }
-    this.mid = this.mid || new Map(); let c = this.mid.get(hex); if (c === undefined) { c = this.N.length; this.N.push({ x, z, y: m.height[hex] + 0.03, land: true, adj: [] }); this.mid.set(hex, c); }
-    const mk = q => ({ id: q * 65536 + c, a: q, b: c, hex: [hex], land: 1, water: 0 }); return { a, b, c, ea: mk(a), eb: mk(b) };
+    // a road never climbs a cliff: hill corners only join along the hill itself
+    for (const e of this.E.values()) { const A = this.N[e.a], B = this.N[e.b]; e.ok = A.hi === B.hi && (!A.hi || e.hex.some(h => m.high(h))); }
+    for (const e of this.E.values()) if (e.land && e.ok) { const A = this.N[e.a], B = this.N[e.b], c = 1 + e.water * 0.9 + (2 - e.land - e.water > 0 ? 0.8 : 0) + Math.abs(A.y - B.y) * 4; A.adj.push([e.b, e, c]); B.adj.push([e.a, e, c]); }
+    // ramps: low corners -> middle of the ramp tile -> top of the ramp
+    this.top = new Map(); this.topOf = new Map(); const link = (a, b, h) => { const e = { id: Math.min(a, b) * 65536 + Math.max(a, b), a, b, hex: [h], land: 1, water: 0, ok: true }; this.N[a].adj.push([b, e, 1]); this.N[b].adj.push([a, e, 1]); };
+    for (const [l, L] of m.ramps) {
+      if (m.isWater(l)) continue; const [x, z] = m.world(l), c = this.N.length; this.N.push({ x, z, y: 0, land: true, hi: false, adj: [] });
+      for (let k = 0; k < 6; k++) { const q = this.corner[l * 6 + k]; if (!this.N[q].hi && this.N[q].land) link(q, c, l); }
+      for (const h of L) { const [u, w] = m.world(h), t = this.N.length; this.N.push({ x: (x + u) / 2, z: (z + w) / 2, y: m.height[h], land: true, hi: true, adj: [] }); link(c, t, l); this.top.set(m.edge(l, h), t); if (!this.topOf.has(h)) this.topOf.set(h, []); this.topOf.get(h).push(t); }
+    }
   }
   // cheapest way from any of `from` (Set) to node `to`; roads already there are cheap to follow
-  route(from, to, used, max = 16, gate = null, shut = null) { // gate: extra ways through gates, shut: hexes with walls
+  route(from, to, used, max = 16, shut = null) { // shut: corners where a wall stands
     if (from.has(to)) return []; const D = new Map(), prev = new Map(), open = []; for (const f of from) { D.set(f, 0); open.push([0, f]); }
-    while (open.length) { let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i; const [d, n] = open[bi]; open[bi] = open[open.length - 1]; open.pop(); if (d > D.get(n)) continue; if (n === to) { const out = []; let c = to; while (prev.has(c)) { const [p, e] = prev.get(c); out.push(e); c = p; } return out.reverse(); } if (d > max) return null; for (const [j, e, c] of gate && gate.has(n) ? this.N[n].adj.concat(gate.get(n)) : this.N[n].adj) { if (shut && this.crossWall(e, shut)) continue; const nd = d + (used && used.has(e.id) ? c * 0.55 : c); if (nd < (D.get(j) ?? 1e9)) { D.set(j, nd); prev.set(j, [n, e]); open.push([nd, j]); } } }
+    while (open.length) { let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i; const [d, n] = open[bi]; open[bi] = open[open.length - 1]; open.pop(); if (d > D.get(n)) continue; if (n === to) { const out = []; let c = to; while (prev.has(c)) { const [p, e] = prev.get(c); out.push(e); c = p; } return out.reverse(); } if (d > max) return null; for (const [j, e, c] of this.N[n].adj) { if (shut && (shut.has(n) || shut.has(j))) continue; const nd = d + (used && used.has(e.id) ? c * 0.55 : c); if (nd < (D.get(j) ?? 1e9)) { D.set(j, nd); prev.set(j, [n, e]); open.push([nd, j]); } } }
     return null;
   }
 
   // ---------- snapshot ----------
   update(snap) {
     const R = this.R, by = new Map(), own = {}; for (const q of R.owner) if (q >= 0) own[q] = (own[q] || 0) + 1; for (const b of snap.b) { if (!R.allies.has(b[2]) && !R.explored[b[3]] && !R.meta.spectate) continue; if (!by.has(b[2])) by.set(b[2], []); by.get(b[2]).push(b); }
-    for (const [o, list] of by) { const age = snap.p[o][2], sig = age + ':' + list.map(b => b[0] + (b[5] >= 100 ? 'k' : 'b') + (b[1] === 'pintu' ? 'g' : '')).join() + ':' + R.meta.players[o].kingdom + ':' + own[o]; if (this.sig.get(o) !== sig) { this.sig.set(o, sig); this.rebuildTown(o, list, age); } this.syncWorkers(o, list, snap.p[o]); }
+    for (const [o, list] of by) { const age = snap.p[o][2], sig = age + ':' + list.map(b => b[0] + (b[5] >= 100 ? 'k' : 'b')).join() + ':' + R.meta.players[o].kingdom + ':' + own[o]; if (this.sig.get(o) !== sig) { this.sig.set(o, sig); this.rebuildTown(o, list, age); } this.syncWorkers(o, list, snap.p[o]); }
     this.sceneHex = []; for (const T of this.towns.values()) for (const S of T.scenes) this.sceneHex.push(S.h);
     for (const o of [...this.towns.keys()]) if (!by.has(o)) { this.dropTown(o); this.sig.delete(o); this.wk.delete(o); }
   }
   dropTown(o) { const t = this.towns.get(o); if (!t) return; for (const k of ['mesh', 'glow']) if (t[k]) { this.R.scene.remove(t[k]); t[k].geometry.dispose(); } this.towns.delete(o); }
   rebuildTown(o, list, age) {
-    this.dropTown(o); const m = this.map, bs = list.filter(b => b[1] !== 'kubu'), T = { o, age, tours: [], rings: [], statics: [], scenes: [], smoke: [], hub: null, used: new Set() }; this.towns.set(o, T); if (!bs.length) return;
-    const hub = bs.find(b => b[1] === 'istana') || bs.find(b => b[1] === 'kota') || bs[0], front = b => this.corner[b[3] * 6 + 1]; T.hub = hub[3];
-    const shut = new Set(list.filter(b => WALLS.has(b[1])).map(b => b[3])), gate = new Map(), ways = new Map(), link = (n, j, e) => { if (!gate.has(n)) gate.set(n, []); gate.get(n).push([j, e, 1]); };
-    for (const b of bs) if (b[1] === 'pintu') { const g = this.gateWay(b[3]); ways.set(b[3], g); link(g.a, g.c, g.ea); link(g.c, g.a, g.ea); link(g.b, g.c, g.eb); link(g.c, g.b, g.eb); }
+    this.dropTown(o); const m = this.map, bs = list.filter(b => !WALLS.has(b[1])), T = { o, age, tours: [], rings: [], statics: [], scenes: [], smoke: [], hub: null, used: new Set() }; this.towns.set(o, T); if (!bs.length) return;
+    const shut = new Set(); for (const b of list) if (b[10] !== undefined) for (let k = 0; k < 6; k++) { const id = this.corner[b[3] * 6 + k]; for (let j = 0; j < 6; j++) if (this.corner[b[10] * 6 + j] === id) shut.add(id); }
+    for (const b of list) if (b[10] !== undefined) { const t = this.top.get(m.edge(b[3], b[10])); if (t !== undefined) shut.add(t); }
+    const hub = bs.find(b => b[1] === 'istana') || bs.find(b => b[1] === 'kota') || bs[0], front = b => { const t = (this.topOf.get(b[3]) || []).find(q => !shut.has(q)), hi = m.high(b[3]); return t ?? this.corner[b[3] * 6 + ([1, 0, 2, 5, 3, 4].find(k => { const q = this.corner[b[3] * 6 + k]; return !shut.has(q) && this.N[q].hi === hi; }) ?? 1)]; }; T.hub = hub[3];
     const net = new Set([front(hub)]), E = new Map(); const add = e => { E.set(e.id, e); net.add(e.a); net.add(e.b); };
-    for (const b of bs.slice().sort((a, c) => m.dist(a[3], hub[3]) - m.dist(c[3], hub[3]))) { const g = ways.get(b[3]), to = g ? g.c : front(b), r = this.route(net, to, E, 16, gate, shut); if (r) r.forEach(add); else net.add(to); if (g) { add(g.ea); add(g.eb); } }
-    if (age >= 2) for (const b of bs) if (!WALLS.has(b[1])) for (let k = 0; k < 6; k++) { const a = this.corner[b[3] * 6 + k], c = this.corner[b[3] * 6 + (k + 1) % 6], e = this.E.get(a < c ? a * 65536 + c : c * 65536 + a); if (e && e.land && !e.water && !this.crossWall(e, shut)) add(e); }
+    for (const b of bs.slice().sort((a, c) => m.dist(a[3], hub[3]) - m.dist(c[3], hub[3]))) { const to = front(b), r = this.route(net, to, E, 16, shut); if (r) r.forEach(add); else net.add(to); }
+    if (age >= 2) for (const b of bs) if (!WALLS.has(b[1])) for (let k = 0; k < 6; k++) { const a = this.corner[b[3] * 6 + k], c = this.corner[b[3] * 6 + (k + 1) % 6], e = this.E.get(a < c ? a * 65536 + c : c * 65536 + a); if (e && e.land && e.ok && !e.water && !shut.has(a) && !shut.has(c)) add(e); }
     T.used = new Set(E.keys()); this.paintRoads(T, [...E.values()], bs); this.makeTours(T, [...E.values()]);
     // people walking around each building, bits in the yard
     for (const b of bs) {
@@ -72,7 +73,7 @@ export class Life {
     // lamps along the bigger streets
     if (age >= 2) { let i = 0; for (const e of E.values()) if (i++ % 3 === 0) { const A = this.N[e.a], B = this.N[e.b], nx = B.z - A.z, nz = -(B.x - A.x); T.statics.push({ n: 'yard' + age + (age === 2 ? 'a' : 'b'), x: (A.x + B.x) / 2 + nx * 0.185, y: (A.y + B.y) / 2, z: (A.z + B.z) / 2 + nz * 0.185, r: 0, s: 1.15 }); } }
     // empty land beside buildings becomes football pitches, kite fields, parks and grazing
-    const occ = new Set(list.map(b => b[3])), seen = new Set(), room = []; for (const b of bs) for (const h of m.nb(b[3])) if (!occ.has(h) && !seen.has(h) && ['plains', 'jungle', 'forest'].includes(m.terrain[h]) && this.R.owner[h] === o && !m.coastal(h)) { seen.add(h); room.push(h); }
+    const occ = new Set(bs.map(b => b[3])), seen = new Set(), room = []; for (const b of bs) for (const h of m.nb(b[3])) if (!occ.has(h) && !seen.has(h) && !m.ramps.has(h) && ['plains', 'jungle', 'forest'].includes(m.terrain[h]) && this.R.owner[h] === o && !m.coastal(h)) { seen.add(h); room.push(h); }
     const rk = h => hash(h) + (m.terrain[h] === 'plains' ? 0 : m.terrain[h] === 'jungle' ? 1 : 2); room.sort((a, b) => rk(a) - rk(b)); let k = 0; const kinds = ['ball', 'kite', age < 2 ? 'farm' : 'park', 'park', 'kite', 'none', age < 2 ? 'farm' : 'park', 'ball', 'none']; const lim = Math.min(room.length, Math.max(2, Math.ceil(bs.length * 0.45)));
     for (const h of room.slice(0, lim)) { const kind = kinds[k++ % kinds.length]; if (kind === 'none') continue; const [x, z] = m.world(h); T.scenes.push({ kind, h, x, y: m.height[h], z, ry: Math.floor(hash(h) * 3) * Math.PI / 3 + (kind === 'ball' ? Math.PI / 6 : 0), seed: h }); }
   }
@@ -157,7 +158,7 @@ export class Life {
   }
   walkTo(w, to) {
     if (Math.hypot(w.x - to.x, w.z - to.z) < 0.9) { w.path = [[to.x, to.z]]; return; }
-    const near = (hex, x, z) => { let b = -1, bd = 1e9; for (let k = 0; k < 6; k++) { const id = this.corner[hex * 6 + k], n = this.N[id], d = Math.hypot(n.x - x, n.z - z); if (n.land && d < bd) { bd = d; b = id; } } return b; };
+    const near = (hex, x, z) => { let b = -1, bd = 1e9; const top = this.topOf.get(hex), hi = this.map.high(hex); if (top) return top[0]; for (let k = 0; k < 6; k++) { const id = this.corner[hex * 6 + k]; if (this.N[id].hi !== hi) continue; const n = this.N[id], d = Math.hypot(n.x - x, n.z - z); if (n.land && d < bd) { bd = d; b = id; } } return b; };
     const h0 = this.map.pick(w.x, w.z), a = h0 >= 0 ? near(h0, w.x, w.z) : -1, b = near(to.hex, to.x, to.z); const r = a >= 0 && b >= 0 ? this.route(new Set([a]), b, null, 40) : null; w.path = [];
     if (r) { let c = a; w.path.push([this.N[a].x, this.N[a].z]); for (const e of r) { c = e.a === c ? e.b : e.a; w.path.push([this.N[c].x, this.N[c].z]); } } w.path.push([to.x, to.z]);
   }
@@ -226,7 +227,7 @@ export class Life {
       const T = this.towns.get(o); if (!T) continue; const age = T.age, k = R.meta.players[o].kingdom, ally = R.allies.has(o) || R.meta.spectate;
       for (const w of A) {
         let busy = false; if (w.path.length) { busy = true; const [x, z] = w.path[0], dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz), st = 0.6 * Math.min(dt, 0.1); if (d <= st) { w.x = x; w.z = z; w.path.shift(); } else { w.x += dx / d * st; w.z += dz / d * st; w.r = Math.atan2(dx, dz); } }
-        if (!near(w.x, w.z)) continue; const h = m.pick(w.x, w.z); if (h < 0 || (!ally && !R.seen(h))) continue; const gy = Math.max(m.height[h], 0) + 0.016; w.y = w.y === null ? gy : w.y + (gy - w.y) * Math.min(1, dt * 9);
+        if (!near(w.x, w.z)) continue; const h = m.pick(w.x, w.z); if (h < 0 || (!ally && !R.seen(h))) continue; const gy = Math.max(m.groundY(w.x, w.z), 0) + 0.016; w.y = w.y === null ? gy : w.y + (gy - w.y) * Math.min(1, dt * 9);
         let x = w.x, z = w.z, r = w.r, y = w.y + (busy ? Math.abs(Math.sin(t * 9 + w.seed)) * 0.012 : 0), tilt = 0;
         if (!busy && w.to) { if (w.job) { const q = Math.sin(t * 0.45 + w.seed) * 0.09; const ca = Math.atan2(w.to.z - w.to.cz, w.to.x - w.to.cx); x += -Math.sin(ca) * q; z += Math.cos(ca) * q; r = Math.atan2(w.to.cx - x, w.to.cz - z) + 0.5 * Math.sin(t * 0.3 + w.seed); tilt = Math.max(0, Math.sin(t * 4.2 + w.seed)) * 0.42; } else r = Math.atan2(x - w.to.cx, z - w.to.cz) + Math.sin(t * 0.5 + w.seed) * 0.7; }
         _e.set(tilt, r, 0, 'YXZ'); _q.setFromEuler(_e); _p.set(x, y, z); _s.setScalar(1.38); _m.compose(_p, _q, _s); this.put('w' + k + age, () => worker(k, age), 0, 0, 0, 0, 1, R.pcol[o], _m);

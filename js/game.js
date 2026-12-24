@@ -246,15 +246,26 @@ export class Game {
   tap(hex, x = -1, y = -1, touch = false) {
     if (hex < 0 || !this.snap) return;
     if (!this.buildType && !this.sel.length && x >= 0) { const w = this.R.life.pick(x, y, touch); if (w) { this.selectWorker(w); play('click'); return; } }
+    if (this.buildType === 'kubu') { // walls go on the grid lines
+      const all = this.validEdges(), q = x >= 0 ? this.R.pickEdge(x, y, all) : null; if (!q) { this.toast('Tap a green line inside your borders', true); return; }
+      if (!canPay(this.me.res, BUILDINGS.kubu.cost)) { this.toast('Not enough resources', true); return; }
+      this.send({ type: 'build', b: 'kubu', hex: q[0], n: q[1] }); this.R.setBuildHighlight(all.filter(e => e !== q)); return;
+    }
+    const wall = x >= 0 && !this.buildType ? this.R.pickWall(x, y, touch) : null;
+    if (wall) {
+      const mineW = wall[2] === this.me_id, foe = this.meta.players[wall[2]].team !== this.meta.players[this.me_id].team;
+      if (this.sel.length && foe) { this.send({ type: 'order', sq: this.sel.slice(), hex: wall[3], b: wall[0] }); this.R.pingTarget(wall[3], 0xff5a4a); play('order'); this.select([]); return; }
+      if (!this.sel.length && mineW) { this.selectBuilding(wall[0]); play('click'); return; }
+    }
     if (this.buildType) {
       if (this.validHexes(this.buildType).includes(hex)) {
         this.send({ type: 'build', b: this.buildType, hex }); this.R.pingTarget(hex, 0x7dff9a);
-        if (this.buildType !== 'kubu' && this.buildType !== 'rumah') this.exitBuild(); else this.R.setBuildHighlight(this.validHexes(this.buildType).filter(h => h !== hex));
+        if (this.buildType !== 'rumah') this.exitBuild(); else this.R.setBuildHighlight(this.validHexes(this.buildType).filter(h => h !== hex));
       } else this.toast(this.buildWhy(this.buildType, hex), true);
       return;
     }
     const sq = this.snap.s.find(s => s[3] === hex && (s[1] === this.me_id || this.R.seen(hex)));
-    const b = this.snap.b.find(x => x[3] === hex);
+    const b = this.snap.b.find(x => x[3] === hex && x[10] === undefined);
     if (sq && sq[1] === this.me_id && !this.sel.includes(sq[0])) { this.select([sq[0]]); play('click'); return; }
     if (sq && sq[1] === this.me_id && this.sel.includes(sq[0])) { if (b && b[2] === this.me_id) { this.selectBuilding(b[0]); play('click'); } else { this.select([]); } return; }
     if (this.sel.length) { this.order(hex); return; }
@@ -265,7 +276,7 @@ export class Game {
   }
   order(hex) {
     if (!this.sel.length) return;
-    const enemy = this.snap.s.find(s => s[3] === hex && s[1] !== this.me_id && this.meta.players[s[1]].team !== this.meta.players[this.me_id].team) || this.snap.b.find(b => b[3] === hex && this.meta.players[b[2]].team !== this.meta.players[this.me_id].team);
+    const enemy = this.snap.s.find(s => s[3] === hex && s[1] !== this.me_id && this.meta.players[s[1]].team !== this.meta.players[this.me_id].team) || this.snap.b.find(b => b[3] === hex && b[10] === undefined && this.meta.players[b[2]].team !== this.meta.players[this.me_id].team);
     this.send({ type: 'order', sq: this.sel.slice(), hex }); this.R.pingTarget(hex, enemy ? 0xff5a4a : 0xffe066); play('order');
     this.select([]); // order given: free the finger, tap the squad or banner again to give a new order
   }
@@ -347,7 +358,7 @@ export class Game {
       h += '<div class="row">' + T.map(([kk, l]) => `<button data-act="trade" data-k="${kk}" class="small">${l}</button>`).join('') + '</div>';
     }
     if (type === 'wonder' && built >= 100 && this.o.winMode === 'wonder') h += `<p class="tiny">Hold for ${fmt(WONDER_HOLD - me.wonderHold)} more to win.</p>`;
-    if (type === 'kubu' && built >= 100) { const c = buildCostFor(k, 'pintu', this.countMine('pintu')); h += `<div class="row"><button data-act="gate" data-to="pintu" class="primary small" ${canPay(me.res, c) ? '' : 'disabled'}>Change to gate</button><span class="cost">${costHtml(c, me.res)}</span></div><p class="tiny">A gate is stronger than a wall and your road goes through it.</p>`; }
+    if (type === 'kubu' && built >= 100) { const c = buildCostFor(k, 'pintu', this.countMine('pintu')); h += `<div class="row"><button data-act="gate" data-to="pintu" class="primary small" ${canPay(me.res, c) ? '' : 'disabled'}>Change to gate</button><span class="cost">${costHtml(c, me.res)}</span></div><p class="tiny">Your army goes through the gate. Enemies must break it.</p>`; }
     if (type === 'pintu' && built >= 100) h += '<div class="row"><button data-act="gate" data-to="kubu" class="small">Change back to wall (free)</button></div>';
     if (type !== 'istana') h += '<div class="row"><button data-act="demolish" class="small ghost">Demolish</button></div>';
     this.openPanel('building', h);
@@ -396,7 +407,7 @@ export class Game {
   enterBuild(t) {
     this.buildType = t; this.select([]); const hexes = this.validHexes(t); this.R.setBuildHighlight(hexes);
     this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open');
-    $('buildBarText').textContent = hexes.length ? 'Tap a green hex to place ' + bldName(this.kingdom(), t) : 'No free hex for ' + bldName(this.kingdom(), t) + ' inside your borders';
+    $('buildBarText').textContent = hexes.length ? 'Tap a green ' + (t === 'kubu' ? 'line' : 'hex') + ' to place ' + bldName(this.kingdom(), t) : 'No free hex for ' + bldName(this.kingdom(), t) + ' inside your borders';
     $('buildBar').classList.remove('hidden');
   }
   exitBuild() { this.buildType = null; this.R.setBuildHighlight(null); $('buildBar').classList.add('hidden'); }
@@ -410,15 +421,21 @@ export class Game {
     if (!canPay(me.res, buildCostFor(this.kingdom(), t, this.countMine(t)))) return 'Not enough resources';
     return null;
   }
+  validEdges() {
+    const m = this.map, out = [], seen = new Set(this.snap.b.filter(b => b[10] !== undefined).map(b => m.edge(b[3], b[10]))), on = BUILDINGS.kubu.on;
+    for (let i = 0; i < m.n; i++) if (this.R.owner[i] === this.me_id && on.includes(m.terrain[i])) for (const j of m.nb(i)) { const e = m.edge(i, j); if (!seen.has(e) && !m.isWater(j)) { seen.add(e); out.push([i, j]); } }
+    return out;
+  }
   validHexes(t) {
+    if (t === 'kubu') return this.snap ? this.validEdges() : [];
     const m = this.map; const out = []; if (!this.snap) return out;
     const def = BUILDINGS[t]; const owner = this.R.owner;
-    const bOcc = new Set(this.snap.b.map(b => b[3]));
+    const bOcc = new Set(this.snap.b.filter(b => b[10] === undefined).map(b => b[3]));
     const enemyOcc = new Set(this.snap.s.filter(s => this.meta.players[s[1]].team !== this.meta.players[this.me_id].team).map(s => s[3]));
     const cities = this.snap.b.filter(b => BUILDINGS[b[1]].city).map(b => b[3]);
     for (let i = 0; i < m.n; i++) {
       if (owner[i] !== this.me_id || bOcc.has(i) || enemyOcc.has(i)) continue;
-      if (!def.on.includes(m.terrain[i])) continue;
+      if (!def.on.includes(m.terrain[i]) || m.ramps.has(i)) continue;
       if (def.deposit && m.deposit[i] !== def.deposit) continue;
       if (def.coast && !m.coastal(i)) continue;
       if (t === 'kota' && cities.some(c => m.dist(c, i) < 3)) continue;
@@ -429,7 +446,8 @@ export class Game {
   buildWhy(t, hex) {
     const m = this.map; const def = BUILDINGS[t];
     if (this.R.owner[hex] !== this.me_id) return 'Build inside your borders';
-    if (this.snap.b.some(b => b[3] === hex)) return 'This hex already has a building';
+    if (this.snap.b.some(b => b[3] === hex && b[10] === undefined)) return 'This hex already has a building';
+    if (m.ramps.has(hex)) return 'Keep the ramp free: it is the way up the hill';
     if (!def.on.includes(m.terrain[hex])) return `${bldName(this.kingdom(), t)} goes on ${def.on.join(' / ')}`;
     if (def.deposit && m.deposit[hex] !== def.deposit) return `Needs hills with ${def.deposit} (look for the coloured rocks)`;
     if (def.coast) return 'Must be next to water';

@@ -79,7 +79,7 @@ export const BUILDINGS = {
   pandai:   { name: 'Pandai Besi', en: 'Blacksmith', hp: 450, cost: { wood: 120, gold: 60 }, time: 18, on: ['plains', 'hills', 'jungle'], req: { mil: 2 } },
   pelabuhan:{ name: 'Pelabuhan', en: 'Dock', hp: 450, cost: { wood: 120 }, time: 16, slots: 3, prod: { food: 0.5 }, on: ['plains', 'jungle', 'forest', 'hills'], coast: true, req: { sci: 1 } },
   menara:   { name: 'Menara', en: 'Watchtower', hp: 400, cost: { wood: 60, gold: 20 }, time: 12, sight: 4, shoot: { range: 2, dps: 3 }, on: ['plains', 'hills', 'jungle', 'forest'], req: { sci: 1 } },
-  kubu:     { name: 'Kubu', en: 'Wall. Joins the next wall. Tap a wall to make a gate', hp: 300, cost: { wood: 20 }, time: 5, on: ['plains', 'hills', 'jungle', 'forest'], wall: true },
+  kubu:     { name: 'Kubu', en: 'Wall on the grid lines. Tap a wall to make a gate', hp: 300, cost: { wood: 10 }, time: 5, on: ['plains', 'hills', 'jungle', 'forest'], wall: true },
   pintu:    { name: 'Pintu Kota', en: 'Town gate', hp: 500, from: 'kubu', cost: { gold: 40 }, time: 8, on: ['plains', 'hills', 'jungle', 'forest'], wall: true, gate: true },
   wonder:   { name: 'Keajaiban', en: 'Wonder', hp: 3000, cost: { food: 800, wood: 800, gold: 950, iron: 280 }, time: 90, pop: 20, on: ['plains'], req: { sci: 2 }, minAge: 2, max: 1 },
 };

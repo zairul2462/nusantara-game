@@ -18,6 +18,7 @@ export class HexMap {
     this.terrain = new Array(this.n).fill('sea');
     this.deposit = new Array(this.n).fill(null);
     this.height = new Float32Array(this.n);
+    this.ramps = new Map(); this.rampEdge = new Set(); // ramp tile -> hills it leads up to
     this.nbCache = [];
     for (let i = 0; i < this.n; i++) this.nbCache.push(this._nb(i));
   }
@@ -35,6 +36,7 @@ export class HexMap {
     return out;
   }
   nb(i) { return this.nbCache[i]; }
+  edge(a, b) { return a < b ? a * 65536 + b : b * 65536 + a; } // one number for the grid line between two hexes
   dist(a, b) {
     const [q1, r1] = this.axial(a), [q2, r2] = this.axial(b);
     return (Math.abs(q1 - q2) + Math.abs(q1 + r1 - q2 - r2) + Math.abs(r1 - r2)) / 2;
@@ -55,6 +57,15 @@ export class HexMap {
     const dx = Math.abs(rx - q), dz = Math.abs(rz - r), dy = Math.abs(ry + q + r);
     if (dx > dy && dx > dz) rx = -ry - rz; else if (dy <= dz) rz = -rx - ry;
     return this.fromAxial(rx, rz);
+  }
+  high(i) { return this.terrain[i] === 'hills'; }
+  // up or down a hill only over a ramp
+  step(a, b) { return this.high(a) === this.high(b) || this.rampEdge.has(this.edge(a, b)); }
+  // height of the ground at a point; on a ramp tile it rises from the middle to the hill
+  groundY(x, z) {
+    const i = this.pick(x, z); if (i < 0) return 0; const L = this.ramps.get(i); let y = this.height[i]; if (!L) return y; const [cx, cz] = this.world(i);
+    for (const h of L) { const [u, w] = this.world(h), dx = (u - cx) / SQ3, dz = (w - cz) / SQ3, t = (x - cx) * dx + (z - cz) * dz, o = Math.abs((x - cx) * dz - (z - cz) * dx); if (t > 0 && o < 0.46) y = Math.max(y, this.height[i] + (this.height[h] - this.height[i]) * Math.min(1, t / 0.866)); }
+    return y;
   }
   isWater(i) { return !!TERRAIN[this.terrain[i]].water; }
   passLand(i) { return TERRAIN[this.terrain[i]].pass; }
@@ -143,7 +154,21 @@ export function generateMap(seed, targetHexes, players) {
     const t = m.terrain[i];
     m.height[i] = t === 'sea' ? -0.45 : t === 'shallow' ? -0.25 : t === 'hills' ? 0.22 : t === 'mountain' ? 0.35 : 0;
   }
+  makeRamps(m, starts);
   return { map: m, starts };
+}
+
+// Every group of hills gets ramps: one to each stretch of low land beside it, more for bigger groups.
+function makeRamps(m, starts) {
+  const group = (ok) => { const id = new Int32Array(m.n).fill(-1), L = []; for (let i = 0; i < m.n; i++) if (ok(i) && id[i] < 0) { const q = [i]; id[i] = L.length; for (let k = 0; k < q.length; k++) for (const j of m.nb(q[k])) if (ok(j) && id[j] < 0) { id[j] = L.length; q.push(j); } L.push(q); } return [id, L]; };
+  const [, hills] = group(i => m.high(i)), [low] = group(i => !m.high(i) && m.passLand(i));
+  for (const H of hills) {
+    const cand = []; for (const h of H) for (const l of m.nb(h)) if (low[l] >= 0) { const d = Math.min(...starts.map(s => m.dist(s, l))); cand.push([l, h, (m.isWater(l) ? 20 : 0) + (m.terrain[l] === 'plains' ? 0 : 1) + (m.ramps.has(l) ? 6 : 0) + (d < 2 ? 5 : 0) + Math.min(d, 8) * 0.3]); }
+    const mine = [], put = (list) => { let b = null, bs = 1e9; for (const c of list) { const near = mine.length ? Math.min(...mine.map(q => m.dist(q[0], c[0]))) : 9, sc = c[2] - Math.min(near, 5) * 1.5; if (sc < bs) { bs = sc; b = c; } } if (!b) return; mine.push(b); if (!m.ramps.has(b[0])) m.ramps.set(b[0], []); if (!m.ramps.get(b[0]).includes(b[1])) m.ramps.get(b[0]).push(b[1]); m.rampEdge.add(m.edge(b[0], b[1])); };
+    for (const g of new Set(cand.map(c => low[c[0]]))) put(cand.filter(c => low[c[0]] === g));
+    for (const h of H) if (starts.some(s => m.dist(s, h) <= 3) && !mine.some(q => q[1] === h)) put(cand.filter(c => c[1] === h && c[2] < 20)); // mines beside a palace get their own
+    while (mine.length < 1 + Math.floor(H.length / 3)) { const rest = cand.filter(c => c[2] < 20 && !mine.includes(c) && !m.ramps.has(c[0])); if (!rest.length) break; put(rest); }
+  }
 }
 
 function prepareStart(m, s, rand) {
@@ -193,12 +218,12 @@ export function findPath(m, from, to, passable, cost, maxNodes = 4000) {
     closed.add(cur);
     for (const j of m.nb(cur)) {
       if (closed.has(j)) continue;
-      if (j !== to && !passable(j)) continue;
-      if (j === to && !passable(j)) { // target blocked: stop next to it
+      if (j !== to && !passable(j, cur)) continue;
+      if (j === to && !passable(j, cur)) { // target blocked: stop next to it
         const h0 = 0; if (h0 < bestH || bestNode === from) { bestH = 0.5; bestNode = cur; }
         continue;
       }
-      const ng = g.get(cur) + cost(j);
+      const ng = g.get(cur) + cost(j, cur);
       if (!g.has(j) || ng < g.get(j)) {
         g.set(j, ng); came.set(j, cur); const h = m.dist(j, to); f.set(j, ng + h);
         if (h < bestH) { bestH = h; bestNode = j; }
