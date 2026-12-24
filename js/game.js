@@ -48,7 +48,7 @@ export class Game {
     // host keeps the battle running when the page is hidden (phone screen off / other app)
     if (this.sim) { this.bgLast = performance.now(); this.bg = setInterval(() => { const now = performance.now(); const dt = (now - this.bgLast) / 1000; this.bgLast = now; if (document.hidden && this.running) { this.acc += Math.min(dt, 5) - DT * 0; this.tickSim(0, 60); this.last = now; } }, 250); }
   }
-  destroy() { this.running = false; if (this.bg) clearInterval(this.bg); $('hud').classList.add('hidden'); $('panel').classList.add('hidden'); $('buildBar').classList.add('hidden'); document.body.classList.remove('panel-open'); this.R.r.dispose(); const ctx = $('labels').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999); }
+  destroy() { this.running = false; if (this.onKey) window.removeEventListener('keydown', this.onKey); if (this.bg) clearInterval(this.bg); $('hud').classList.add('hidden'); $('panel').classList.add('hidden'); $('buildBar').classList.add('hidden'); document.body.classList.remove('panel-open'); this.R.r.dispose(); const ctx = $('labels').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999); }
 
   // ---------- loop ----------
   loop(now) {
@@ -145,6 +145,10 @@ export class Game {
     $('splitCancel').onclick = () => $('splitDlg').classList.add('hidden');
     $('splitRange').oninput = () => this.updateSplitInfo();
     $('splitOk').onclick = () => { const d = this.splitDlg; if (d) { this.send({ type: 'split', sq: d.id, n: +$('splitRange').value, hex: d.hex }); play('order'); } $('splitDlg').classList.add('hidden'); };
+    const turn = (a) => { this.R.turnTo((this.R.yawGoal ?? this.R.yaw) + a); play('click'); };
+    $('camL').onclick = () => turn(-Math.PI / 4); $('camR').onclick = () => turn(Math.PI / 4); $('camN').onclick = () => { this.R.north(); play('click'); };
+    this.onKey = (e) => { if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); if (k === 'q') turn(-Math.PI / 4); else if (k === 'e') turn(Math.PI / 4); else if (k === 'n') this.R.north(); };
+    window.addEventListener('keydown', this.onKey);
     const mm = $('minimap');
     const mmGo = (e) => { const r = mm.getBoundingClientRect(); const fx = (e.clientX - r.left) / r.width, fz = (e.clientY - r.top) / r.height; const [x0, z0, x1, z1] = this.R.bounds; this.R.target.x = x0 + fx * (x1 - x0); this.R.target.z = z0 + fz * (z1 - z0); };
     mm.onpointerdown = (e) => { e.stopPropagation(); mmGo(e); mm.setPointerCapture(e.pointerId); mm.onpointermove = (ev) => mmGo(ev); };
@@ -200,18 +204,19 @@ export class Game {
     cv.addEventListener('contextmenu', e => e.preventDefault());
     cv.addEventListener('wheel', e => { e.preventDefault(); this.R.zoomBy(e.deltaY > 0 ? 1.1 : 0.9); }, { passive: false });
     cv.addEventListener('pointerdown', e => {
-      audioUnlock(); cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      audioUnlock(); if (e.button === 1) e.preventDefault(); cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) {
         start = { x: e.clientX, y: e.clientY, t: performance.now(), btn: e.button }; mode = null; panFrom = this.R.groundAt(e.clientX, e.clientY);
         const hex = this.R.pickHex(e.clientX, e.clientY); const sq = hex >= 0 && this.snap ? this.snap.s.find(s => s[3] === hex && s[1] === this.me_id) : null;
-        dragSq = sq && e.button === 0 ? sq : null;
-      } else if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: this.R.dist }; mode = 'pinch'; }
+        dragSq = sq && e.button === 0 && !e.altKey ? sq : null;
+      } else if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: this.R.dist, ang: Math.atan2(b.y - a.y, b.x - a.x) }; mode = 'pinch'; }
     });
     cv.addEventListener('pointermove', e => {
       if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (mode === 'pinch' && pts.size >= 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); this.R.dist = pinch.dist * pinch.d / Math.max(20, d); this.R.updateCamera(); return; }
+      if (mode === 'pinch' && pts.size >= 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); this.R.dist = pinch.dist * pinch.d / Math.max(20, d); const ang = Math.atan2(b.y - a.y, b.x - a.x); let da = ang - pinch.ang; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; pinch.ang = ang; this.R.rotateBy(da); return; }
       if (!start) return;
       const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+      if (start.btn === 1 || (start.btn === 0 && e.altKey)) { mode = 'rotate'; this.R.rotateBy(-(e.clientX - (start.rx ?? start.x)) * 0.008); start.rx = e.clientX; return; }
       if (!mode && moved > 10) mode = dragSq ? 'split' : 'pan';
       if (mode === 'pan') this.R.pan(panFrom, e.clientX, e.clientY);
       if (mode === 'split') { const h = this.R.pickHex(e.clientX, e.clientY); if (h >= 0) this.R.setBuildHighlight([h]); }
@@ -219,6 +224,7 @@ export class Game {
     const up = e => {
       if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
       if (mode === 'pinch') { if (pts.size === 0) { mode = null; start = null; } return; }
+      if (mode === 'rotate') { start = null; mode = null; dragSq = null; return; }
       if (!start) return;
       const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
       const hex = this.R.pickHex(e.clientX, e.clientY);
@@ -467,8 +473,9 @@ export class Game {
       ctx.fillRect((x - x0 + 0.9) * sx - 1.5, (z - z0 + 0.8) * sz - 1.5, 3, 3);
     }
     // camera box
-    const tl = this.R.groundAt(0, 0), br = this.R.groundAt(window.innerWidth, window.innerHeight);
-    if (tl && br) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect((tl.x - x0 + 0.9) * sx, (tl.z - z0 + 0.8) * sz, (br.x - tl.x) * sx, (br.z - tl.z) * sz); }
+    const Wv = window.innerWidth, Hv = window.innerHeight; const cs = [[0, 0], [Wv, 0], [Wv, Hv], [0, Hv]].map(([a, b]) => this.R.groundAt(a, b));
+    if (cs.every(Boolean)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); cs.forEach((c, i) => { const X = (c.x - x0 + 0.9) * sx, Z = (c.z - z0 + 0.8) * sz; i ? ctx.lineTo(X, Z) : ctx.moveTo(X, Z); }); ctx.closePath(); ctx.stroke(); }
+    const needle = $('camN').firstElementChild; if (needle) needle.style.transform = `rotate(${this.R.yaw}rad)`;
   }
 
   // ---------- end ----------

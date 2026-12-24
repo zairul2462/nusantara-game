@@ -6,6 +6,7 @@ import { BUILDINGS, UNITS, SQUAD_TYPES } from './data.js';
 const TOP = { plains: 0x8fbf4f, forest: 0x5f9a3c, jungle: 0x4c8a38, hills: 0xa8a070, mountain: 0x8c8a80, shallow: 0x6fb7c8, sea: 0x2f6f98 };
 const v3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
 
+const BLD_ICON = { istana: '👑', rumah: '🏠', sawah: '🌾', jeti: '🐟', kayu: '🪓', emas: '🪙', besi: '⛏', rempah: '🌶', pasar: '💰', kota: '🏰', balai: '📜', berek: '⚔', panah: '🏹', kandang: '🐎', pandai: '🔨', pelabuhan: '⚓', menara: '👁', wonder: '⭐' };
 export class Renderer {
   constructor(canvas, map, meta) {
     this.canvas = canvas; this.map = map; this.meta = meta; // meta: {players:[{id,kingdom,color,team}], me}
@@ -17,7 +18,7 @@ export class Renderer {
     this.scene.background = new THREE.Color(0xa9cfe0);
     this.scene.fog = new THREE.Fog(0xa9cfe0, 30, 70);
     this.cam = new THREE.PerspectiveCamera(38, 1, 0.5, 200);
-    this.target = new THREE.Vector3(); this.dist = 15; this.pitch = 0.82; this.BS = 1.45; this.US = 2.3;
+    this.target = new THREE.Vector3(); this.dist = 15; this.pitch = 0.82; this.yaw = 0; this.yawGoal = null; this.BS = 1.45; this.US = 2.3;
     this.scene.add(new THREE.HemisphereLight(0xfff6e0, 0x5a6a48, 1.25));
     const sun = new THREE.DirectionalLight(0xfff1d6, 1.6); sun.position.set(-8, 14, 6); this.scene.add(sun);
     this.matV = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
@@ -177,7 +178,8 @@ export class Renderer {
     const [x0, z0, x1, z1] = this.bounds;
     this.target.x = Math.min(Math.max(this.target.x, x0), x1); this.target.z = Math.min(Math.max(this.target.z, z0), z1);
     this.dist = Math.min(Math.max(this.dist, 5), 45);
-    this.cam.position.set(this.target.x, this.target.y + this.dist * Math.sin(this.pitch), this.target.z + this.dist * Math.cos(this.pitch));
+    const flat = this.dist * Math.cos(this.pitch);
+    this.cam.position.set(this.target.x + flat * Math.sin(this.yaw), this.target.y + this.dist * Math.sin(this.pitch), this.target.z + flat * Math.cos(this.yaw));
     this.cam.lookAt(this.target);
   }
   groundAt(cx, cy) {
@@ -189,6 +191,9 @@ export class Renderer {
   pickHex(cx, cy) { const p = this.groundAt(cx, cy); if (!p) return -1; return this.map.pick(p.x, p.z); }
   pan(fromPt, cx, cy) { const p = this.groundAt(cx, cy); if (!p || !fromPt) return; this.target.x += fromPt.x - p.x; this.target.z += fromPt.z - p.z; this.updateCamera(); }
   zoomBy(f) { this.dist *= f; this.updateCamera(); }
+  rotateBy(a) { this.yawGoal = null; this.yaw += a; this.updateCamera(); }
+  turnTo(goal) { this.yawGoal = goal; } // smooth turn, done in frame()
+  north() { const full = Math.PI * 2; this.turnTo(Math.round(this.yaw / full) * full); }
 
   // ---------- snapshots ----------
   applySnap(snap) {
@@ -338,7 +343,7 @@ export class Renderer {
       const [bx, bz] = m.world(hex); const y = Math.max(m.height[hex], -0.05);
       const n = Math.min(5, workers);
       for (let i = 0; i < n; i++) {
-        const a = Math.PI * (0.15 + 0.7 * (i + 0.5) / n) + Math.sin(this.time * 0.35 + i * 2 + hex) * 0.18; // front half, toward the camera
+        const a = Math.atan2(Math.cos(this.yaw), Math.sin(this.yaw)) - Math.PI / 2 + Math.PI * (0.15 + 0.7 * (i + 0.5) / n) + Math.sin(this.time * 0.35 + i * 2 + hex) * 0.18; // front half, toward the camera
         const r = 0.72 + Math.sin(this.time * 0.5 + i * 1.3) * 0.05;
         const x = bx + Math.cos(a) * r, z = bz + Math.sin(a) * r;
         const face = Math.atan2(bx - x, bz - z) + Math.sin(this.time * 0.8 + i) * 0.6;
@@ -375,12 +380,28 @@ export class Renderer {
   }
 
   // ---------- labels ----------
+  drawIcons(ctx, proj, W, H) { // small icon above each building so you can tell them apart (until real art arrives)
+    if (this.dist > 26) return;
+    ctx.save(); ctx.font = '12px system-ui, "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+    for (const b of this.snap.b) {
+      const [, type, owner, hex, , built] = b; const ic = BLD_ICON[type]; if (!ic) continue;
+      if (!this.allies.has(owner) && !this.explored[hex] && !this.meta.spectate) continue;
+      const [x, z] = this.map.world(hex); const [sx, sy, sz] = proj(x, Math.max(this.map.height[hex], 0) + 1.6, z);
+      if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+      ctx.globalAlpha = built < 100 ? 0.55 : 0.92;
+      ctx.fillStyle = 'rgba(20,16,12,0.72)'; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = this.meta.players[owner].color; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.fillText(ic, sx, sy + 1);
+    }
+    ctx.restore();
+  }
   drawLabels(groupOf) {
     const ctx = this.octx; const W = window.innerWidth, H = window.innerHeight;
     ctx.clearRect(0, 0, W, H); if (!this.snap) return;
     ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const proj = (x, y, z) => { v3.set(x, y, z).project(this.cam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H, v3.z]; };
     const zoomOk = this.dist < 30;
+    this.drawIcons(ctx, proj, W, H);
     for (const d of this.drawnSquads || []) {
       const q = d.q; const [sx, sy, sz] = proj(d.x, d.y + 0.85, d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
       const col = this.meta.players[q[1]].color; const txt = String(q[6]);
@@ -405,6 +426,7 @@ export class Renderer {
 
   frame(dt, groupOf) {
     this.time += dt; const now = performance.now();
+    if (this.yawGoal !== null) { const d = this.yawGoal - this.yaw; if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; } else this.yaw += d * Math.min(1, dt * 9); }
     this.layoutSquads(dt, now); this.stepFx(dt);
     this.updateCamera();
     this.r.render(this.scene, this.cam);
