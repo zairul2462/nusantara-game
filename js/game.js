@@ -32,7 +32,7 @@ const TIPS = [
   { id: 'banner', text: () => T('New squads get a <b>banner</b> at the top. Tap a banner to select that group quickly.', 'Pasukan baharu dapat <b>panji</b> di atas. Tekan panji untuk pilih kumpulan itu dengan cepat.'), when: g => g.mySquads().length > 0 },
   { id: 'split', text: () => T('<b>Drag</b> from your squad to the next hex to split it. Drag onto a squad of the same type to merge (up to 25).', '<b>Seret</b> pasukan ke petak sebelah untuk pecahkan. Seret ke pasukan jenis sama untuk gabung (hingga 25).'), when: g => g.mySquads().some(s => s[6] >= 6) },
   { id: 'age', text: () => T('With 2 research lines done and enough resources, tap <b>Age up</b>. Every building and soldier upgrades at once.', 'Bila 2 kajian siap dan sumber cukup, tekan <b>Naik zaman</b>. Semua bangunan dan askar naik taraf serentak.'), when: g => RESEARCH_IDS.filter(k => g.me.research[k] >= 1).length >= 1 },
-  { id: 'flag', text: () => T('Tap your Barracks and press <b>🚩 Put the flag down</b>. New soldiers walk to that place by themselves.', 'Tekan Berek dan pilih <b>🚩 Letak bendera</b>. Askar baharu berjalan ke tempat itu sendiri.'), when: g => g.snap.b.some(b => b[2] === g.me_id && b[1] === 'berek' && b[5] >= 100) },
+  { id: 'flag', text: () => T('Tap your Barracks and press <b>🚩 Put flag</b>. New soldiers walk to that place by themselves.', 'Tekan Berek dan pilih <b>🚩 Letak bendera</b>. Askar baharu berjalan ke tempat itu sendiri.'), when: g => g.snap.b.some(b => b[2] === g.me_id && b[1] === 'berek' && b[5] >= 100) },
   { id: 'town', text: () => T('You can start a new <b>Town</b> on free land outside your borders. Build > Town: a wagon drives there and unpacks.', 'Anda boleh buka <b>Kota</b> baharu di tanah kosong luar sempadan. Bina > Kota: sebuah gerabak pergi ke sana dan membinanya.'), when: g => g.me.research.civic >= 1 },
   { id: 'boat', text: () => T('Your boat carries 4 squads. Choose soldiers and tap land <b>across the water</b>: the boat fetches them and brings them there.', 'Bot anda membawa 4 pasukan. Pilih askar dan tekan daratan <b>di seberang air</b>: bot akan ambil dan hantar mereka.'), when: g => g.mySquads().some(s => s[2] === 'boat') },
 ];
@@ -46,6 +46,7 @@ export class Game {
     this.groups = Array.from({ length: 10 }, () => []);
     this.sel = []; this.selB = 0; this.buildType = null; this.panelKind = null; this.t = 0;
     this.tipsOn = localStorage.getItem('nus-tips') !== 'off'; this.tipsDone = new Set(JSON.parse(localStorage.getItem('nus-tips-done') || '[]'));
+    this.cardText = {}; this.games = +(localStorage.getItem('nus-games') || 0) + 1; localStorage.setItem('nus-games', this.games);
     this.acc = 0; this.netAcc = 0; this.running = true; this.ended = false; this.spectating = false;
     this.bindHud(); this.bindInput(); this.onLang = () => { if (this.snap) { this.updateHud(); this.refreshPanel(); if (this.tipShown) $('tipText').innerHTML = this.tipShown.text(); if (this.buildType) this.buildText(); if (this.flagB) this.flagText(); } }; window.addEventListener('nus-lang', this.onLang);
     $('hud').classList.remove('hidden');
@@ -55,7 +56,7 @@ export class Game {
     // host keeps the battle running when the page is hidden (phone screen off / other app)
     if (this.sim) { this.bgLast = performance.now(); this.bg = setInterval(() => { const now = performance.now(); const dt = (now - this.bgLast) / 1000; this.bgLast = now; if (document.hidden && this.running) { this.acc += Math.min(dt, 5) - DT * 0; this.tickSim(0, 60); this.last = now; } }, 250); }
   }
-  destroy() { this.running = false; window.removeEventListener('nus-lang', this.onLang); if (this.onKey) window.removeEventListener('keydown', this.onKey); if (this.bg) clearInterval(this.bg); $('hud').classList.add('hidden'); $('panel').classList.add('hidden'); $('buildBar').classList.add('hidden'); document.body.classList.remove('panel-open'); this.R.r.dispose(); const ctx = $('labels').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999); }
+  destroy() { this.running = false; window.removeEventListener('nus-lang', this.onLang); if (this.onKey) window.removeEventListener('keydown', this.onKey); if (this.bg) clearInterval(this.bg); $('hud').classList.add('hidden'); $('panel').classList.add('hidden'); $('buildBar').classList.add('hidden'); document.body.classList.remove('panel-open', 'sel'); const pb = $('panelBody'); pb.replaceWith(pb.cloneNode(false)); $('cardInfo').classList.add('hidden'); this.R.r.dispose(); const ctx = $('labels').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999); }
 
   // ---------- loop ----------
   loop(now) {
@@ -130,7 +131,7 @@ export class Game {
     document.querySelectorAll('[data-unfold]').forEach(b => b.onclick = () => { $(b.dataset.unfold).classList.remove('hidden'); b.classList.add('hidden'); });
     const bl = $('bannerList'); bl.innerHTML = '';
     for (let i = 0; i < 10; i++) {
-      const b = document.createElement('button'); b.className = 'banner'; b.innerHTML = `${i + 1}<small></small>`;
+      const b = document.createElement('button'); b.className = 'banner'; b.innerHTML = `<span>${i + 1}</span><small></small>`;
       let hold = null, held = false;
       b.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; if (this.sel.length) { this.assignGroup(i); } }, 550); };
       b.onpointerup = () => { clearTimeout(hold); if (!held) this.tapBanner(i); };
@@ -140,7 +141,7 @@ export class Game {
     $('aBuild').onclick = () => { audioUnlock(); this.openBuild(); };
     $('aLearn').onclick = () => { audioUnlock(); this.openResearch(); };
     $('aAge').onclick = () => { audioUnlock(); this.openResearch(); };
-    $('panelClose').onclick = () => this.closePanel();
+    $('panelClose').onclick = () => this.closePanel(); this.bindInfo();
     $('buildBarCancel').onclick = () => this.exitBuild();
     $('tSplit').onclick = () => this.toolSplit();
     $('tMerge').onclick = () => { if (this.sel.length >= 2) { this.send({ type: 'merge', sq: this.sel }); play('order'); } else this.toolMergeNearby(); };
@@ -178,14 +179,14 @@ export class Game {
     $('ageChip').textContent = ageName(me.age) + (me.ageUp >= 0 ? ' ' + Math.round(me.ageUp * 100) + '%' : '');
     const win = this.o.winMode;
     $('timer').textContent = win === 'score' ? fmt(MATCH_SECONDS - this.t) : fmt(this.t);
-    const bs = $('bannerList').children;
+    const bs = $('bannerList').children, empty = this.groups.findIndex(g => !g.length);
     for (let i = 0; i < 10; i++) {
       const g = this.groups[i]; const n = g.reduce((a, id) => { const s = this.squad(id); return a + (s ? s[6] : 0); }, 0);
       bs[i].classList.toggle('full', g.length > 0); bs[i].classList.toggle('sel', g.length > 0 && g.every(id => this.sel.includes(id)) && this.sel.length === g.length);
-      bs[i].querySelector('small').textContent = g.length ? n : '';
+      bs[i].querySelector('small').textContent = g.length ? n : ''; bs[i].firstChild.textContent = g.length ? i + 1 : '+'; bs[i].classList.toggle('hidden', !g.length && i !== empty); // the groups in use and one empty place
     }
     const hasSel = this.sel.length > 0;
-    $('tools').classList.toggle('hidden', !hasSel); if (hasSel) this.squadBar();
+    $('tools').classList.toggle('hidden', !hasSel); document.body.classList.toggle('sel', hasSel); if (hasSel) this.squadBar();
     // the hall of learning calls for attention when there is something to upgrade
     const hall = this.snap.b.some(b => b[2] === this.me_id && b[1] === 'balai' && b[5] >= 100), go = hall && (this.ageReady() === true || RESEARCH_IDS.some(k => this.resWhy(k) === null)), res = me.researching;
     this.R.hint = !hall ? null : go ? { go: true, text: T('Upgrade', 'Naik taraf') } : { prog: res ? res[1] : me.ageUp >= 0 ? me.ageUp : -1 };
@@ -344,17 +345,32 @@ export class Game {
   }
 
   // ---------- panels ----------
-  openPanel(kind, html) {
-    const strip = kind === 'build', body = $('panelBody'), old = body.querySelector('.cards'), x = strip && this.panelKind === kind && old && !this._tabNew ? old.scrollLeft : 0, same = this._html === html && this.panelKind === kind; this._tabNew = false; this._html = html;
-    this.panelKind = kind; $('panel').classList.toggle('strip', strip); document.body.classList.toggle('strip', strip); if (!same) body.innerHTML = html; const row = strip && body.querySelector('.cards'); if (row && !same) { row.scrollLeft = x; this.sideScroll(row); }
-    $('panel').classList.remove('hidden'); document.body.classList.add('panel-open'); }
+  openPanel(kind, html) { // everything opens in the strip along the bottom
+    const body = $('panelBody'), old = body.querySelector('.cards'), key = [kind, kind === 'build' ? this.buildTab : kind === 'building' ? this.selB : ''].join(), kept = this._key === key && this.panelKind === kind, same = kept && this._html === html, x = kept && old ? old.scrollLeft : 0, bar0 = body.querySelector('.bar'), bx = kept && bar0 ? bar0.scrollLeft : 0;
+    this._key = key; this._html = html; this.panelKind = kind; $('panel').classList.remove('hidden'); document.body.classList.add('panel-open'); if (same) return;
+    body.innerHTML = html; const row = body.querySelector('.cards'), bar = body.querySelector('.bar');
+    if (bar) { const on = !kept && bar.querySelector('.on'); bar.scrollLeft = on ? on.offsetLeft + on.offsetWidth + 34 - bar.clientWidth : bx; this.sideScroll(bar); } if (row) { row.scrollLeft = x; this.sideScroll(row); } document.documentElement.style.setProperty('--ph', $('panel').offsetHeight + 'px'); // an upright phone puts the map above the strip
+  }
+  // hold a card (or rest the mouse on it) to read what it is
+  bindInfo() {
+    const body = $('panelBody'), box = $('cardInfo'); let t = 0, held = false, sx = 0; const hide = () => { clearTimeout(t); box.classList.add('hidden'); };
+    const show = card => { const h = this.cardText[card.dataset.i]; if (!h || !card.isConnected) return; box.innerHTML = h; box.classList.remove('hidden'); const c = card.getBoundingClientRect(), w = box.offsetWidth; box.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, c.left + c.width / 2 - w / 2)) + 'px'; box.style.bottom = window.innerHeight - c.top + 6 + 'px'; };
+    body.addEventListener('pointerdown', e => { this._busy = performance.now(); held = false; hide(); sx = e.clientX; const c = e.target.closest('[data-i]'); if (c && e.pointerType !== 'mouse') t = setTimeout(() => { held = true; this._busy = performance.now() + 2500; show(c); }, 380); });
+    body.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' && Math.abs(e.clientX - sx) > 8) hide(); });
+    body.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; hide(); const c = e.target.closest('[data-i]'); if (c && !e.buttons) t = setTimeout(() => show(c), 350); });
+    body.addEventListener('pointerleave', hide); for (const k of ['pointerup', 'pointercancel']) body.addEventListener(k, () => { this._busy = performance.now(); hide(); });
+    body.addEventListener('click', e => { hide(); if (held) { held = false; e.stopPropagation(); e.preventDefault(); } }, true); body.addEventListener('contextmenu', e => e.preventDefault()); this.hideInfo = hide;
+  }
+  // text that a card shows when you hold it
+  tell(key, name, text, why) { this.cardText[key] = `<b>${name}</b><span>${text}</span>${why ? `<span class="why">${why}</span>` : ''}`; return `data-i="${key}"`; }
+  barHtml(name, inside = '') { return `<div class="bar"><b class="ttl">${name}</b>${inside}</div>`; }
   // swipe on a phone; mouse wheel or drag on a computer
   sideScroll(row) {
     const fade = () => { row.classList.toggle('l', row.scrollLeft > 4); row.classList.toggle('r', row.scrollLeft < row.scrollWidth - row.clientWidth - 4); }; fade(); row.onscroll = () => { this._busy = performance.now(); fade(); };
     row.onwheel = e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { row.scrollLeft += e.deltaY; e.preventDefault(); } };
     row.onpointerdown = e => { this._busy = performance.now(); if (e.pointerType !== 'mouse') return; const x0 = e.clientX, s0 = row.scrollLeft; let far = false; const mv = v => { this._busy = performance.now(); if (Math.abs(v.clientX - x0) > 6) far = true; if (far) row.scrollLeft = s0 - (v.clientX - x0); }, up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); if (far) { const stop = c => { c.stopPropagation(); c.preventDefault(); }; row.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => row.removeEventListener('click', stop, true), 60); } }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); };
   }
-  closePanel() { this.panelKind = null; if (this.flagB) this.exitFlag(); this.R.life.selW = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); if (this.buildType) this.exitBuild(); if (this.selB) { this.selB = 0; this.R.selBuilding = 0; } }
+  closePanel() { this.panelKind = null; if (this.hideInfo) this.hideInfo(); if (this.flagB) this.exitFlag(); this.R.life.selW = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); if (this.buildType) this.exitBuild(); if (this.selB) { this.selB = 0; this.R.selBuilding = 0; } }
   refreshPanelSoon() { const now = performance.now(); if (now - (this._busy || 0) < 600) return; // do not redraw under a moving finger
     if (now - (this._lastPanel || 0) < 500) return; this._lastPanel = now; this.refreshPanel(); }
   refreshPanel() { if (this.panelKind === 'building') this.openBuildingPanel(true); else if (this.panelKind === 'worker') this.openWorkerPanel(); else if (this.panelKind === 'research') this.openResearch(true); else if (this.panelKind === 'build') this.openBuild(true); }
@@ -363,66 +379,50 @@ export class Game {
   // tap a villager: pick what to work on
   openWorkerPanel() {
     const w = this.R.life.selW, me = this.me, k = this.kingdom(); if (!w || !me) return; const mine = this.snap.b.filter(b => b[2] === this.me_id && b[5] >= 100 && BUILDINGS[b[1]].slots); const cur = w.job ? this.bld(w.job) : null, group = cur ? cur[6] : me.idle, here = cur ? cur[3] : this.map.pick(w.x, w.z);
-    const JOB = { sawah: T('Farm rice', 'Tanam padi'), jeti: T('Catch fish', 'Tangkap ikan'), kayu: T('Cut wood', 'Tebang kayu'), emas: T('Mine gold', 'Lombong emas'), besi: T('Mine iron', 'Lombong besi'), pelabuhan: T('Work the dock', 'Kerja di pelabuhan') }; const kinds = [...new Set(BUILD_ORDER.filter(t => BUILDINGS[t].slots))];
-    let h = `<h3>${unitName(k, 'rakyat')} <span class="tiny">${cur ? T('working at ', 'bekerja di ') + bldName(k, cur[1]) : T('no job yet', 'belum ada kerja')} · ${me.idle} ${T('idle', 'menganggur')}</span></h3><div class="row">`;
-    for (const t of kinds) {
+    const JOB = { sawah: T('Farm rice', 'Tanam padi'), jeti: T('Catch fish', 'Tangkap ikan'), kayu: T('Cut wood', 'Tebang kayu'), emas: T('Mine gold', 'Lombong emas'), besi: T('Mine iron', 'Lombong besi'), pelabuhan: T('Work the dock', 'Kerja di pelabuhan') };
+    let h = this.barHtml(unitName(k, 'rakyat'), `<span class="note">${cur ? T('working at ', 'bekerja di ') + bldName(k, cur[1]) : T('no job yet', 'belum ada kerja')}</span>` + this.autoBox()) + '<div class="cards">';
+    for (const t of BUILD_ORDER.filter(t => BUILDINGS[t].slots)) {
       const all = mine.filter(b => b[1] === t); if (!all.length) continue; const sl = BUILDINGS[t].slots, used = all.reduce((a, b) => a + b[6], 0), free = all.filter(b => b[6] < sl && (!cur || b[0] !== cur[0])).sort((a, b) => this.map.dist(a[3], here) - this.map.dist(b[3], here))[0], prod = Object.keys(BUILDINGS[t].prod)[0], on = cur && cur[1] === t, room = free ? Math.min(group, sl - free[6]) : 0;
-      h += `<div class="card ${free ? '' : 'locked'} ${on ? 'pick on' : ''}"><div class="t">${JOB[t]} ${ICON[prod]}</div><div class="d">${bldName(k, t)} · ${used}/${sl * all.length} ${T('working', 'bekerja')}${on ? T(' · here now', ' · di sini') : ''}</div><div class="btns"><button data-act="send" data-b="${free ? free[0] : 0}" data-n="1" class="small primary" ${free ? '' : 'disabled'}>${free ? T('Send', 'Hantar') : T('Full', 'Penuh')}</button>${room > 1 ? `<button data-act="send" data-b="${free[0]}" data-n="${room}" class="small">${T('Send', 'Hantar')} ${room}</button>` : ''}</div></div>`;
+      h += `<div class="card unit ${free ? '' : 'locked'} ${on ? 'on' : ''}" ${this.tell('job-' + t, JOB[t], bldName(k, t) + ' · ' + T('makes ', 'hasil ') + resName(prod).toLowerCase())}>${this.picture(t)}<div class="t">${JOB[t]}</div><div class="cost">${ICON[prod]}<b class="wn">${used}/${sl * all.length}</b></div><div class="btns"><button data-act="send" data-b="${free ? free[0] : 0}" data-n="1" ${free ? '' : 'disabled'}>${free ? T('Send', 'Hantar') : T('Full', 'Penuh')}</button>${room > 1 ? `<button data-act="send" data-b="${free[0]}" data-n="${room}">+${room}</button>` : ''}</div></div>`;
     }
-    h += `<div class="card"><div class="t">${T('New work place', 'Tempat kerja baharu')}</div><div class="d">${T('Build a farm, mine or camp first', 'Bina sawah, lombong atau kem dahulu')}</div><div class="btns"><button data-act="build" class="small">${T('Build', 'Bina')}</button></div></div></div><div class="row"><label class="tiny auto"><input type="checkbox" data-act="auto" ${me.autoW ? 'checked' : ''}> ${T('villagers without a job find one by themselves', 'rakyat tanpa kerja cari kerja sendiri')}</label></div>`;
-    this.openPanel('worker', h);
-    this.bindPanel({ send: d => { const b = +d.b, n = +d.n; if (!b) return; this.send({ type: 'send', from: w.job || 0, to: b, n }); this.R.pingTarget(this.bld(b)[3], 0x7dff9a); this.toast((n > 1 ? n + T(' villagers go', ' rakyat pergi') : T('Villager goes', 'Rakyat pergi')) + T(' to ', ' ke ') + bldName(k, this.bld(b)[1])); play('order'); this.closePanel(); }, build: () => { this.buildTab = 'res'; this.openBuild(); }, auto: () => this.send({ type: 'autoW', on: !me.autoW }) });
+    h += `<div class="card unit" data-act="build"><div class="big">＋</div><div class="t">${T('New work place', 'Tempat kerja baharu')}</div></div></div>`; this.openPanel('worker', h);
+    this.bindPanel({ send: d => { const b = +d.b, n = +d.n; if (!b) return; this.send({ type: 'send', from: w.job || 0, to: b, n }); this.R.pingTarget(this.bld(b)[3], 0x7dff9a); this.toast((n > 1 ? n + T(' villagers go', ' rakyat pergi') : T('Villager goes', 'Rakyat pergi')) + T(' to ', ' ke ') + bldName(k, this.bld(b)[1])); play('order'); this.closePanel(); }, build: () => { this.buildTab = 'res'; this.openBuild(); }, auto: () => this.send({ type: 'autoW', on: !this.me.autoW }) });
   }
+  autoBox() { return `<label class="note auto"><input type="checkbox" data-act="auto" ${this.me.autoW ? 'checked' : ''}> ${T('villagers find jobs themselves', 'rakyat cari kerja sendiri')}</label>`; }
   openBuildingPanel(refresh) {
-    const b = this.bld(this.selB); if (!b) return; const [id, type, owner, hex, hp, built, workers, queue, qp] = b;
-    const k = this.kingdom(); const def = BUILDINGS[type]; const me = this.me;
-    let h = `<h3>${bldName(k, type)}</h3><p class="en">${T('Health', 'Keadaan')} ${hp}%${built < 100 ? (b[9] & 4 ? T(' · builders on the way', ' · pembina dalam perjalanan') : T(' · building ', ' · sedang dibina ') + built + '%') : ''}</p>` + this.repairRow(b);
-    if (built >= 100 && def.slots) {
-      const prod = def.prod ? Object.keys(def.prod)[0] : null;
-      h += `<div class="row"><span>${T('Villagers working', 'Rakyat bekerja')}: </span><div class="stepper"><button data-act="wm" class="small">−</button><b class="wnum ${workers >= def.slots ? 'full' : workers ? 'some' : 'none'}">${workers}/${def.slots}</b><button data-act="wp" class="small" ${me.idle ? '' : 'disabled'}>+</button></div><span class="men" aria-hidden="true">${'<i class="on"></i>'.repeat(workers)}${'<i></i>'.repeat(Math.max(0, def.slots - workers))}</span><span class="tiny">${T('no job', 'tiada kerja')}: ${me.idle}${prod ? T(' · makes ', ' · hasil ') + resName(prod).toLowerCase() : ''}</span>
-        <label class="tiny auto"><input type="checkbox" data-act="auto" ${me.autoW ? 'checked' : ''}> ${T('jobs by themselves', 'cari kerja sendiri')}</label></div>`;
+    const b = this.bld(this.selB); if (!b) return; const [id, type, , , hp, built, workers, queue, qp] = b, k = this.kingdom(), def = BUILDINGS[type], me = this.me, done = built >= 100, trains = done ? TRAINS[type] || [] : [], flag = (this.snap.f || []).some(f => f[0] === id);
+    let bar = `<span class="hp" title="${hp}%"><u style="width:${done ? hp : built}%;background:${!done ? '#f2c230' : hp > 50 ? '#7dde6a' : '#e85a4a'}"></u></span>`; if (!done) bar += `<span class="note">${b[9] & 4 ? T('builders on the way', 'pembina dalam perjalanan') : T('building ', 'sedang dibina ') + built + '%'}</span>`; bar += this.repairRow(b);
+    if (trains.length) bar += `<button data-act="flag" class="${flag ? '' : 'primary'}">🚩 ${flag ? T('Move flag', 'Alih bendera') : T('Put flag', 'Letak bendera')}</button>${flag ? `<button data-act="noflag" aria-label="${T('Remove flag', 'Buang bendera')}">🚩 ✕</button>` : ''}`;
+    bar += queue.map(([u, n], i) => `<span class="q">${n} ${unitName(k, u)}${i === 0 ? ` ${Math.round(qp * 100)}%` : ''}<button data-act="cancel" data-k="${i}" aria-label="${T('Cancel', 'Batal')}">×</button></span>`).join('');
+    if (done && def.slots) bar += this.autoBox(); if (type !== 'istana') bar += `<button data-act="demolish">${T('Demolish', 'Runtuhkan')}</button>`;
+    let c = ''; const card = (cls, key, name, text, inside, act = '') => `<div class="card ${cls}" ${act} ${this.tell(key, name, text)}>${inside}</div>`;
+    if (done && def.slots) { const prod = def.prod ? Object.keys(def.prod)[0] : null; c += card('wide', 'work', T('Villagers working', 'Rakyat bekerja'), T('More villagers make more. ', 'Lebih ramai rakyat, lebih banyak hasil. ') + T('Without a job now: ', 'Tiada kerja sekarang: ') + me.idle, `<div class="t">${prod ? ICON[prod] + ' ' : ''}${T('Villagers working', 'Rakyat bekerja')}</div><div class="stepper"><button data-act="wm" aria-label="−1">−</button><b class="wnum ${workers >= def.slots ? 'full' : workers ? 'some' : 'none'}">${workers}/${def.slots}</b><button data-act="wp" aria-label="+1" ${me.idle && workers < def.slots ? '' : 'disabled'}>+</button></div><span class="men" aria-hidden="true">${'<i class="on"></i>'.repeat(workers)}${'<i></i>'.repeat(Math.max(0, def.slots - workers))}</span>`); }
+    for (const u of trains) {
+      const cost = unitCost(k, u, me.age), why = this.trainWhy(b, u), st = u === 'rakyat' ? null : unitStats(k, u), single = st && (st.max || st.maxSquad === 1), big = u === 'rakyat' ? 5 : (st.maxSquad && st.maxSquad < 5 ? st.maxSquad : 5);
+      c += `<div class="card unit ${why ? 'locked' : ''}" ${this.tell('u-' + u, unitName(k, u), st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina'), why)}>${this.picture(u, true)}<div class="t">${unitName(k, u)}</div><div class="cost">${costHtml(cost, me.res)}</div><div class="btns">${[1, big].slice(0, single ? 1 : 2).map(n => `<button data-act="train" data-u="${u}" data-n="${n}" class="${!canPay(me.res, cost, n) ? 'poor' : why ? 'no' : ''}">×${n}</button>`).join('')}</div></div>`;
     }
-    const trains = TRAINS[type] || [];
-    if (built >= 100 && trains.length) {
-      const flag = (this.snap.f || []).some(f => f[0] === id); h += `<div class="row"><button data-act="flag" class="small ${flag ? '' : 'primary'}">🚩 ${flag ? T('Move the flag', 'Alih bendera') : T('Put the flag down', 'Letak bendera')}</button>${flag ? `<button data-act="noflag" class="small ghost">${T('Remove flag', 'Buang bendera')}</button>` : ''}<span class="tiny auto">${flag ? T('new soldiers go to the flag', 'askar baharu pergi ke bendera') : T('choose where new soldiers go', 'pilih tempat askar baharu pergi')}</span></div>`;
-      h += '<div class="row">';
-      for (const u of trains) {
-        const c = unitCost(k, u, me.age); const why = this.trainWhy(b, u);
-        const st = u === 'rakyat' ? null : unitStats(k, u); const single = st && (st.max || st.maxSquad === 1);
-        const big = u === 'rakyat' ? 5 : (st.maxSquad && st.maxSquad < 5 ? st.maxSquad : 5);
-        h += `<div class="card pic ${why ? 'locked' : ''}">${this.picture(u, true)}<div class="t">${unitName(k, u)}</div><div class="d">${st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina')}</div><div class="cost">${costHtml(c, me.res)}<span class="tiny">${T('each', 'seorang')}</span></div>${why ? `<div class="why">${why}</div>` : ''}
-          <div class="btns">${[1, big].slice(0, single ? 1 : 2).map(n => { const poor = !canPay(me.res, c, n); return `<button data-act="train" data-u="${u}" data-n="${n}" class="${poor ? 'poor' : ''}" ${why && !poor ? 'disabled' : ''}>×${n}</button>`; }).join('')}</div></div>`;
-      }
-      h += '</div>';
-      if (queue.length) h += '<div class="row">' + queue.map(([u, n], i) => `<span class="q">${n} ${unitName(k, u)}${i === 0 ? ` ${Math.round(qp * 100)}%` : ''}<button data-act="cancel" data-k="${i}" aria-label="Cancel">×</button></span>`).join('') + '</div>';
-    }
-    if (type === 'pasar' && built >= 100) {
-      const T = [['sellFood', 100, 'food', '', 'gold'], ['sellWood', 100, 'wood', '', 'gold'], ['buyFood', 50, 'gold', 100, 'food'], ['buyWood', 50, 'gold', 100, 'wood'], ['buyIron', 80, 'gold', 40, 'iron']].map(([kk, a, x, c, y]) => [kk, `${a} ${resName(x)} → ${c} ${resName(y)}`]);
-      h += '<div class="row">' + T.map(([kk, l]) => `<button data-act="trade" data-k="${kk}" class="small">${l}</button>`).join('') + '</div>';
-    }
-    if (type === 'wonder' && built >= 100 && this.o.winMode === 'wonder') h += `<p class="tiny">${T('Time left to win', 'Masa lagi untuk menang')}: ${fmt(WONDER_HOLD - me.wonderHold)}</p>`;
-    if (type === 'kubu' && built >= 100) { const c = buildCostFor(k, 'pintu', this.countMine('pintu')); h += `<div class="row"><button data-act="gate" data-to="pintu" class="primary small" ${canPay(me.res, c) ? '' : 'disabled'}>${T('Change to gate', 'Tukar jadi pintu')}</button><span class="cost">${costHtml(c, me.res)}</span></div><p class="tiny">${T('Your army goes through the gate. Enemies must break it.', 'Tentera anda lalu pintu ini. Musuh perlu memecahkannya.')}</p>`; }
-    if (type === 'pintu' && built >= 100) h += `<div class="row"><button data-act="gate" data-to="kubu" class="small">${T('Change back to wall (free)', 'Tukar jadi tembok (percuma)')}</button></div>`;
-    if (type !== 'istana') h += `<div class="row"><button data-act="demolish" class="small ghost">${T('Demolish', 'Runtuhkan')}</button></div>`;
-    this.openPanel('building', h);
+    const sell = Math.round(30 * (1 + 0.1 * (me.research.trade - 1) + (k === 'melaka' ? 0.3 : 0))); // same sum as c_trade in sim.js
+    if (type === 'pasar' && done) for (const [kk, a, x, g, y] of [['sellFood', 100, 'food', sell, 'gold'], ['sellWood', 100, 'wood', sell, 'gold'], ['buyFood', 50, 'gold', 100, 'food'], ['buyWood', 50, 'gold', 100, 'wood'], ['buyIron', 80, 'gold', 40, 'iron']]) c += card('mini trade', kk, T('Trade', 'Tukar'), `${a} ${resName(x)} → ${g} ${resName(y)}`, `<span class="${me.res[x] < a ? 'low' : ''}">${ICON[x]}<b>${a}</b></span><em>↓</em><span>${ICON[y]}<b>${g}</b></span>`, `data-act="trade" data-k="${kk}" data-x="${x}" data-a="${a}"`);
+    if (type === 'wonder' && done && this.o.winMode === 'wonder') c += card('wide', 'wonder', T('Hold it to win', 'Pertahankan untuk menang'), T('Do not let it fall.', 'Jangan biarkan ia tumbang.'), `<div class="t">${T('Time left to win', 'Masa lagi untuk menang')}</div><b class="wnum some">${fmt(WONDER_HOLD - me.wonderHold)}</b>`);
+    if (type === 'kubu' && done) { const g = buildCostFor(k, 'pintu', this.countMine('pintu')); c += card('mini' + (canPay(me.res, g) ? '' : ' locked'), 'gate', T('Gate', 'Pintu'), T('Your army goes through the gate. Enemies must break it.', 'Tentera anda lalu pintu ini. Musuh perlu memecahkannya.'), this.picture('pintu') + `<div class="t">${T('Make a gate', 'Jadikan pintu')}</div><div class="cost">${costHtml(g, me.res)}</div>`, 'data-act="gate" data-to="pintu"'); }
+    if (type === 'pintu' && done) c += card('mini', 'wall', T('Wall', 'Tembok'), T('Change back to a wall, free', 'Tukar jadi tembok, percuma'), this.picture('kubu') + `<div class="t">${T('Make a wall', 'Jadikan tembok')}</div>`, 'data-act="gate" data-to="kubu"');
+    this.openPanel('building', this.barHtml(bldName(k, type), bar) + (c ? `<div class="cards">${c}</div>` : ''));
     this.bindPanel({
-      wm: () => this.send({ type: 'workers', b: id, d: -1 }), wp: () => this.send({ type: 'workers', b: id, d: 1 }),
-      auto: (d) => this.send({ type: 'autoW', on: !me.autoW }),
-      flag: () => this.enterFlag(id), noflag: () => this.send({ type: 'rally', b: id, hex: -1 }),
-      train: (d) => { const c = unitCost(k, d.u, this.me.age); if (canPay(this.me.res, c, +d.n)) this.send({ type: 'train', b: id, u: d.u, n: +d.n }); else this.needMore(c, +d.n); }, cancel: (d) => this.send({ type: 'cancel', b: id, k: +d.k }),
-      repair: () => this.send({ type: 'repair', b: id }), repairAll: () => this.send({ type: 'repair', all: true }), trade: (d) => this.send({ type: 'trade', kind: d.k }),
-      gate: (d) => this.send({ type: 'gate', b: id, to: d.to }),
-      demolish: () => this.demolish(id),
+      wm: () => this.send({ type: 'workers', b: id, d: -1 }), wp: () => this.send({ type: 'workers', b: id, d: 1 }), auto: () => this.send({ type: 'autoW', on: !this.me.autoW }),
+      flag: () => this.enterFlag(id), noflag: () => this.send({ type: 'rally', b: id, hex: -1 }), cancel: d => this.send({ type: 'cancel', b: id, k: +d.k }),
+      train: d => { const c = unitCost(k, d.u, this.me.age), n = +d.n, why = this.trainWhy(this.bld(id), d.u); if (!canPay(this.me.res, c, n)) this.needMore(c, n); else if (why) this.toast(why, true); else this.send({ type: 'train', b: id, u: d.u, n }); },
+      repair: () => this.send({ type: 'repair', b: id }), repairAll: () => this.send({ type: 'repair', all: true }), trade: d => { if (this.me.res[d.x] < +d.a) this.needMore({ [d.x]: +d.a }); else this.send({ type: 'trade', kind: d.k }); },
+      gate: d => { const g = buildCostFor(k, 'pintu', this.countMine('pintu')); if (d.to === 'pintu' && !canPay(this.me.res, g)) this.needMore(g); else this.send({ type: 'gate', b: id, to: d.to }); }, demolish: () => this.demolish(id),
     });
   }
   demolish(id) { if (confirm(T('Demolish this building?', 'Runtuhkan bangunan ini?'))) { this.send({ type: 'demolish', b: id }); this.closePanel(); } }
   // repair button for a damaged building; the palace can also mend everything
   repairRow(b) {
     if (b[5] < 100) return ''; const k = this.kingdom(), me = this.me, broken = x => x[2] === this.me_id && x[5] >= 100 && x[4] < 100 && !(x[9] & 2); let h = '';
-    if (b[9] & 2) h += `<span class="tiny">🔨 ${T('Being repaired', 'Sedang dibaiki')} · ${b[4]}%</span>`;
+    if (b[9] & 2) h += `<span class="note">🔨 ${T('Being repaired', 'Sedang dibaiki')} · ${b[4]}%</span>`;
     else if (b[4] < 100) { const c = repairCostFor(k, b[1], b[4]); h += `<button data-act="repair" class="primary small" ${canPay(me.res, c) ? '' : 'disabled'}>🔨 ${T('Repair', 'Baiki')}</button><span class="cost">${costHtml(c, me.res)}</span>`; }
     if (b[1] === 'istana') { const n = this.snap.b.filter(broken).length; if (n > 1 || n === 1 && b[4] >= 100) h += `<button data-act="repairAll" class="small">🔨 ${T('Repair all', 'Baiki semua')} (${n})</button>`; }
-    return h ? '<div class="row">' + h + '</div>' : '';
+    return h;
   }
   unitLine(u) {
     const s = unitStats(this.kingdom(), u);
@@ -447,17 +447,22 @@ export class Game {
   // ---------- build mode ----------
   openBuild(refresh) {
     if (!refresh && this.panelKind === 'build') { this.closePanel(); return; }
-    const k = this.kingdom(); const me = this.me; if (!refresh && this.wantHall) this.buildTab = 'town'; const tab = this.buildTab = this.buildTab || 'res';
-    const names = { town: '🏠 ' + T('Town', 'Bandar'), res: '🌾 ' + T('Resources', 'Sumber'), army: '⚔ ' + T('Army', 'Tentera'), def: '🛡 ' + T('Defence', 'Pertahanan') };
-    let h = `<div class="tabs" role="tablist">${Object.keys(BUILD_TABS).map(t => `<button role="tab" aria-selected="${t === tab}" data-act="tab" data-t="${t}" class="small ${t === tab ? 'on' : ''} ${t === 'town' && t !== tab && this.wantHall ? 'call' : ''}">${names[t]}</button>`).join('')}</div><div class="cards">`;
+    const k = this.kingdom(), me = this.me; if (!refresh && this.wantHall) this.buildTab = 'town'; const tab = this.buildTab = this.buildTab || 'res', learn = this.learning(); let h = this.tabBar(tab) + `<div class="cards ${learn ? 'learn' : ''}">`;
     for (const t of BUILD_TABS[tab]) {
-      const def = BUILDINGS[t]; const why = this.lockWhy(t); const c = buildCostFor(k, t, this.countMine(t));
-      h += `<div class="card pick pic ${t === 'balai' && this.wantHall ? 'call' : ''} ${why ? 'locked' : ''} ${this.buildType === t ? 'on' : ''}" data-act="pick" data-t="${t}">${this.picture(t)}<div class="t">${bldName(k, t)}</div>${why ? `<div class="why">${why}</div>` : `<div class="d">${this.buildLine(t)}</div>`}<div class="cost">${costHtml(c, me.res)}</div></div>`;
+      const why = this.lockWhy(t), c = buildCostFor(k, t, this.countMine(t)), poor = why && !canPay(me.res, c) && why.startsWith(T('Need ', 'Perlu ') + '<b');
+      h += `<div class="card mini ${t === 'balai' && this.wantHall ? 'call' : ''} ${why ? 'locked' : ''}" data-act="pick" data-t="${t}" ${this.tell('b-' + t, bldName(k, t), this.buildLine(t), why)}>${this.picture(t)}${why && !poor ? '<span class="lock">🔒</span>' : ''}<div class="t">${bldName(k, t)}</div>${learn ? `<div class="d ${why && !poor ? 'why' : ''}">${why && !poor ? why : this.buildLine(t)}</div>` : ''}<div class="cost">${costHtml(c, me.res)}</div></div>`;
     }
-    h += '</div>';
-    this.openPanel('build', h);
-    this.bindPanel({ tab: d => { this.buildTab = d.t; this._tabNew = true; this.openBuild(true); }, pick: (d) => { const why = this.lockWhy(d.t); if (why) { const c = buildCostFor(k, d.t, this.countMine(d.t)); if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(c); else this.toast(why, true); return; } this.enterBuild(d.t); } });
+    this.openPanel('build', h + '</div>');
+    this.bindPanel({ ...this.tabActs(), pick: (d) => { const why = this.lockWhy(d.t); if (why) { const c = buildCostFor(k, d.t, this.countMine(d.t)); if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(c); else this.toast(why, true); return; } this.enterBuild(d.t); } });
   }
+  // the first minutes of the first games: words on the cards
+  learning() { return this.t < 180 && this.games <= 3; }
+  // Build and Upgrade share one row of tabs
+  tabBar(on) {
+    const names = { town: '🏠 ' + T('Town', 'Bandar'), res: '🌾 ' + T('Resources', 'Sumber'), army: '⚔ ' + T('Army', 'Tentera'), def: '🛡 ' + T('Defence', 'Pertahanan'), up: '📜 ' + T('Upgrade', 'Naik taraf') };
+    return `<div class="bar" role="tablist">${Object.keys(names).map(t => `<button role="tab" aria-selected="${t === on}" data-act="tab" data-t="${t}" class="${t === on ? 'on' : ''} ${t !== on && t === 'town' && this.wantHall ? 'call' : ''}">${names[t]}</button>`).join('')}</div>`;
+  }
+  tabActs() { return { tab: d => { if (d.t === 'up') { if (this.panelKind !== 'research') this.openResearch(true); return; } this.selB = 0; this.R.selBuilding = 0; this.buildTab = d.t; this.openBuild(true); } }; }
   // the real model in the look of my kingdom and age
   picture(t, unit = false) { const u = pic(this.kingdom(), t, this.me.age, this.meta.players[this.me_id].color, unit); return u ? `<img alt="" src="${u}">` : ''; }
   buildLine(t) {
@@ -468,7 +473,7 @@ export class Game {
   }
   buildText() { const t = this.buildType, ok = this.validHexes(t).length, n = bldName(this.kingdom(), t); $('buildBarText').textContent = ok ? (t === 'kubu' ? T('Tap a green line to place ', 'Tekan garisan hijau untuk ') : T('Tap a green hex to place ', 'Tekan petak hijau untuk ')) + n : T('No free place for ', 'Tiada tempat untuk ') + n; }
   enterBuild(t) {
-    this.buildType = t; this.select([]); const hexes = this.validHexes(t); this.R.setBuildHighlight(hexes);
+    if (this.hideInfo) this.hideInfo(); this.buildType = t; this.select([]); const hexes = this.validHexes(t); this.R.setBuildHighlight(hexes);
     this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open');
     this.buildText();
     $('buildBar').classList.remove('hidden');
@@ -527,7 +532,7 @@ export class Game {
   ageReady() {
     const me = this.me; if (!me || me.age >= 3) return T('Top age', 'Zaman akhir'); if (me.ageUp >= 0) return T('On the way to the next age', 'Sedang naik zaman'); if (me.researching) return T('Finish the upgrade first', 'Siapkan naik taraf dahulu');
     const need = me.age + 1; const have = RESEARCH_IDS.filter(k => me.research[k] >= need).length;
-    if (have < 2) return T(`Upgrade 2 of the 4 above to level ${need} (${have}/2 done)`, `Naik taraf 2 daripada 4 di atas ke tahap ${need} (${have}/2 siap)`);
+    if (have < 2) return T(`Upgrade 2 of the 4 lines to level ${need} (${have}/2 done)`, `Naik taraf 2 daripada 4 bidang ke tahap ${need} (${have}/2 siap)`);
     if (!canPay(me.res, AGE_UP[me.age].cost)) return noRes(me.res, AGE_UP[me.age].cost);
     return true;
   }
@@ -540,22 +545,22 @@ export class Game {
   }
   openResearch(refresh) {
     if (!refresh && this.panelKind === 'research') { this.closePanel(); return; }
-    const me = this.me, hall = this.snap.b.find(b => b[2] === this.me_id && b[1] === 'balai' && b[5] >= 100);
-    let h = `<h3>${bldName(this.kingdom(), 'balai')}</h3><p class="en">${hall ? T('Upgrade one line at a time. Upgrades unlock buildings and the next age.', 'Naik taraf satu demi satu. Naik taraf membuka bangunan dan zaman baharu.') : T('Build a Hall of learning first.', 'Bina Balai Ilmu dahulu.')}</p>${hall ? this.repairRow(hall) : `<div class="row"><button data-act="build" class="primary small">${T('Build it now', 'Bina sekarang')}</button></div>`}<div class="row">`;
+    const k0 = this.kingdom(), me = this.me, hall = this.snap.b.find(b => b[2] === this.me_id && b[1] === 'balai' && b[5] >= 100); let c = '';
+    if (!hall) c += `<div class="card mini call" data-act="build" ${this.tell('hall', bldName(k0, 'balai'), T('Upgrades happen here. Build it first.', 'Naik taraf dibuat di sini. Bina dahulu.'))}>${this.picture('balai')}<div class="t">${T('Build it first', 'Bina dahulu')}</div><div class="cost">${costHtml(buildCostFor(k0, 'balai', 0), me.res)}</div></div>`;
+    const ready = this.ageReady(); if (me.age < 3) c += `<div class="card wide age ${ready === true ? 'call' : ''}" ${this.tell('age', ageName(me.age + 1), T('Every building and soldier upgrades by itself.', 'Semua bangunan dan askar naik taraf sendiri.') + (me.age === 2 ? T(' Soldiers become solar robots.', ' Askar jadi robot suria.') : ''), ready === true ? '' : ready)}><div class="t">⭐ ${ageName(me.age + 1)}</div><div class="cost">${costHtml(AGE_UP[me.age].cost, me.res)}</div>${me.ageUp >= 0 ? `<div class="prog"><i style="width:${me.ageUp * 100}%"></i></div>` : ready === true ? `<div class="btns"><button data-act="age" class="primary">${T('Age up', 'Naik zaman')}</button></div>` : `<div class="why">${ready}</div>`}</div>`;
+    const EM = { trade: '💰', mil: '⚔', civic: '🏛', sci: '🔬' };
     for (const k of RESEARCH_IDS) {
       const lv = me.research[k], L = resLine(k), next = lv + 1, why = this.resWhy(k), busy = me.researching && me.researching[0] === k;
-      h += `<div class="card ${why && !busy ? 'locked' : ''}"><div class="t">${L.name} ${'●'.repeat(lv)}${'○'.repeat(3 - lv)}</div><div class="d">${next <= 3 ? T('Next: ', 'Seterusnya: ') + L.lv[lv] : ''}<br>${L.fx}</div>${next <= 3 ? `<div class="cost">${costHtml(researchCost(next), me.res)}</div>` : ''}${busy ? `<div class="prog"><i style="width:${me.researching[1] * 100}%"></i></div>` : ''}${why ? `<div class="why">${why}</div>` : `<div class="btns"><button data-act="res" data-k="${k}" class="primary">${T('Upgrade', 'Naik taraf')}</button></div>`}</div>`;
+      c += `<div class="card wide ${why && !busy ? 'locked' : ''}" ${this.tell('r-' + k, L.name, (next <= 3 ? T('Next: ', 'Seterusnya: ') + L.lv[lv] + '<br>' : '') + L.fx, busy ? '' : why)}><div class="t">${EM[k] || ''} ${L.name} <span class="dots">${'●'.repeat(lv)}${'○'.repeat(3 - lv)}</span></div>${next <= 3 ? `<div class="cost">${costHtml(researchCost(next), me.res)}</div>` : ''}${busy ? `<div class="prog"><i style="width:${me.researching[1] * 100}%"></i></div>` : why ? `<div class="why">${why}</div>` : `<div class="btns"><button data-act="res" data-k="${k}" class="primary">${T('Upgrade', 'Naik taraf')}</button></div>`}</div>`;
     }
-    h += '</div>'; const ready = this.ageReady();
-    if (me.age < 3) h += `<div class="row"><div class="card ${ready === true ? 'call' : ''}"><div class="t">${T('Next age', 'Zaman seterusnya')}: ${ageName(me.age + 1)}</div><div class="d">${T('Every building and soldier upgrades by itself.', 'Semua bangunan dan askar naik taraf sendiri.')}${me.age === 2 ? T(' Soldiers become solar robots.', ' Askar jadi robot suria.') : ''}</div><div class="cost">${costHtml(AGE_UP[me.age].cost, me.res)}</div>${me.ageUp >= 0 ? `<div class="prog"><i style="width:${me.ageUp * 100}%"></i></div>` : ''}${ready === true ? `<div class="btns"><button data-act="age" class="primary">${T('Age up', 'Naik zaman')}</button></div>` : `<div class="why">${ready}</div>`}</div></div>`;
-    if (hall) h += `<div class="row"><button data-act="demolish" class="small ghost">${T('Demolish', 'Runtuhkan')}</button></div>`;
-    this.openPanel('research', h);
-    this.bindPanel({ res: (d) => this.send({ type: 'research', id: d.k }), age: () => this.send({ type: 'ageup' }), repair: () => this.send({ type: 'repair', b: hall[0] }), demolish: () => this.demolish(hall[0]), build: () => { const why = this.lockWhy('balai'); if (why) this.toast(why, true); else this.enterBuild('balai'); } });
+    const mend = hall ? this.repairRow(hall) : '', own = hall && this.selB === hall[0]; if (mend || own) c += `<div class="card wide"><div class="t">${bldName(k0, 'balai')}</div>${mend}${own ? `<button data-act="demolish">${T('Demolish', 'Runtuhkan')}</button>` : ''}</div>`;
+    this.openPanel('research', this.tabBar('up') + `<div class="cards">${c}</div>`);
+    this.bindPanel({ ...this.tabActs(), res: d => this.send({ type: 'research', id: d.k }), age: () => this.send({ type: 'ageup' }), repair: () => this.send({ type: 'repair', b: hall[0] }), repairAll: () => this.send({ type: 'repair', all: true }), demolish: () => this.demolish(hall[0]), build: () => { const why = this.lockWhy('balai'); if (!why) this.enterBuild('balai'); else if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(buildCostFor(k0, 'balai', 0)); else this.toast(why, true); } });
   }
 
   // ---------- minimap ----------
   drawMinimap() {
-    if (!this.snap || $('actions').classList.contains('hidden')) return;
+    if (!this.snap || $('mapBox').classList.contains('hidden')) return;
     const cv = $('minimap'); const ctx = cv.getContext('2d'); const W = cv.width, H = cv.height; const m = this.map;
     const [x0, z0, x1, z1] = this.R.bounds; const sx = W / (x1 - x0 + 1.8), sz = H / (z1 - z0 + 1.6);
     if (!this._mmBase || this._mmVer !== this.R._fogVer) {

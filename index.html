@@ -102,7 +102,9 @@
     <button id="btnMenu" class="icon-btn" aria-label="Menu">☰</button>
   </div>
 
-  <div id="tools" class="pane bottom-left hidden">
+  <div id="mapBox" class="pane bottom-left"><canvas id="minimap" width="260" height="260"></canvas><button class="fold" data-fold="mapBox" aria-label="Hide map">‹</button></div>
+  <button class="unfold bottom-left hidden" data-unfold="mapBox" aria-label="Show map">›</button>
+  <div id="tools" class="hidden">
     <div id="sqInfo"></div>
     <button id="tExtra" class="tool hidden"></button>
     <div class="tool-row">
@@ -115,18 +117,16 @@
     </div>
   </div>
 
-  <div id="actions" class="pane bottom-right">
-    <canvas id="minimap" width="260" height="260"></canvas>
+  <div id="actions" class="bottom-right">
     <div class="act-row">
       <button id="aBuild" class="act primary">Build</button>
       <button id="aLearn" class="act">Upgrade</button>
       <button id="aAge" class="act">Age up</button>
     </div>
-    <button class="fold" data-fold="actions" aria-label="Hide map and actions">›</button>
   </div>
-  <button class="unfold bottom-right hidden" data-unfold="actions" aria-label="Show map and actions">‹</button>
 
-  <div id="panel" class="sheet hidden"><button id="panelClose" class="close" aria-label="Close">✕</button><div id="panelBody"></div></div>
+  <div id="cardInfo" class="hidden"></div>
+  <div id="panel" class="hidden"><button id="panelClose" class="close" aria-label="Close">✕</button><div id="panelBody"></div></div>
   <div id="buildBar" class="hidden"><span id="buildBarText">Tap a green hex</span><button id="buildBarCancel" class="small" data-bm="Batal">Cancel</button></div>
   <div id="toasts"></div>
   <div id="tip" class="tip hidden"><p id="tipText"></p><div class="tip-btns"><button id="tipNext" class="small primary">OK</button><button id="tipOff" class="small ghost" data-bm="Tutup petua">Turn tips off</button></div></div>
