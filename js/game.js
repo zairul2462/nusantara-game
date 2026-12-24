@@ -13,14 +13,13 @@ const ICON = {
   wood: '<svg viewBox="0 0 16 16"><rect x="1" y="6" width="14" height="5" rx="2.5" fill="#9a6a3a"/><circle cx="13" cy="8.5" r="2.4" fill="#d8a870"/><circle cx="13" cy="8.5" r="1" fill="#9a6a3a"/></svg>',
   gold: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="#f2c230" stroke="#a87a10"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="#a87a10"/></svg>',
   iron: '<svg viewBox="0 0 16 16"><path d="M2 12 4 5h8l2 7z" fill="#9aa0a8" stroke="#5a6068"/></svg>',
-  spice: '<svg viewBox="0 0 16 16"><path d="M8 14C3 10 4 4 8 2c4 2 5 8 0 12z" fill="#d2452e"/><path d="M8 2v4" stroke="#3a8a3a" stroke-width="1.6"/></svg>',
 };
 const costHtml = (c, res) => Object.keys(c).filter(k => c[k] > 0).map(k => `<span class="${res && res[k] < Math.ceil(c[k]) ? 'low' : ''}">${ICON[k]}${Math.ceil(c[k])}</span>`).join('');
 const canPay = (res, c, n = 1) => Object.keys(c).every(k => res[k] >= Math.ceil(c[k]) * n);
 const fmt = (t) => { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 
 const TIPS = [
-  { id: 'start', text: 'Welcome! Tap your <b>Istana</b> (palace) and train <b>Rakyat</b>. Villagers work in your buildings by themselves.', when: g => true },
+  { id: 'start', text: 'Welcome! Tap your <b>Istana</b> (palace) and train <b>Rakyat</b>. Villagers find work by themselves. <b>Tap a villager</b> to choose the job.', when: g => true },
   { id: 'farm', text: 'Tap <b>Build</b>, pick <b>Sawah</b> and tap a green hex on plains. Food grows from rice fields. <b>Kem Kayu</b> goes on forest for wood.', when: g => g.me.rakyat >= 4 },
   { id: 'house', text: 'Population full? Build a <b>Rumah</b> (house): +8 population.', when: g => g.me.cap - g.me.pop <= 2 },
   { id: 'balai', text: 'Build a <b>Balai Ilmu</b>, then tap <b>Research</b>. Research unlocks new buildings like the Pasar and iron mine.', when: g => g.t > 60 },
@@ -196,7 +195,9 @@ export class Game {
 
   // ---------- selection ----------
   select(ids) { this.sel = ids; this.selB = 0; this.R.selected = new Set(ids); this.R.selBuilding = 0; if (ids.length) this.openSquadPanel(); else if (this.panelKind === 'squad') this.closePanel(); this.updateHud(); }
-  selectBuilding(id) { this.sel = []; this.selB = id; this.R.selected = new Set(); this.R.selBuilding = id; this.openBuildingPanel(); this.updateHud(); }
+  selectBuilding(id) { this.R.life.selW = null; this.sel = []; this.selB = id; this.R.selected = new Set(); this.R.selBuilding = id; this.openBuildingPanel(); this.updateHud(); }
+
+  selectWorker(w) { this.select([]); this.R.life.selW = w; this.openWorkerPanel(); }
 
   // ---------- input ----------
   bindInput() {
@@ -236,14 +237,15 @@ export class Game {
         else { this.select([dragSq[0]]); this.order(hex); }
       } else if (!mode && moved < 10) {
         if (start.btn === 2) { if (hex >= 0 && this.sel.length) this.order(hex); }
-        else this.tap(hex);
+        else this.tap(hex, e.clientX, e.clientY, e.pointerType === 'touch');
       }
       start = null; mode = null; dragSq = null;
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   }
-  tap(hex) {
+  tap(hex, x = -1, y = -1, touch = false) {
     if (hex < 0 || !this.snap) return;
+    if (!this.buildType && !this.sel.length && x >= 0) { const w = this.R.life.pick(x, y, touch); if (w) { this.selectWorker(w); play('click'); return; } }
     if (this.buildType) {
       if (this.validHexes(this.buildType).includes(hex)) {
         this.send({ type: 'build', b: this.buildType, hex }); this.R.pingTarget(hex, 0x7dff9a);
@@ -282,8 +284,8 @@ export class Game {
 
   // ---------- panels ----------
   openPanel(kind, html) { this.panelKind = kind; $('panelBody').innerHTML = html; $('panel').classList.remove('hidden'); document.body.classList.add('panel-open'); }
-  closePanel() { this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); if (this.buildType) this.exitBuild(); if (this.selB) { this.selB = 0; this.R.selBuilding = 0; } }
-  refreshPanelSoon() { const now = performance.now(); if (now - (this._lastPanel || 0) < 500) return; this._lastPanel = now; if (this.panelKind === 'building') this.openBuildingPanel(true); else if (this.panelKind === 'squad') this.openSquadPanel(true); else if (this.panelKind === 'research') this.openResearch(true); else if (this.panelKind === 'build') this.openBuild(true); }
+  closePanel() { this.panelKind = null; this.R.life.selW = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); if (this.buildType) this.exitBuild(); if (this.selB) { this.selB = 0; this.R.selBuilding = 0; } }
+  refreshPanelSoon() { const now = performance.now(); if (now - (this._lastPanel || 0) < 500) return; this._lastPanel = now; if (this.panelKind === 'building') this.openBuildingPanel(true); else if (this.panelKind === 'worker') this.openWorkerPanel(); else if (this.panelKind === 'squad') this.openSquadPanel(true); else if (this.panelKind === 'research') this.openResearch(true); else if (this.panelKind === 'build') this.openBuild(true); }
   bindPanel(handlers) { $('panelBody').querySelectorAll('[data-act]').forEach(el => el.onclick = (e) => { e.stopPropagation(); audioUnlock(); const fn = handlers[el.dataset.act]; if (fn) fn(el.dataset); play('click'); }); }
 
   openSquadPanel(refresh) {
@@ -303,6 +305,19 @@ export class Game {
       half: () => this.toolSplit(), merge: () => this.toolMergeNearby(), mergeAll: () => this.send({ type: 'merge', sq: this.sel }),
       retreat: () => this.send({ type: 'retreat', sq: this.sel }), stop: () => this.send({ type: 'stop', sq: this.sel }), none: () => this.select([]),
     });
+  }
+  // tap a villager: pick what to work on
+  openWorkerPanel() {
+    const w = this.R.life.selW, me = this.me, k = this.kingdom(); if (!w || !me) return; const mine = this.snap.b.filter(b => b[2] === this.me_id && b[5] >= 100 && BUILDINGS[b[1]].slots); const cur = w.job ? this.bld(w.job) : null, group = cur ? cur[6] : me.idle, here = cur ? cur[3] : this.map.pick(w.x, w.z);
+    const JOB = { sawah: 'Farm rice', jeti: 'Catch fish', kayu: 'Cut wood', emas: 'Mine gold', besi: 'Mine iron', pelabuhan: 'Work the dock' }; const kinds = [...new Set(BUILD_ORDER.filter(t => BUILDINGS[t].slots))];
+    let h = `<h3>${unitName(k, 'rakyat')} <span class="tiny">${cur ? 'working at ' + bldName(k, cur[1]) : 'no job yet'} · ${me.idle} idle</span></h3><div class="row">`;
+    for (const t of kinds) {
+      const all = mine.filter(b => b[1] === t); if (!all.length) continue; const sl = BUILDINGS[t].slots, used = all.reduce((a, b) => a + b[6], 0), free = all.filter(b => b[6] < sl && (!cur || b[0] !== cur[0])).sort((a, b) => this.map.dist(a[3], here) - this.map.dist(b[3], here))[0], prod = Object.keys(BUILDINGS[t].prod)[0], on = cur && cur[1] === t, room = free ? Math.min(group, sl - free[6]) : 0;
+      h += `<div class="card ${free ? '' : 'locked'} ${on ? 'pick on' : ''}"><div class="t">${JOB[t] || BUILDINGS[t].en} ${ICON[prod]}</div><div class="d">${bldName(k, t)} · ${used}/${sl * all.length} working${on ? ' · here now' : ''}</div><div class="btns"><button data-act="send" data-b="${free ? free[0] : 0}" data-n="1" class="small primary" ${free ? '' : 'disabled'}>${free ? 'Send' : 'Full'}</button>${room > 1 ? `<button data-act="send" data-b="${free[0]}" data-n="${room}" class="small">Send ${room}</button>` : ''}</div></div>`;
+    }
+    h += `<div class="card"><div class="t">New work place</div><div class="d">Build a farm, mine or camp first</div><div class="btns"><button data-act="build" class="small">Build</button></div></div></div><div class="row"><label class="tiny auto"><input type="checkbox" data-act="auto" ${me.autoW ? 'checked' : ''}> give idle villagers a job by themselves</label></div>`;
+    this.openPanel('worker', h);
+    this.bindPanel({ send: d => { const b = +d.b, n = +d.n; if (!b) return; this.send({ type: 'send', from: w.job || 0, to: b, n }); this.R.pingTarget(this.bld(b)[3], 0x7dff9a); this.toast((n > 1 ? n + ' villagers go' : 'Villager goes') + ' to ' + bldName(k, this.bld(b)[1])); play('order'); this.closePanel(); }, build: () => this.openBuild(), auto: () => this.send({ type: 'autoW', on: !me.autoW }) });
   }
   openBuildingPanel(refresh) {
     const b = this.bld(this.selB); if (!b) return; const [id, type, owner, hex, hp, built, workers, queue, qp] = b;
@@ -328,10 +343,12 @@ export class Game {
     }
     if (type === 'balai' && built >= 100) h += '<div class="row"><button data-act="research" class="primary small">Open research</button></div>';
     if (type === 'pasar' && built >= 100) {
-      const T = [['sellSpice', '10 Rempah → Emas'], ['sellFood', '100 Makanan → Emas'], ['sellWood', '100 Kayu → Emas'], ['buyFood', '50 Emas → 100 Makanan'], ['buyWood', '50 Emas → 100 Kayu'], ['buyIron', '80 Emas → 40 Besi']];
+      const T = [['sellFood', '100 Makanan → Emas'], ['sellWood', '100 Kayu → Emas'], ['buyFood', '50 Emas → 100 Makanan'], ['buyWood', '50 Emas → 100 Kayu'], ['buyIron', '80 Emas → 40 Besi']];
       h += '<div class="row">' + T.map(([kk, l]) => `<button data-act="trade" data-k="${kk}" class="small">${l}</button>`).join('') + '</div>';
     }
     if (type === 'wonder' && built >= 100 && this.o.winMode === 'wonder') h += `<p class="tiny">Hold for ${fmt(WONDER_HOLD - me.wonderHold)} more to win.</p>`;
+    if (type === 'kubu' && built >= 100) { const c = buildCostFor(k, 'pintu', this.countMine('pintu')); h += `<div class="row"><button data-act="gate" data-to="pintu" class="primary small" ${canPay(me.res, c) ? '' : 'disabled'}>Change to gate</button><span class="cost">${costHtml(c, me.res)}</span></div><p class="tiny">A gate is stronger than a wall and your road goes through it.</p>`; }
+    if (type === 'pintu' && built >= 100) h += '<div class="row"><button data-act="gate" data-to="kubu" class="small">Change back to wall (free)</button></div>';
     if (type !== 'istana') h += '<div class="row"><button data-act="demolish" class="small ghost">Demolish</button></div>';
     this.openPanel('building', h);
     this.bindPanel({
@@ -339,6 +356,7 @@ export class Game {
       auto: (d) => this.send({ type: 'autoW', on: !me.autoW }),
       train: (d) => this.send({ type: 'train', b: id, u: d.u, n: +d.n }), cancel: (d) => this.send({ type: 'cancel', b: id, k: +d.k }),
       research: () => this.openResearch(), trade: (d) => this.send({ type: 'trade', kind: d.k }),
+      gate: (d) => this.send({ type: 'gate', b: id, to: d.to }),
       demolish: () => { if (confirm('Demolish this building?')) { this.send({ type: 'demolish', b: id }); this.closePanel(); } },
     });
   }

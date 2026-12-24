@@ -2,7 +2,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { KINGDOMS } from './data.js';
+import { Kit } from './kit.js';
 import { melakaBuilding } from './melaka.js';
+import { steamBuilding } from './steam.js';
+import { suriaBuilding } from './suria.js';
 
 const C = (h) => new THREE.Color(h);
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
@@ -97,7 +100,9 @@ function palisadeRing(b, r, n, h, color = WOOD) {
 }
 
 export function buildingGeometry(k, type, age) {
-  if (k === 'melaka') return melakaBuilding(type, age);
+  if (age === 2 && !(k === 'melaka' && type === 'wonder')) return steamBuilding(type, k);
+  if (age === 3) return suriaBuilding(type, k);
+  if (k === 'melaka' || type === 'kubu' || type === 'kubuarm' || type === 'pintu') return melakaBuilding(type, age);
   const b = new Builder(); const L = KINGDOMS[k].look;
   switch (type) {
     case 'istana':
@@ -154,10 +159,6 @@ export function buildingGeometry(k, type, age) {
       if (type === 'besi') { b.cyl(0x5a524a, 0.45, 0, 0.0, 0.1, 0.35, 'cyl8'); b.cyl(0xff7a2a, 0.45, 0.35, 0, 0.06, 0.02, 'cyl8'); }
       if (age >= 3) b.box(SOLAR, -0.35, 0, 0.1, 0.22, 0.1, 0.18);
       break; }
-    case 'rempah':
-      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { b.cyl(0x5a3a22, -0.45 + i * 0.25, 0, -0.35 + j * 0.3, 0.015, 0.08, 'cyl4'); b.ball(j === 1 ? 0x3a8a3a : 0x2f7a35, -0.45 + i * 0.25, 0.13, -0.35 + j * 0.3, 0.09); if ((i + j) % 2) b.ball(0xc23a2a, -0.42 + i * 0.25, 0.16, -0.32 + j * 0.3, 0.03); }
-      house(b, k, age, 0.5, 0.45, 0.22, 0.2, 0.13, 1);
-      break;
     case 'pasar': {
       const cols = [0xc23a3a, 0xe8c040, 0x3a8ac2, 0xe8e0d0, 0x3aa86a];
       for (let i = 0; i < 5; i++) {
@@ -233,86 +234,11 @@ function elephantBody(b, x, y, z) {
   b.box(0xf2ead8, x + 0.05, y * 0.35 + 0.02, z + 0.22, 0.015, 0.015, 0.08); b.box(0xf2ead8, x - 0.05, y * 0.35 + 0.02, z + 0.22, 0.015, 0.015, 0.08);
 }
 
-// ---------- units ----------
-// Returns { tint, fixed } geometries: tint is coloured by the player's colour, fixed keeps its own colours.
-export function unitGeometry(k, type, age) {
-  const t = new Builder(), f = new Builder(); const L = KINGDOMS[k].look;
-  const robot = age >= 3; const skin = robot ? 0x8a929a : L.skin; const metal = 0x9a9aa2;
-  const person = (x, z, s = 1, mounted = 0) => {
-    const y0 = mounted;
-    if (!mounted) { f.box(robot ? 0x5a6068 : 0x3a2e24, x - 0.018 * s, y0, z, 0.022 * s, 0.07 * s, 0.025 * s); f.box(robot ? 0x5a6068 : 0x3a2e24, x + 0.018 * s, y0, z, 0.022 * s, 0.07 * s, 0.025 * s); }
-    t.box(0xffffff, x, y0 + 0.065 * s, z, 0.07 * s, 0.08 * s, 0.045 * s);       // tunic in player colour
-    f.box(age >= 1 ? GOLD : 0x5a3b22, x, y0 + 0.065 * s, z, 0.072 * s, 0.012 * s, 0.047 * s); // belt / sash
-    f.ball(skin, x, y0 + 0.17 * s, z, 0.028 * s);
-    if (robot) f.box(GLOW, x, y0 + 0.172 * s, z + 0.022 * s, 0.04 * s, 0.01 * s, 0.01 * s);
-    // headgear
-    if (k === 'melaka') f.add(G.cone4, robot ? metal : 0x2a2a2a, x, y0 + 0.2 * s, z, 0.032 * s, 0.03 * s, 0.032 * s, 0, Math.PI / 4, 0);
-    else if (k === 'ayutthaya') f.cone(robot ? metal : GOLD, x, y0 + 0.185 * s, z, 0.026 * s, 0.07 * s, 'cone6');
-    else { f.ball(robot ? metal : 0x2a2a2a, x, y0 + 0.19 * s, z, 0.032 * s, 0.7); f.box(GOLD, x, y0 + 0.215 * s, z + 0.01 * s, 0.04 * s, 0.025 * s, 0.006 * s); }
-    return y0;
-  };
-  const sword = (x, z, s = 1, y = 0) => { f.add(G.box, robot ? GLOW : 0xd8d8e0, x + 0.05 * s, y + 0.12 * s, z + 0.01, 0.01 * s, 0.11 * s, 0.006 * s, 0.4, 0, 0.2); };
-  const shield = (x, z, s = 1, y = 0) => { const col = k === 'japan' ? 0x5a3b22 : k === 'ayutthaya' ? 0x8e2b22 : 0x6a4426; f.add(G.disc, col, x - 0.045 * s, y + 0.08 * s, z + 0.01, 0.035 * s, 0.01, 0.035 * s, 0, 0, Math.PI / 2); f.add(G.disc, GOLD, x - 0.05 * s, y + 0.08 * s, z + 0.01, 0.012 * s, 0.01, 0.012 * s, 0, 0, Math.PI / 2); };
-  const spear = (x, z, s = 1, y = 0) => { f.box(WOOD, x + 0.045 * s, y, z, 0.008 * s, 0.33 * s, 0.008 * s); f.cone(robot ? GLOW : 0xd8d8e0, x + 0.045 * s, y + 0.33 * s, z, 0.012 * s, 0.04 * s, 'cone4'); };
-  const bow = (x, z, s = 1, y = 0) => {
-    if (age >= 2 && type === 'archer') { f.add(G.box, robot ? GLOW : 0x3a3a3a, x + 0.04 * s, y + 0.11 * s, z + 0.03 * s, 0.012 * s, 0.012 * s, 0.13 * s); return; } // musket / solar rifle
-    for (let i = 0; i < 5; i++) { const a = -0.9 + i * 0.45; f.box(0x5a3b22, x + 0.05 * s + Math.cos(a) * 0.01, y + 0.12 * s + Math.sin(a) * 0.07 * s, z, 0.01 * s, 0.035 * s, 0.01 * s); }
-  };
-  switch (type) {
-    case 'rakyat': { // villager: tunic in player colour, wide straw hat, hoe
-      f.box(0x3a2e24, -0.018, 0, 0, 0.022, 0.07, 0.025); f.box(0x3a2e24, 0.018, 0, 0, 0.022, 0.07, 0.025);
-      t.box(0xffffff, 0, 0.065, 0, 0.07, 0.08, 0.045);
-      f.ball(skin, 0, 0.17, 0, 0.028);
-      f.cone(robot ? 0x9aa2aa : 0xd8b860, 0, 0.19, 0, 0.075, 0.045, 'cone8');
-      f.add(G.box, WOOD, 0.05, 0.1, 0.02, 0.008, 0.2, 0.008, 0.5, 0, 0.25);
-      f.box(robot ? GLOW : 0x8a8a90, 0.05, 0.19, 0.08, 0.03, 0.01, 0.03);
-      break; }
-    case 'sword': person(0, 0); sword(0, 0); shield(0, 0); break;
-    case 'spear': person(0, 0); spear(0, 0); if (k !== 'japan') shield(0, 0); break;
-    case 'archer': person(0, 0); bow(0, 0); f.box(0x5a3b22, -0.03, 0.08, -0.03, 0.02, 0.08, 0.02); break;
-    case 'scout': horseBody(f, 0, 0.12, 0, 0x8a6a46); person(0, 0, 0.9, 0.1); break;
-    case 'cavalry':
-      if (k === 'ayutthaya') { elephantBody(f, 0, 0.3, 0); t.box(0xffffff, 0, 0.19, 0, 0.16, 0.03, 0.2); person(0, -0.03, 0.9, 0.2); spear(0, -0.03, 0.9, 0.2); }
-      else { horseBody(f, 0, 0.13, 0, robot ? 0x6a7078 : k === 'japan' ? 0x3a2a20 : 0x6a4426); person(0, 0, 0.9, 0.11); spear(0, 0, 0.9, 0.11); }
-      break;
-    case 'siege':
-      if (k === 'ayutthaya' && age < 2) { elephantBody(f, 0, 0.3, 0); f.add(G.cyl8, 0x6a4426, 0, 0.18, 0.18, 0.03, 0.35, 0.03, Math.PI / 2, 0, 0); t.box(0xffffff, 0, 0.19, 0, 0.16, 0.03, 0.2); }
-      else {
-        for (const sx of [-1, 1]) f.add(G.cyl8, WOOD, sx * 0.07, 0.05, 0, 0.05, 0.02, 0.05, 0, 0, Math.PI / 2);
-        t.box(0xffffff, 0, 0.04, 0, 0.1, 0.04, 0.16);
-        f.add(G.cyl8, robot ? 0x5a6068 : k === 'melaka' ? 0xb8862a : 0x333333, 0, 0.1, 0.05, 0.035, 0.24, 0.035, Math.PI / 2 - 0.15, 0, 0);
-        if (robot) f.ball(GLOW, 0, 0.12, 0.17, 0.02);
-      }
-      break;
-    case 'ship':
-      f.box(0x6a4426, 0, -0.05, 0, 0.16, 0.1, 0.5); f.cone(0x6a4426, 0, -0.05, 0.3, 0.08, 0.1, 'cone4');
-      f.box(DARK, 0, 0.05, 0, 0.02, 0.4, 0.02);
-      t.add(G.box, 0xffffff, 0, 0.27, 0.0, 0.01, 0.26, 0.3);
-      if (k === 'japan') f.box(0x3a3a3a, 0, 0.05, -0.05, 0.15, 0.08, 0.3);
-      if (age >= 2) f.add(G.cyl8, 0x333333, 0.09, 0.03, 0.1, 0.02, 0.12, 0.02, 0, 0, Math.PI / 2);
-      break;
-    case 'hero':
-      if (k === 'ayutthaya') { elephantBody(f, 0, 0.36, 0); f.box(GOLD, 0, 0.22, 0, 0.18, 0.05, 0.22); person(0, 0, 1.2, 0.27); f.cone(GOLD, 0, 0.6, 0, 0.12, 0.08, 'cone8'); f.cyl(GOLD, 0, 0.4, 0, 0.01, 0.2, 'cyl4'); }
-      else if (k === 'japan') { person(0, 0, 1.25); f.box(0x101010, 0, 0.07, 0, 0.09, 0.1, 0.06); sword(0, 0, 1.3); }
-      else { person(0, 0, 1.35); f.add(G.box, GOLD, 0.07, 0.17, 0.02, 0.012, 0.15, 0.008, 0.3, 0, 0.3); shield(0, 0, 1.3); f.box(GOLD, 0, 0.29, 0, 0.06, 0.02, 0.06); }
-      break;
-    case 'mecha': {
-      const m = 0x6a7078;
-      f.box(m, -0.07, 0, 0, 0.07, 0.22, 0.09); f.box(m, 0.07, 0, 0, 0.07, 0.22, 0.09);
-      t.box(0xffffff, 0, 0.22, 0, 0.26, 0.22, 0.16);
-      f.box(GLOW, 0, 0.3, 0.085, 0.08, 0.04, 0.01);
-      f.box(m, 0, 0.44, 0, 0.12, 0.1, 0.11); f.box(GLOW, 0, 0.47, 0.06, 0.09, 0.02, 0.01);
-      f.box(m, -0.17, 0.2, 0, 0.06, 0.2, 0.07); f.box(m, 0.17, 0.2, 0, 0.06, 0.2, 0.07);
-      if (k === 'melaka') { for (const s of [-1, 1]) f.add(G.box, GOLD, s * 0.22, 0.42, -0.06, 0.2, 0.03, 0.12, 0, 0, s * 0.5); f.add(G.box, GLOW, 0.22, 0.2, 0.06, 0.015, 0.3, 0.01, 0.3, 0, 0.2); }
-      else if (k === 'ayutthaya') { f.add(G.box, m, 0, 0.36, 0.12, 0.04, 0.16, 0.04, 0.4, 0, 0); f.cone(GOLD, 0, 0.5, 0, 0.05, 0.1, 'cone6'); }
-      else { for (const s of [-1, 1]) f.add(G.cone4, 0xc23a2a, s * 0.05, 0.53, 0, 0.015, 0.07, 0.015, 0, 0, -s * 0.4); f.add(G.box, GLOW, 0.22, 0.25, 0.04, 0.012, 0.32, 0.008, 0.2, 0, 0); }
-      break; }
-  }
-  return { tint: t.done(), fixed: f.done() };
-}
+export { unitModel as unitGeometry } from './units.js';
 
-// ---------- terrain decorations ----------
 export function decoGeometry(kind) {
+  if (kind === 'palm') { const k = new Kit(4); k.palm(-0.06, 0, 0.4, 0.13); return k.geometry(); }
+  if (kind === 'tree') { const k = new Kit(6); k.cyl(0x7a5836, 0, 0, 0, 0.026, 0.17, 6, 0.016); k.beam(0x7a5836, [0, 0.11, 0], [0.07, 0.2, 0.02], 0.016); k.blob(0x4f8f36, 0, 0.25, 0, 0.13, 0.1, 0.13); k.blob(0x62a540, 0.07, 0.3, 0.04, 0.09, 0.075, 0.09); k.blob(0x447f30, -0.07, 0.22, -0.04, 0.085, 0.07, 0.085); return k.geometry(); }
   const b = new Builder();
   if (kind === 'tree') { b.cyl(0x5a3b22, 0, 0, 0, 0.03, 0.14, 'cyl6'); b.ball(0x3f7f2f, 0, 0.2, 0, 0.12, 0.9); b.ball(0x4a8f36, 0.05, 0.25, 0.03, 0.08); }
   else if (kind === 'palm') { b.add(G.cyl6, 0x7a5a36, 0.02, 0.13, 0, 0.018, 0.26, 0.018, 0, 0, 0.12); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; b.add(G.box, 0x3f8f3a, 0.035 + Math.cos(a) * 0.07, 0.25, Math.sin(a) * 0.07, 0.15, 0.012, 0.04, 0, -a, -0.35); } }

@@ -3,15 +3,29 @@
 import { Kit, K } from './kit.js';
 
 const PI = Math.PI;
-export const MELAKA_TYPES = ['istana', 'rumah', 'sawah', 'jeti', 'kayu', 'emas', 'besi', 'rempah', 'pasar', 'kota', 'balai', 'berek', 'panah', 'kandang', 'pandai', 'pelabuhan', 'menara', 'pintu', 'kubu', 'wonder'];
+export const MELAKA_TYPES = ['istana', 'rumah', 'sawah', 'jeti', 'kayu', 'emas', 'besi', 'pasar', 'kota', 'balai', 'berek', 'panah', 'kandang', 'pandai', 'pelabuhan', 'menara', 'pintu', 'kubu', 'wonder'];
 const V = (x, y, z) => ({ x, y, z });
 
 export function melakaBuilding(type, age = 0) {
   const b = new Kit(type.length * 31 + type.charCodeAt(0) * 7 + type.charCodeAt(1));
-  const common = ['attap', 'attap', 'tile', 'solar'][age], royal = ['iron', 'iron', 'tile', 'solar'][age];
+  const common = ['attap', 'iron', 'tile', 'solar'][age], royal = ['iron', 'gilt', 'tile', 'solar'][age];
   const trim = age ? K.gold : K.dark, ridge = age === 3 ? K.glow : trim, stone = age >= 2;
   const st = stone ? 0x8d857a : K.dark, logc = stone ? K.stone : K.wood;
-  const roof = (x, y, z, len, dep, h, o = {}) => b.roof({ x, y, z, len, dep, h, mat: common, trim, ridge, ...o });
+  const roof = (x, y, z, len, dep, h, o = {}) => {
+    if (age !== 1 || o.mat || dep < 0.3) return b.roof({ x, y, z, len, dep, h, mat: common, trim, ridge, ...(age === 1 ? { gable: 0xb8402e } : {}), ...o });
+    // royal town: every main roof gets a raised second tier with a painted band
+    const turn = o.ry ? Math.abs(Math.cos(o.ry)) < 0.5 : false, w = len * 0.62, d = dep * 0.4;
+    b.roof({ x, y, z, len, dep, h: h * 0.86, mat: common, trim, ridge, gable: 0xb8402e, ...o, horn: 0 });
+    b.box(0xf4ead2, x, y + h * 0.5, z, turn ? d : w, h * 0.42, turn ? w : d); b.box(K.gold, x, y + h * 0.86, z, (turn ? d : w) * 1.03, 0.014, (turn ? w : d) * 1.03);
+    b.roof({ x, y: y + h * 0.9, z, len: len * 0.72, dep: dep * 0.6, h: h * 0.62, mat: common, trim, ridge, gable: 0xb8402e, ...o });
+  };
+  if (age === 1) { // stone terraces, white and red walls, gold bands and lanterns
+    const room = b.room.bind(b), stilts = b.stilts.bind(b), pad = b.pad.bind(b); let first = true;
+    b.room = (x, y, z, w, h, d, o = {}) => room(x, y, z, w, h, d, { ...o, c: w > 0.3 ? 0xf2e8d2 : 0xb8503a, shutter: w > 0.3 ? 0xb03a2a : K.gold, trim: 0x5a2f22, band: K.gold });
+    b.stilts = (x, z, w, d, h, ...r) => { stilts(x, z, w, d, h, ...r); b.box(0xc8bda8, x, 0, z, w + 0.06, h * 0.55, d + 0.06, { tx: 0.97, tz: 0.97 }); b.box(0xe9dfca, x, h * 0.55, z, w + 0.04, 0.012, d + 0.04); };
+    b.pad = (c, x, z, rx, rz = rx, ...r) => { if (first && c === K.earth) { pad(0xa99f8c, x, z, rx * 1.03, rz * 1.03, 0.012, 16, 0.02); pad(0xd2c6ac, x, z, rx * 0.96, rz * 0.96, 0.02, 16, 0.02); } else pad(c, x, z, rx, rz, ...r); first = false; };
+    if (!['jeti', 'pelabuhan', 'pintu', 'kubu', 'kubuarm', 'menara'].includes(type)) for (const s of [-1, 1]) { b.box(0xc8bda8, s * 0.54, 0, 0.4, 0.05, 0.03, 0.05); b.box(0xc8bda8, s * 0.54, 0.03, 0.4, 0.02, 0.07, 0.02); b.box(0xffd98a, s * 0.54, 0.1, 0.4, 0.034, 0.034, 0.034); b.cone(K.gold, s * 0.54, 0.134, 0.4, 0.034, 0.03, 4); }
+  }
   // small working hut on short stilts
   const hut = (x, z, w, d, ry = 0, o = {}) => b.at(x, 0, z, ry, () => {
     const f = o.f ?? 0.05; b.stilts(0, 0, w * 0.9, d * 0.9, f, 2, 2, st, stone);
@@ -157,19 +171,6 @@ export function melakaBuilding(type, age = 0) {
       b.blob(r2, -0.05, 0.02, 0.36, 0.09, 0.07, 0.07, 0.25); b.blob(r1, 0.04, 0.01, 0.4, 0.06, 0.045, 0.05, 0.25); b.basket(-0.2, 0.33, r2, 1.3); b.basket(-0.3, 0.27, 0x9aa0ac, 1.1);
       for (const x of [-0.45, -0.38]) b.beam(K.wood, [x, 0, 0.26], [x, 0.2, 0.06], 0.012); for (let i = 1; i < 6; i++) b.beam(K.wood, [-0.45, i * 0.034, 0.26 - i * 0.034], [-0.38, i * 0.034, 0.26 - i * 0.034], 0.009);
       if (age === 3) b.lathe(K.glow, 0.22, 0.4, -0.02, [[0.09, 0], [0.088, 0.012]], 10);
-      break; }
-
-    // Spice garden: tall pepper vines on poles, round nutmeg trees, and mats of bright drying spice
-    case 'rempah': {
-      b.pad(0x8d7a48, 0, 0.02, 0.6, 0.52);
-      for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) {
-        const x = -0.47 + i * 0.135 + (j % 2) * 0.05, z = -0.38 + j * 0.155, h = b.rr(0.25, 0.32); b.cyl(K.wood, x, 0, z, 0.01, h + 0.045, 5);
-        for (let k = 0; k < 4; k++) b.blob(k % 2 ? 0x4c9040 : 0x3d7c36, x, 0.035 + k * h / 4, z, 0.046 - k * 0.005, 0.05, 0.046 - k * 0.005, 0.22);
-        for (let k = 0; k < 4; k++) { const a = b.rnd() * 6.28; b.blob(k % 2 ? 0xd8402c : 0xf0a030, x + Math.cos(a) * 0.045, b.rr(0.05, h * 0.85), z + Math.sin(a) * 0.045, 0.012, 0.02, 0.012, 0); }
-      }
-      for (const [x, z, r] of [[0.38, -0.32, 0.115], [0.5, -0.12, 0.085]]) { b.cyl(0x8a6844, x, 0, z, 0.018, 0.15, 5); b.blob(0x3f7e3c, x, 0.22, z, r, r * 0.95, r, 0.16); b.blob(0x57984a, x - 0.02, 0.28, z + 0.02, r * 0.7, r * 0.6, r * 0.7, 0.2); for (let k = 0; k < 6; k++) { const a = k * 1.05; b.blob(0xf4c860, x + Math.cos(a) * r * 0.92, 0.2 + (k % 3) * 0.04, z + Math.sin(a) * r * 0.92, 0.016, 0.018, 0.016, 0); } }
-      const sp = [0xd03a22, 0xf0ac22, 0x6a3c24, 0xe8d8a8, 0x9a4a28, 0x4a7a34]; for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const x = -0.4 + i * 0.175, z = 0.2 + j * 0.145; b.box(K.bamboo, x, 0.03, z, 0.16, 0.01, 0.125, { rx: 0.12 }); b.box(sp[i + j * 3], x, 0.04, z, 0.135, 0.01, 0.1, { rx: 0.12 }); for (const s of [-1, 1]) b.box(K.dark, x + s * 0.07, 0, z - 0.05, 0.01, 0.04, 0.01); }
-      hut(0.32, 0.22, 0.24, 0.18, -0.2, { f: 0.05, sh: 0xd0482c, c: K.bamboo }); b.sack(0.13, 0.42, 0, 0xd8c8a0); b.sack(0.2, 0.44); b.sack(0.165, 0.43, 0.045, 0xe0b060); b.basket(0.34, 0.42, 0xd03a22, 1.1); b.basket(0.42, 0.4, 0xf0ac22, 1.1); if (age === 3) for (const x of [-0.5, 0.06]) b.box(K.glow, x, 0, 0.12, 0.012, 0.08, 0.012);
       break; }
 
     // Market: bright cloth stalls packed round one tall royal umbrella

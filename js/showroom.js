@@ -1,9 +1,14 @@
 // Turn every building around, in every age. Also used to take the design pictures.
 import * as THREE from 'three';
-import { melakaBuilding, MELAKA_TYPES } from './melaka.js';
+import { MELAKA_TYPES as BUILD } from './melaka.js';
+import { buildingGeometry } from './models.js';
+import { unitModel, traffic } from './units.js';
+import { groundMaterial } from './ground.js';
+const MELAKA_TYPES = [...BUILD, 'army', 'street'];
 const INFO = {
+  army: ['Tentera', 'The army: villager, foot soldiers, rider, siege, scout, hero and the giant.'], street: ['Jalan', 'What drives on the road in this age.'],
   istana: ['Istana', 'Palace. Three stacked roofs and porch gables along the front.'], rumah: ['Rumah', 'House. The painted stair Melaka houses are known for.'], sawah: ['Sawah', 'Rice terraces with a water wheel and a buffalo.'], jeti: ['Jeti Nelayan', 'Fishing pier with a big lift net.'],
-  kayu: ['Kem Kayu', 'Lumber camp. Giant saw and a log hoist.'], emas: ['Lombong Emas', 'Gold mine. Ore washes down the long sluice.'], besi: ['Lombong Besi', 'Iron mine with a glowing clay furnace.'], rempah: ['Kebun Rempah', 'Spice garden. Pepper vines and drying mats.'],
+  kayu: ['Kem Kayu', 'Lumber camp. Giant saw and a log hoist.'], emas: ['Lombong Emas', 'Gold mine. Ore washes down the long sluice.'], besi: ['Lombong Besi', 'Iron mine with a glowing clay furnace.'],
   pasar: ['Pasar', 'Market around a royal umbrella.'], kota: ['Kota', 'New town inside a six-sided palisade.'], balai: ['Balai Ilmu', 'Hall of learning with a bronze star sphere.'], berek: ['Berek', 'Barracks with shields, dummies and a war drum.'],
   panah: ['Rumah Panah', 'Archery range. Giant bow and three targets.'], kandang: ['Kandang', 'Stable with horses in the stalls and paddock.'], pandai: ['Pandai Besi', 'Blacksmith. A giant keris stands outside.'], pelabuhan: ['Pelabuhan', 'Dock with a crane and a ship being built.'],
   menara: ['Menara', 'Watchtower with a gong.'], pintu: ['Pintu Kota', 'Town gate between two log towers.'], kubu: ['Kubu', 'Palisade. Walls join up by themselves.'], wonder: ['Istana Besar', 'The wonder. A gilded tower room above the palace.'],
@@ -16,13 +21,20 @@ const sc = new THREE.Scene(); sc.background = new THREE.Color(0xa9cfe0); const c
 sc.add(new THREE.HemisphereLight(0xfff6e6, 0x9a8a68, 1.75));
 const sun = new THREE.DirectionalLight(0xffefd0, 2.2); sun.position.set(-4, 6, 3.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 1, far: 16 }); sun.shadow.normalBias = 0.012; sun.shadow.bias = -0.0008; sc.add(sun);
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
-const hexG = new THREE.CylinderGeometry(0.98, 0.98, 0.5, 6), land = new THREE.MeshLambertMaterial({ color: 0x86ad52, flatShading: true }), sea = new THREE.MeshLambertMaterial({ color: 0x4d9db8, flatShading: true });
+const hexG = new THREE.CylinderGeometry(0.98, 0.98, 0.5, 6), land = groundMaterial(), sea = new THREE.MeshLambertMaterial({ color: 0x4d9db8, flatShading: true });
 let grp = null;
 function show() {
   if (grp) { sc.remove(grp); grp.traverse(o => o.userData.own && o.geometry.dispose()); }
   grp = new THREE.Group(); const t = MELAKA_TYPES[i], coast = t === 'jeti' || t === 'pelabuhan';
   for (const [x, z] of [[0, 0], [S3, 0], [-S3, 0], [S3 / 2, 1.5], [-S3 / 2, 1.5], [S3 / 2, -1.5], [-S3 / 2, -1.5]]) { const w = coast && x > 0, m = new THREE.Mesh(hexG, w ? sea : land); m.position.set(x, w ? -0.37 : -0.25, z); m.receiveShadow = true; grp.add(m); }
-  const add = (type, x = 0, ry = 0) => { const g = melakaBuilding(type, age), m = new THREE.Mesh(g, mat); m.userData.own = true; m.scale.set(1.45, 1.45 * 1.15, 1.45); m.position.set(x, 0, 0); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; grp.add(m); return g.attributes.position.count / 3; };
+  land.color.set(0x8fb950);
+  if (t === 'army' || t === 'street') {
+    const kk = q.get('k') || 'melaka', gold = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, color: { melaka: 0xf2c230, ayutthaya: 0xc23a3a, japan: 0x3a5fc8 }[kk] });
+    const L = t === 'army' ? ['rakyat', 'sword', 'spear', 'archer', 'cavalry', 'siege', 'scout', 'hero', ...(age === 3 ? ['mecha'] : [])] : [['oxcart'], ['oxcart', 'carriage'], ['loco', 'coal', 'wagon', 'car'], ['maglevhead', 'maglev', 'flycar', 'flybus']][age]; const nn = L.length, top = Math.ceil(nn / 2);
+    L.forEach((u, j) => { const g = t === 'army' ? unitModel(kk, u, age) : traffic(u), back = t === 'army' && j >= top, x = t === 'army' ? ((back ? j - top : j) - ((back ? nn - top : top) - 1) / 2) * 0.62 : (j - (nn - 1) / 2) * 0.55, z = t === 'army' ? (back ? -0.42 : 0.4) : 0; for (const [ge, mt] of [[g.tint, gold], [g.fixed, mat]]) { const m = new THREE.Mesh(ge, mt); m.scale.setScalar(t === 'army' ? (u === 'mecha' ? 1.6 : 1.75) : 2); m.position.set(x, 0, z); m.rotation.y = t === 'army' ? 0.25 : 0.9; m.castShadow = m.receiveShadow = true; grp.add(m); } });
+    window.__tris = 0; sc.add(grp); $('n').textContent = INFO[t][0]; $('d').textContent = INFO[t][1]; document.querySelectorAll('[data-a]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.a === age)); return;
+  }
+  const add = (type, x = 0, ry = 0) => { const g = buildingGeometry(q.get('k') || 'melaka', type, age), m = new THREE.Mesh(g, mat); m.userData.own = true; m.scale.set(1.45, 1.45 * 1.15, 1.45); m.position.set(x, 0, 0); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; grp.add(m); return g.attributes.position.count / 3; };
   window.__tris = add(t);
   if (t === 'kubu') { add('kubuarm'); add('kubuarm', 0, Math.PI); add('kubu', S3); add('kubuarm', S3, Math.PI); add('kubu', -S3); add('kubuarm', -S3); }
   sc.add(grp); $('n').textContent = INFO[t][0]; $('d').textContent = INFO[t][1]; document.querySelectorAll('[data-a]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.a === age));

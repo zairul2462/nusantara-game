@@ -6,7 +6,7 @@ const LEVELS = {
   normal: { think: 1.6, rakyat: [20, 30, 40, 48], attackAt: 70, firstAttack: 420, army: 0.8, mix: true },
   hard:   { think: 1.0, rakyat: [22, 34, 44, 52], attackAt: 60, firstAttack: 270, army: 1, mix: true, twoSides: true },
 };
-const ECO = [['sawah', 'food', 0.36], ['kayu', 'wood', 0.3], ['emas', 'gold', 0.2], ['besi', 'iron', 0.08], ['rempah', 'spice', 0.06]];
+const ECO = [['sawah', 'food', 0.36], ['kayu', 'wood', 0.3], ['emas', 'gold', 0.24], ['besi', 'iron', 0.1]];
 
 export function makeAI(sim, pid, level) { return new AI(sim, pid, LEVELS[level] || LEVELS.normal); }
 
@@ -72,7 +72,6 @@ class AI {
     }
     // --- make sure every resource has a building
     if (p.research.trade >= 1 && !this.mine('besi').length) this.build('besi');
-    if (p.research.trade >= 1 && !this.mine('rempah').length) this.build('rempah');
     if (res.wood < 150 && this.mine('kayu').length < 2 + age) this.build('kayu');
     // --- key buildings
     if (this.mine('balai').length && !this.mine('berek').length) this.build('berek');
@@ -84,9 +83,8 @@ class AI {
     if (p.research.mil >= 2 && !this.mine('pandai').length) this.build('pandai');
     if (p.research.sci >= 1 && !this.mine('pelabuhan').length && Math.random() < 0.3) this.build('pelabuhan');
     if (sim.winMode === 'wonder' && age >= 2 && p.research.sci >= 2 && !this.mine('wonder').length) this.build('wonder');
-    // --- trade spices / extra stock
+    // --- trade extra stock
     if (this.mine('pasar').some(b => b.built >= 1)) {
-      if (res.spice > 160) this.cmd({ type: 'trade', kind: 'sellSpice' });
       if (res.food > 700) this.cmd({ type: 'trade', kind: 'sellFood' });
       if (res.wood < 300 && res.gold > 300) this.cmd({ type: 'trade', kind: 'buyWood' });
       if (res.food < 400 && res.gold > 300) this.cmd({ type: 'trade', kind: 'buyFood' });

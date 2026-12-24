@@ -14,6 +14,9 @@ const ROOF = {
   iron: { c: [0x70513c, 0x634634, 0x7b5a42], rows: 7, seg: 0.055, drop: 0.005, th: 0.014 },
   tile: { c: [0xb95c3c, 0xa94f33, 0xc56a46], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
   gilt: { c: [0xd9a53a, 0xc58f2e, 0xe8b94e], rows: 7, seg: 0.055, drop: 0.004, th: 0.014 },
+  siam: { c: [0xc8622c, 0xb9541f, 0x3f8a54], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
+  slate: { c: [0x4a5260, 0x3e4552, 0x586070], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
+  sky: { c: [0xf6f3ea, 0xe9e6dc, 0xf6f3ea], rows: 3, seg: 0.12, drop: 0, th: 0.012 },
   solar: { c: [0x26508c, 0x2f62a6, 0x1f4478], rows: 3, seg: 0.13, drop: 0, th: 0.012 },
 };
 

@@ -2,11 +2,14 @@
 import * as THREE from 'three';
 import { buildingGeometry, unitGeometry, decoGeometry } from './models.js';
 import { BUILDINGS, UNITS, SQUAD_TYPES } from './data.js';
+import { Life } from './life.js';
+import { groundMaterial, waterMaterial, foamMesh } from './ground.js';
 
-const TOP = { plains: 0x8fbf4f, forest: 0x5f9a3c, jungle: 0x4c8a38, hills: 0xa8a070, mountain: 0x8c8a80, shallow: 0x6fb7c8, sea: 0x2f6f98 };
+const TOP = { plains: 0x8fb950, forest: 0x6a9a42, jungle: 0x5a913f, hills: 0xa8a070, mountain: 0x8c8a80, shallow: 0x6fb7c8, sea: 0x2f6f98 };
+const TOWN = [0xc8a96a, 0xc4b084, 0x9c9686, 0xc9ccc0].map(c => new THREE.Color(c));
 const v3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
 
-const BLD_ICON = { istana: '👑', rumah: '🏠', sawah: '🌾', jeti: '🐟', kayu: '🪓', emas: '🪙', besi: '⛏', rempah: '🌶', pasar: '💰', kota: '🏰', balai: '📜', berek: '⚔', panah: '🏹', kandang: '🐎', pandai: '🔨', pelabuhan: '⚓', menara: '👁', wonder: '⭐' };
+const BLD_ICON = { istana: '👑', rumah: '🏠', sawah: '🌾', jeti: '🐟', kayu: '🪓', emas: '🪙', besi: '⛏', pasar: '💰', kota: '🏰', balai: '📜', berek: '⚔', panah: '🏹', kandang: '🐎', pandai: '🔨', pelabuhan: '⚓', menara: '👁', wonder: '⭐', pintu: '🚪' };
 export class Renderer {
   constructor(canvas, map, meta) {
     this.canvas = canvas; this.map = map; this.meta = meta; // meta: {players:[{id,kingdom,color,team}], me}
@@ -18,7 +21,7 @@ export class Renderer {
     this.scene.background = new THREE.Color(0xa9cfe0);
     this.scene.fog = new THREE.Fog(0xa9cfe0, 30, 70);
     this.cam = new THREE.PerspectiveCamera(38, 1, 0.5, 200);
-    this.target = new THREE.Vector3(); this.dist = 15; this.pitch = 0.82; this.yaw = 0; this.yawGoal = null; this.BS = 1.45; this.US = 2.3;
+    this.target = new THREE.Vector3(); this.dist = 11; this.pitch = 0.8; this.yaw = 0; this.yawGoal = null; this.BS = 1.02; this.US = 1.2; this.place = new Map();
     this.scene.add(new THREE.HemisphereLight(0xfff6e6, 0x9a8a68, 1.5));
     const sun = this.sun = new THREE.DirectionalLight(0xffefd0, 1.9); sun.position.set(-8, 12, 6.8); this.scene.add(sun); this.scene.add(sun.target);
     // real shadows; switched off by itself on a slow phone (see frame)
@@ -35,7 +38,7 @@ export class Renderer {
     this.buildTerrain();
     this.bGroups = new Map(); this.uGroups = new Map();
     this.flagPole = this.inst(decoGeometry('flag'), this.matV, 400); this.flagCloth = this.inst(decoGeometry('cloth'), this.matT, 400);
-    this.makeMarkers();
+    this.makeMarkers(); this.life = new Life(this);
     this.overlay = document.getElementById('labels'); this.octx = this.overlay.getContext('2d');
     this.resize(); window.addEventListener('resize', () => this.resize());
   }
@@ -52,7 +55,7 @@ export class Renderer {
   buildTerrain() {
     const m = this.map; const n = m.n;
     const tile = new THREE.CylinderGeometry(0.995, 0.995, 1, 6); tile.translate(0, -0.5, 0);
-    this.tiles = new THREE.InstancedMesh(tile, new THREE.MeshLambertMaterial({ flatShading: true }), n); this.tiles.frustumCulled = false;
+    this.tiles = new THREE.InstancedMesh(tile, groundMaterial(), n); this.tiles.frustumCulled = false;
     this.baseCol = []; let seedv = 7;
     const rnd = () => { seedv = (seedv * 16807) % 2147483647; return seedv / 2147483647; };
     for (let i = 0; i < n; i++) {
@@ -65,8 +68,8 @@ export class Renderer {
     this.tiles.receiveShadow = true; this.scene.add(this.tiles);
     // water surface
     const [wx, wz] = m.world(m.n - 1);
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(wx + 30, wz + 30), new THREE.MeshPhongMaterial({ color: 0x3a8ab8, transparent: true, opacity: 0.72, shininess: 80 }));
-    water.rotation.x = -Math.PI / 2; water.position.set(wx / 2, -0.12, wz / 2); this.scene.add(water);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(wx + 30, wz + 30), this.waterMat = waterMaterial());
+    water.rotation.x = -Math.PI / 2; water.position.set(wx / 2, -0.12, wz / 2); this.scene.add(water); const foam = foamMesh(m); this.foamMat = foam.material; this.scene.add(foam);
     // thin hex grid
     const pts = [];
     for (let i = 0; i < n; i++) {
@@ -78,15 +81,15 @@ export class Renderer {
       }
     }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    this.scene.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x1a2a10, transparent: true, opacity: 0.22 })));
+    this.scene.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x2a3a14, transparent: true, opacity: 0.13 })));
     // decorations
     const kinds = { tree: [], palm: [], rock: [], gold: [], iron: [], peak: [], grass: [] };
     this.decoOfHex = Array.from({ length: n }, () => []);
     for (let i = 0; i < n; i++) {
       const t = m.terrain[i]; const [x, z] = m.world(i); const y = m.height[i];
       const put = (k, dx, dz, s, ry) => { this.decoOfHex[i].push([k, kinds[k].length]); kinds[k].push([x + dx, y, z + dz, s, ry]); };
-      if (t === 'forest') for (let k = 0; k < 5; k++) put('tree', (rnd() - 0.5) * 1.3, (rnd() - 0.5) * 1.3, 1.1 + rnd() * 0.6, rnd() * 6);
-      if (t === 'jungle') for (let k = 0; k < 5; k++) put('palm', (rnd() - 0.5) * 1.3, (rnd() - 0.5) * 1.3, 1.3 + rnd() * 0.6, rnd() * 6);
+      if (t === 'forest') for (let k = 0; k < 7; k++) put('tree', (rnd() - 0.5) * 1.35, (rnd() - 0.5) * 1.35, 0.85 + rnd() * 0.5, rnd() * 6);
+      if (t === 'jungle') for (let k = 0; k < 7; k++) put(rnd() < 0.7 ? 'palm' : 'tree', (rnd() - 0.5) * 1.35, (rnd() - 0.5) * 1.35, 0.85 + rnd() * 0.4, rnd() * 6);
       if (t === 'hills') { const dk = m.deposit[i] || 'rock'; put(dk, -0.25, 0.1, 2.6, rnd() * 6); put('rock', 0.35, -0.25, 1.6, rnd() * 6); }
       if (t === 'mountain') put('peak', 0, 0, 1.5, rnd() * 6);
       if (t === 'plains' && rnd() < 0.35) put('grass', (rnd() - 0.5), (rnd() - 0.5), 1.2, rnd() * 6);
@@ -110,7 +113,7 @@ export class Renderer {
     const m = this.map; const c = new THREE.Color(); const sp = this.meta.spectate;
     for (let i = 0; i < m.n; i++) {
       c.copy(this.baseCol[i]);
-      const o = this.owner[i]; if (o >= 0) c.lerp(this.pcol[o], 0.16);
+      const o = this.owner[i]; if (o >= 0) c.lerp(this.pcol[o], 0.07); const tw = this.townTile && this.townTile.get(i); if (tw !== undefined) c.lerp(TOWN[tw], [0.45, 0.4, 0.55, 0.6][tw]);
       if (!sp && this.explored[i] && !this.visible[i]) c.multiplyScalar(0.62);
       this.tiles.setColorAt(i, c);
     }
@@ -129,7 +132,7 @@ export class Renderer {
     const pos = [], col = [];
     for (let i = 0; i < m.n; i++) {
       const o = this.owner[i]; if (o < 0) continue;
-      const [x, z] = m.world(i); const y = Math.max(m.height[i], -0.1) + 0.02; const c = this.pcol[o];
+      const [x, z] = m.world(i); const y = Math.max(m.height[i], -0.1) + 0.009; const c = this.pcol[o];
       for (const j of m.nb(i)) {
         if (this.owner[j] === o) continue;
         const [xn, zn] = m.world(j); const a = Math.atan2(zn - z, xn - x);
@@ -179,7 +182,7 @@ export class Renderer {
   updateCamera() {
     const [x0, z0, x1, z1] = this.bounds;
     this.target.x = Math.min(Math.max(this.target.x, x0), x1); this.target.z = Math.min(Math.max(this.target.z, z0), z1);
-    this.dist = Math.min(Math.max(this.dist, 5), 45);
+    this.dist = Math.min(Math.max(this.dist, 3.2), 45);
     const flat = this.dist * Math.cos(this.pitch);
     this.cam.position.set(this.target.x + flat * Math.sin(this.yaw), this.target.y + this.dist * Math.sin(this.pitch), this.target.z + flat * Math.cos(this.yaw));
     this.cam.lookAt(this.target);
@@ -203,9 +206,9 @@ export class Renderer {
     this.snap = snap; this.snapT = performance.now();
     if (snap.o) { this.owner = Int16Array.from(snap.o); this.ownerDirty = true; }
     this.computeVision();
-    this.layoutBuildings();
+    this.layoutBuildings(); this.life.update(snap); this.clearLand();
     for (const e of snap.ev || []) this.onEvent(e);
-    if (first) { const ist = snap.b.find(b => b[1] === 'istana' && b[2] === this.meta.me); if (ist) this.focusHex(ist[3], 13); }
+    if (first) { const ist = snap.b.find(b => b[1] === 'istana' && b[2] === this.meta.me); if (ist) this.focusHex(ist[3], window.innerWidth < window.innerHeight ? 11 : 7.5); }
   }
   computeVision() {
     const m = this.map, s = this.snap; const vis = new Uint8Array(m.n);
@@ -223,20 +226,24 @@ export class Renderer {
     const s = this.snap; const m = this.map;
     const groups = new Map(); let fl = 0;
     this.walls = new Map(); for (const b of s.b) if (b[1] === 'kubu' || b[1] === 'pintu') this.walls.set(b[3], b[2]);
-    const occupied = [];
+    const occupied = [], town = new Map(); this.place.clear();
     for (const b of s.b) {
       const [id, type, owner, hex, hp, built] = b;
       if (!this.allies.has(owner) && !this.explored[hex] && !this.meta.spectate) continue;
       const pk = this.meta.players[owner]; const age = s.p[owner] ? s.p[owner][2] : 0;
       const key = pk.kingdom + '|' + type + '|' + age;
       if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(b); occupied.push(hex);
-      if (type === 'kubu' && pk.kingdom === 'melaka') { // wall arms toward neighbouring walls and gates
-        const ak = 'melaka|kubuarm|' + age; for (const n of m.nb(hex)) if (this.walls.get(n) === owner) { const [ax, az] = m.world(hex), [bx, bz] = m.world(n), arm = b.slice(); arm.ry = Math.atan2(-(bz - az), bx - ax); if (!groups.has(ak)) groups.set(ak, []); groups.get(ak).push(arm); }
+      groups.get(key).push(b); occupied.push(hex); if (type !== 'kubu' && type !== 'sawah') town.set(hex, age);
+      if (type === 'kubu' || type === 'pintu') { // wall arms toward neighbouring walls and gates
+        const ak = pk.kingdom + '|kubuarm|' + age; for (const n of m.nb(hex)) if (this.walls.get(n) === owner) { const [ax, az] = m.world(hex), [bx, bz] = m.world(n), arm = b.slice(); let dx = (bx - ax) / 2, dz = (bz - az) / 2; arm.sx = 1.44;
+          if (type === 'pintu') { // the gate itself covers its own line; side walls start at the nearer gate tower so the way through stays open
+            const f = this.facing(type, hex), ux = Math.cos(f), uz = -Math.sin(f), d = dx * ux + dz * uz; if (Math.abs(d) > 0.8) continue; const e = Math.sign(d) * 0.39; arm.ox = ux * e; arm.oz = uz * e; dx -= arm.ox; dz -= arm.oz; arm.sx = Math.hypot(dx, dz) / 0.6;
+          }
+          arm.ry = Math.atan2(-dz, dx); if (!groups.has(ak)) groups.set(ak, []); groups.get(ak).push(arm); }
       }
       // flag
       const [x, z] = m.world(hex); const y = m.height[hex];
-      if (fl < 400) { m4.compose(v3.set(x - 0.62, y, z - 0.5), q4.identity(), s3.set(1.4, 1.4, 1.4)); this.flagPole.setMatrixAt(fl, m4); this.flagCloth.setMatrixAt(fl, m4); this.flagCloth.setColorAt(fl, this.pcol[owner]); fl++; }
+      if (fl < 400) { m4.compose(v3.set(x - 0.6, y, z - 0.56), q4.identity(), s3.set(0.85, 0.95, 0.85)); this.flagPole.setMatrixAt(fl, m4); this.flagCloth.setMatrixAt(fl, m4); this.flagCloth.setColorAt(fl, this.pcol[owner]); fl++; }
     }
     this.flagPole.count = fl; this.flagCloth.count = fl; this.flagPole.instanceMatrix.needsUpdate = true; this.flagCloth.instanceMatrix.needsUpdate = true; if (this.flagCloth.instanceColor) this.flagCloth.instanceColor.needsUpdate = true;
     for (const [key, g] of this.bGroups) if (!groups.has(key)) { g.count = 0; g.items = []; }
@@ -248,20 +255,25 @@ export class Renderer {
         const geo = (this.geoCache = this.geoCache || {})[key] || (this.geoCache[key] = buildingGeometry(k, t, +a));
         g = new THREE.InstancedMesh(geo, this.matV, Math.max(8, list.length * 2)); g.frustumCulled = false; g.castShadow = g.receiveShadow = true; this.scene.add(g); this.bGroups.set(key, g);
       }
-      list.forEach((b, j) => {
-        const [x, z] = m.world(b[3]); const y = Math.max(m.height[b[3]], -0.08); const sy = b[5] < 100 ? 0.25 + 0.75 * b[5] / 100 : 1;
-        q4.setFromAxisAngle(yAxis, b.ry ?? this.facing(b[1], b[3])); m4.compose(v3.set(x, y, z), q4, s3.set(this.BS, sy * this.BS * 1.15, this.BS)); (g.items = j ? g.items : []).push({ x, z, m: m4.clone() });
+      const geoOf = g.geometry; if (!geoOf.boundingBox) geoOf.computeBoundingBox(); list.forEach((b, j) => {
+        let [x, z] = m.world(b[3]); const y = Math.max(m.height[b[3]], -0.08); const sy = b[5] < 100 ? 0.25 + 0.75 * b[5] / 100 : 1;
+        const ry = b.ry ?? this.facing(b[1], b[3]), arm = b.ry !== undefined, long = arm ? b.sx : b[1] === 'pintu' ? 1.44 : this.BS; if (b.ox !== undefined) { x += b.ox; z += b.oz; } if (b[1] === 'jeti' || b[1] === 'pelabuhan') { const d = b[1] === 'jeti' ? 0.26 : 0.36; x += Math.cos(ry) * d; z -= Math.sin(ry) * d; }
+        if (!arm) this.place.set(b[0], { x, y, z, ry, hex: b[3], owner: b[2], built: b[5], smoke: geoOf.userData.smoke, top: geoOf.boundingBox.max.y * this.BS * 1.15 });
+        q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(long, sy * this.BS * 1.15, this.BS)); (g.items = j ? g.items : []).push({ x, z, m: m4.clone() });
       });
     }
-    this.cullBuildings();
-    const key = occupied.sort().join(',');
-    if (key !== this._occKey) { this._occKey = key; if (this._prevOcc) this.showDeco(this._prevOcc); this.hideDecoAt(occupied); this._prevOcc = occupied; }
+    this.cullBuildings(); const tk = [...town].join(); if (tk !== this._townKey) { this._townKey = tk; this.townTile = town; this.refreshTiles(); }
+    this.occupied = occupied;
   }
+  // no trees under buildings, parks and pitches
+  clearLand() { const list = this.occupied.concat(this.life.sceneHex), key = list.join(); if (key === this._occKey) return; if (this._occKey) this.showDeco(); this._occKey = key; this.hideDecoAt(list); }
   // docks turn to the water, gates line up with their walls
   facing(type, hex) {
     const m = this.map, [x, z] = m.world(hex); let to = -1;
     if (type === 'jeti' || type === 'pelabuhan') { const w = m.nb(hex).filter(n => m.isWater(n)); if (w.length) { let sx = 0, sz = 0; for (const n of w) { const [a, c] = m.world(n); sx += a - x; sz += c - z; } let best = -9; for (const n of w) { const [a, c] = m.world(n), d = (a - x) * sx + (c - z) * sz; if (d > best) { best = d; to = n; } } } }
-    else if (type === 'pintu') to = m.nb(hex).find(n => this.walls.has(n)) ?? -1;
+    else if (type === 'pintu') { // the straight line with the most walls on it
+      const own = this.walls.get(hex), w = m.nb(hex).filter(n => this.walls.get(n) === own).map(n => { const [a, c] = m.world(n); return [n, a - x, c - z]; }); let best = 0;
+      for (const p of w) { const s = w.some(q => p[1] * q[1] + p[2] * q[2] < -2.5) ? 2 : 1; if (s > best) { best = s; to = p[0]; } } }
     if (to < 0) return 0; const [a, c] = m.world(to); return Math.atan2(-(c - z), a - x);
   }
   // draw only the buildings near the view
@@ -341,39 +353,20 @@ export class Renderer {
       const pk = this.meta.players[owner]; const age = s.p[owner] ? s.p[owner][2] : 0;
       const key = pk.kingdom + '|' + type + '|' + age;
       const naval = type === 'ship';
-      const nFig = type === 'hero' || type === 'mecha' ? 1 : (type === 'siege' || naval) ? count : Math.min(9, Math.max(1, Math.ceil(count / 3)));
-      const slots = nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => [a * 1.45, b * 1.45]);
+      const nFig = type === 'hero' || type === 'mecha' ? 1 : (type === 'siege' || naval) ? count : Math.min(13, Math.max(1, Math.ceil(count / 2)));
+      const slots = nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => type === 'siege' || naval || type === 'cavalry' ? [a * 1.75, b * 1.9] : [a * 1.02, b * 1.02]);
       if (!groups.has(key)) groups.set(key, []);
       const cos = Math.cos(st.face), sin = Math.sin(st.face);
       const fighting = fhex >= 0; const moving = next >= 0;
       slots.forEach(([ox, oz], i) => {
         const wx = st.x + ox * cos + oz * sin, wz = st.z - ox * sin + oz * cos;
-        let bob = moving ? Math.abs(Math.sin(this.time * 9 + i * 1.7)) * 0.02 : 0;
+        const air = type === 'scout' && age >= 2; let bob = air ? 0.28 + Math.sin(this.time * 1.6 + id) * 0.05 : moving ? Math.abs(Math.sin(this.time * 9 + i * 1.7)) * 0.02 : 0;
         let fwd = fighting ? Math.sin(this.time * 12 + i * 2.1) * 0.03 : 0;
-        groups.get(key).push([wx + Math.sin(st.face) * fwd, st.y + bob + (naval ? Math.sin(this.time * 2 + i) * 0.01 : 0), wz + Math.cos(st.face) * fwd, st.face, owner, type === 'hero' || type === 'mecha' ? 1.25 : 1]);
+        groups.get(key).push([wx + Math.sin(st.face) * fwd, st.y + bob + (naval ? Math.sin(this.time * 2 + i) * 0.01 : 0), wz + Math.cos(st.face) * fwd, st.face, owner, type === 'mecha' ? 1.25 : type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : 1]);
       });
       this.drawnSquads.push({ q, x: st.x, y: st.y, z: st.z });
     }
     for (const id of [...this.sqState.keys()]) if (!alive.has(id)) this.sqState.delete(id);
-    // villagers: one small figure per worker (max 5) working beside each building
-    for (const b of s.b) {
-      const workers = b[6]; if (!(workers > 0) || b[5] < 100) continue;
-      const owner = b[2]; const hex = b[3];
-      if (!this.allies.has(owner) && !this.seen(hex) && !this.meta.spectate) continue;
-      const pk = this.meta.players[owner]; const age = s.p[owner] ? s.p[owner][2] : 0;
-      const key = pk.kingdom + '|rakyat|' + age;
-      if (!groups.has(key)) groups.set(key, []);
-      const [bx, bz] = m.world(hex); const y = Math.max(m.height[hex], -0.05);
-      const n = Math.min(5, workers);
-      for (let i = 0; i < n; i++) {
-        const a = Math.atan2(Math.cos(this.yaw), Math.sin(this.yaw)) - Math.PI / 2 + Math.PI * (0.15 + 0.7 * (i + 0.5) / n) + Math.sin(this.time * 0.35 + i * 2 + hex) * 0.18; // front half, toward the camera
-        const r = 0.95 + Math.sin(this.time * 0.5 + i * 1.3) * 0.05;
-        const x = bx + Math.cos(a) * r, z = bz + Math.sin(a) * r;
-        const face = Math.atan2(bx - x, bz - z) + Math.sin(this.time * 0.8 + i) * 0.6;
-        const bob = Math.abs(Math.sin(this.time * 5 + i * 1.9 + hex)) * 0.015;
-        groups.get(key).push([x, y + bob, z, face, owner, 0.55]);
-      }
-    }
     for (const [, g] of this.uGroups) { g.t.count = 0; g.f.count = 0; }
     for (const [key, list] of groups) {
       let g = this.uGroups.get(key);
@@ -403,18 +396,18 @@ export class Renderer {
   }
 
   // ---------- labels ----------
-  drawIcons(ctx, proj, W, H) { // small icon above each building so you can tell them apart (until real art arrives)
-    if (this.dist > 26) return;
-    ctx.save(); ctx.font = '12px system-ui, "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+  // a small pin above every roof that shows what the building is
+  drawIcons(ctx, proj, W, H) {
+    if (this.dist > 30) return; const R = this.dist < 14 ? 13 : this.dist < 21 ? 11 : 9, list = [];
     for (const b of this.snap.b) {
-      const [, type, owner, hex, , built] = b; const ic = BLD_ICON[type]; if (!ic) continue;
+      const [id, type, owner, hex, , built] = b, ic = BLD_ICON[type], p = this.place.get(id); if (!ic || !p) continue;
       if (!this.allies.has(owner) && !this.explored[hex] && !this.meta.spectate) continue;
-      const [x, z] = this.map.world(hex); const [sx, sy, sz] = proj(x + Math.sin(this.yaw) * 0.86, Math.max(this.map.height[hex], 0) + 0.05, z + Math.cos(this.yaw) * 0.86); // on the ground in front, so it never sits on the building behind
-      if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
-      ctx.globalAlpha = built < 100 ? 0.55 : 0.92;
-      ctx.fillStyle = 'rgba(20,16,12,0.72)'; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = this.meta.players[owner].color; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.fillText(ic, sx, sy + 1);
+      const [sx, sy, sz] = proj(p.x, p.y + p.top * (built < 100 ? 0.25 + 0.75 * built / 100 : 1) + 0.03, p.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -10 || sy > H + 40) continue; list.push([sx, sy, sz, ic, owner, built]);
+    }
+    list.sort((a, b) => b[2] - a[2]); ctx.save(); ctx.font = Math.round(R * 1.22) + 'px system-ui, "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+    for (const [sx, sy, , ic, owner, built] of list) {
+      const cy = sy - R - 5; ctx.globalAlpha = built < 100 ? 0.6 : 1; ctx.fillStyle = this.meta.players[owner].color; ctx.beginPath(); ctx.moveTo(sx - R * 0.55, cy + R * 0.75); ctx.lineTo(sx, sy); ctx.lineTo(sx + R * 0.55, cy + R * 0.75); ctx.fill();
+      ctx.beginPath(); ctx.arc(sx, cy, R + 1.8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2b1d12'; ctx.beginPath(); ctx.arc(sx, cy, R, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(ic, sx, cy + 1);
     }
     ctx.restore();
   }
@@ -425,8 +418,9 @@ export class Renderer {
     const proj = (x, y, z) => { v3.set(x, y, z).project(this.cam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H, v3.z]; };
     const zoomOk = this.dist < 30;
     this.drawIcons(ctx, proj, W, H);
+    if (this.dist < 16) for (const p of this.life.pickList) if (!p.w.job && !p.w.path.length) { const [sx, sy] = proj(p.x, p.y + 0.36, p.z); ctx.fillStyle = '#f2c230'; ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2a1c08'; ctx.fillText('!', sx, sy + 0.5); } // villager without a job
     for (const d of this.drawnSquads || []) {
-      const q = d.q; const [sx, sy, sz] = proj(d.x, d.y + 0.85, d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+      const q = d.q; const [sx, sy, sz] = proj(d.x, d.y + (q[2] === 'mecha' ? 1.05 : q[2] === 'scout' ? 0.85 : 0.52), d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
       const col = this.meta.players[q[1]].color; const txt = String(q[6]);
       const g = groupOf ? groupOf(q[0]) : 0;
       const w = Math.max(18, ctx.measureText(txt).width + 8) + (g ? 12 : 0);
@@ -440,8 +434,8 @@ export class Renderer {
       const [id, type, owner, hex, hp, built, , queue, qp, hit] = b;
       if (!this.allies.has(owner) && !this.explored[hex] && !this.meta.spectate) continue;
       if (hp >= 100 && built >= 100 && !(this.allies.has(owner) && queue.length)) continue;
-      const [x, z] = this.map.world(hex); const [sx, sy, sz] = proj(x, Math.max(this.map.height[hex], 0) + 0.85, z); if (sz > 1 || sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
-      if (built < 100) { bar(ctx, sx, sy, 34, built / 100, '#f2c230'); }
+      const [x, z] = this.map.world(hex); const [sx, sy, sz] = proj(x, Math.max(this.map.height[hex], 0) + (this.place.get(id)?.top ?? 0.8) + 0.03, z); if (sz > 1 || sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
+      if (built < 100) { bar(ctx, sx, sy + 3, 34, built / 100, '#f2c230'); }
       else if (hp < 100) { bar(ctx, sx, sy, 34, hp / 100, hp > 50 ? '#7dde6a' : '#e85a4a'); }
       if (built >= 100 && this.allies.has(owner) && queue.length && owner === this.meta.me) bar(ctx, sx, sy + 5, 34, qp, '#6ab8ff');
     }
@@ -450,8 +444,8 @@ export class Renderer {
   frame(dt, groupOf) {
     this.time += dt; const now = performance.now();
     if (this.yawGoal !== null) { const d = this.yawGoal - this.yaw; if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; } else this.yaw += d * Math.min(1, dt * 9); }
-    this.layoutSquads(dt, now); this.stepFx(dt);
-    this.updateCamera(); this.cullBuildings(); this.followSun(dt);
+    this.updateCamera(); this.layoutSquads(dt, now); this.stepFx(dt); this.life.frame(dt); this.waterMat.userData.t.value = this.foamMat.uniforms.t.value = this.time;
+    this.cullBuildings(); this.followSun(dt);
     this.r.render(this.scene, this.cam);
     this.drawLabels(groupOf);
   }

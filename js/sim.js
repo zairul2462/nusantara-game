@@ -28,7 +28,7 @@ export class Sim {
     this.events = []; this.netEvents = []; this.terrVer = 1; this._tv = {};
     this.players = slots.map((s, i) => ({
       id: i, name: s.name, kingdom: s.kingdom, color: s.color, team: s.team, ai: s.ai || null, human: !!s.human,
-      alive: true, res: { food: 200, wood: 250, gold: 100, iron: 0, spice: 0, ...(startRes || {}) },
+      alive: true, res: { food: 200, wood: 250, gold: 100, iron: 0, ...(startRes || {}) },
       age: 0, ageUp: null, research: { mil: 0, civic: 0, trade: 0, sci: 0 }, researching: null,
       idle: 3, rakyat: 3, pop: 0, cap: 10, score: 0, wonderHold: 0, autoW: true, kills: 0,
     }));
@@ -250,7 +250,7 @@ export class Sim {
   }
   canBuild(p, type, hex) {
     const def = BUILDINGS[type]; const m = this.map;
-    if (!def || def.start) return 'no';
+    if (!def || def.start || def.from) return 'no';
     if (hex < 0 || hex >= m.n) return 'no';
     if (!this.reqOk(p, def)) return 'Needs research';
     if (def.max && this.countB(p.id, type) >= def.max) return 'Only ' + def.max + ' allowed';
@@ -266,6 +266,14 @@ export class Sim {
     }
     if (!canPay(p.res, this.buildCost(p, type))) return 'Not enough resources';
     return true;
+  }
+  // a finished wall becomes a gate (costs gold), or a gate goes back to a wall (free)
+  c_gate(p, c) {
+    const b = this.buildings.get(c.b); if (!b || b.owner !== p.id || b.built < 1) return;
+    const to = b.type === 'kubu' ? 'pintu' : b.type === 'pintu' ? 'kubu' : null; if (!to || (c.to && c.to !== to)) return;
+    if (to === 'pintu') { const cost = this.buildCost(p, 'pintu'); if (!canPay(p.res, cost)) return; pay(p.res, cost); }
+    const f = b.hp / b.maxHp; b.type = to; b.maxHp = BUILDINGS[to].hp * AGE_BLD_HP[p.age]; b.hp = f * b.maxHp;
+    this.ev('built', b.hex, to, p.id);
   }
   c_demolish(p, c) { const b = this.buildings.get(c.b); if (b && b.owner === p.id && b.type !== 'istana') { p.idle += b.workers; b.workers = 0; this.removeBuilding(b, false); this.ev('bdie', b.hex, b.type, b.owner); } }
   c_train(p, c) {
@@ -310,6 +318,15 @@ export class Sim {
     if (c.d > 0 && p.idle > 0 && b.workers < sl) { b.workers++; p.idle--; }
     if (c.d < 0 && b.workers > 0) { b.workers--; p.idle++; }
   }
+  // send n workers straight from one job (0 = idle) to another building (0 = rest)
+  c_send(p, c) {
+    const mine = id => { const b = this.buildings.get(id); return b && b.owner === p.id && b.built >= 1 ? b : null; };
+    const from = c.from ? mine(c.from) : null, to = c.to ? mine(c.to) : null; if ((c.from && !from) || (c.to && !to) || from === to) return;
+    const free = to ? (BUILDINGS[to.type].slots || 0) - to.workers : 1e9, n = Math.min(Math.max(1, Math.floor(+c.n) || 1), from ? from.workers : p.idle, free);
+    if (!(n > 0)) return; if (!to) p.autoW = false;
+    if (from && from.workers < n) return;
+    if (from) from.workers -= n; else p.idle -= n; if (to) to.workers += n; else p.idle += n;
+  }
   c_autoW(p, c) { p.autoW = !!c.on; if (p.autoW) this.autoAssign(p); }
   c_research(p, c) {
     if (!RESEARCH_IDS.includes(c.id) || p.researching || p.ageUp) return;
@@ -346,7 +363,6 @@ export class Sim {
     if (!this.hasBuilt(p.id, 'pasar')) return;
     const r = p.res; const lvl = p.research.trade; const bonus = 1 + 0.1 * (lvl - 1) + (p.kingdom === 'melaka' ? 0.3 : 0);
     const T = {
-      sellSpice: [{ spice: 10 }, { gold: Math.round(30 * bonus) }],
       sellFood: [{ food: 100 }, { gold: Math.round(30 * bonus) }],
       sellWood: [{ wood: 100 }, { gold: Math.round(30 * bonus) }],
       buyFood: [{ gold: 50 }, { food: 100 }],
@@ -407,7 +423,7 @@ export class Sim {
       if (def.prod && b.workers) for (const k in def.prod) {
         let v = def.prod[k] * b.workers * pm * dt;
         if (p.kingdom === 'ayutthaya' && b.type === 'sawah') v *= 1.25;
-        if (p.kingdom === 'melaka' && k === 'spice') v *= 1.3;
+        if (p.kingdom === 'melaka' && k === 'gold') v *= 1.15;
         p.res[k] += v;
       }
       if (def.passive) for (const k in def.passive) p.res[k] += def.passive[k] * pm * (p.kingdom === 'melaka' ? 1.3 : 1) * dt;
