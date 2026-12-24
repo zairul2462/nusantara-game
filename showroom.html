@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nusantara showroom</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#a9cfe0;overflow:hidden;font:15px/1.4 system-ui,sans-serif;color:#2b2016}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(12px + env(safe-area-inset-top)) 16px 0;text-align:center;pointer-events:none}
+#top h1{margin:0;font-size:26px}#top p{margin:2px auto;max-width:46ch}
+#bot{position:fixed;left:0;right:0;bottom:0;padding:10px 10px calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:none}
+button{pointer-events:auto;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#2b2016;color:#fff;font:600 15px system-ui}button[aria-pressed=true]{background:#f2b32c;color:#2b2016}
+.bare #top,.bare #bot{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script></head>
+<body><canvas id="c"></canvas><div id="top"><h1 id="n"></h1><p id="d"></p></div>
+<div id="bot"><button id="prev">Back</button><button data-a="0">Age 1</button><button data-a="1">Age 2</button><button data-a="2">Age 3</button><button data-a="3">Age 4</button><button id="next">Next</button></div>
+<script type="module" src="js/showroom.js"></script></body></html>

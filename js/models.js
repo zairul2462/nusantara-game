@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { KINGDOMS } from './data.js';
+import { melakaBuilding } from './melaka.js';
 
 const C = (h) => new THREE.Color(h);
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
@@ -96,6 +97,7 @@ function palisadeRing(b, r, n, h, color = WOOD) {
 }
 
 export function buildingGeometry(k, type, age) {
+  if (k === 'melaka') return melakaBuilding(type, age);
   const b = new Builder(); const L = KINGDOMS[k].look;
   switch (type) {
     case 'istana':

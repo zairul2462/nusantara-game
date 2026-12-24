@@ -19,8 +19,10 @@ export class Renderer {
     this.scene.fog = new THREE.Fog(0xa9cfe0, 30, 70);
     this.cam = new THREE.PerspectiveCamera(38, 1, 0.5, 200);
     this.target = new THREE.Vector3(); this.dist = 15; this.pitch = 0.82; this.yaw = 0; this.yawGoal = null; this.BS = 1.45; this.US = 2.3;
-    this.scene.add(new THREE.HemisphereLight(0xfff6e0, 0x5a6a48, 1.25));
-    const sun = new THREE.DirectionalLight(0xfff1d6, 1.6); sun.position.set(-8, 14, 6); this.scene.add(sun);
+    this.scene.add(new THREE.HemisphereLight(0xfff6e6, 0x9a8a68, 1.5));
+    const sun = this.sun = new THREE.DirectionalLight(0xffefd0, 1.9); sun.position.set(-8, 12, 6.8); this.scene.add(sun); this.scene.add(sun.target);
+    // real shadows; switched off by itself on a slow phone (see frame)
+    this.r.shadowMap.enabled = true; this.r.shadowMap.type = mobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; sun.castShadow = true; const sm = mobile ? 1024 : 2048; sun.shadow.mapSize.set(sm, sm); sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0008; this.slow = 0;
     this.matV = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
     this.matT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }); // instance colour multiplies
     this.time = 0; this.snap = null; this.sqState = new Map(); this.fx = [];
@@ -60,7 +62,7 @@ export class Renderer {
       if (!m.isWater(i) && m.coastal(i) && m.terrain[i] === 'plains') c.lerp(new THREE.Color(0xd8c890), 0.35);
       this.baseCol.push(c); this.tiles.setColorAt(i, c);
     }
-    this.scene.add(this.tiles);
+    this.tiles.receiveShadow = true; this.scene.add(this.tiles);
     // water surface
     const [wx, wz] = m.world(m.n - 1);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(wx + 30, wz + 30), new THREE.MeshPhongMaterial({ color: 0x3a8ab8, transparent: true, opacity: 0.72, shininess: 80 }));
@@ -93,7 +95,7 @@ export class Renderer {
     for (const k in kinds) {
       const list = kinds[k]; const im = new THREE.InstancedMesh(decoGeometry(k), this.matV, Math.max(1, list.length)); im.frustumCulled = false;
       list.forEach(([x, y, z, s, ry], j) => { q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(s, s, s)); im.setMatrixAt(j, m4); });
-      im.count = list.length; this.scene.add(im); this.deco[k] = { im, list };
+      im.count = list.length; im.castShadow = k !== "grass"; this.scene.add(im); this.deco[k] = { im, list };
     }
     // fog clouds
     const cb = new THREE.IcosahedronGeometry(1, 0);
@@ -220,6 +222,7 @@ export class Renderer {
   layoutBuildings() {
     const s = this.snap; const m = this.map;
     const groups = new Map(); let fl = 0;
+    this.walls = new Map(); for (const b of s.b) if (b[1] === 'kubu' || b[1] === 'pintu') this.walls.set(b[3], b[2]);
     const occupied = [];
     for (const b of s.b) {
       const [id, type, owner, hex, hp, built] = b;
@@ -228,28 +231,48 @@ export class Renderer {
       const key = pk.kingdom + '|' + type + '|' + age;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(b); occupied.push(hex);
+      if (type === 'kubu' && pk.kingdom === 'melaka') { // wall arms toward neighbouring walls and gates
+        const ak = 'melaka|kubuarm|' + age; for (const n of m.nb(hex)) if (this.walls.get(n) === owner) { const [ax, az] = m.world(hex), [bx, bz] = m.world(n), arm = b.slice(); arm.ry = Math.atan2(-(bz - az), bx - ax); if (!groups.has(ak)) groups.set(ak, []); groups.get(ak).push(arm); }
+      }
       // flag
       const [x, z] = m.world(hex); const y = m.height[hex];
       if (fl < 400) { m4.compose(v3.set(x - 0.62, y, z - 0.5), q4.identity(), s3.set(1.4, 1.4, 1.4)); this.flagPole.setMatrixAt(fl, m4); this.flagCloth.setMatrixAt(fl, m4); this.flagCloth.setColorAt(fl, this.pcol[owner]); fl++; }
     }
     this.flagPole.count = fl; this.flagCloth.count = fl; this.flagPole.instanceMatrix.needsUpdate = true; this.flagCloth.instanceMatrix.needsUpdate = true; if (this.flagCloth.instanceColor) this.flagCloth.instanceColor.needsUpdate = true;
-    for (const [key, g] of this.bGroups) if (!groups.has(key)) g.count = 0;
+    for (const [key, g] of this.bGroups) if (!groups.has(key)) { g.count = 0; g.items = []; }
     for (const [key, list] of groups) {
       let g = this.bGroups.get(key);
       if (!g || g.instanceMatrix.count < list.length) {
         if (g) { this.scene.remove(g); g.dispose(); }
         const [k, t, a] = key.split('|');
         const geo = (this.geoCache = this.geoCache || {})[key] || (this.geoCache[key] = buildingGeometry(k, t, +a));
-        g = new THREE.InstancedMesh(geo, this.matV, Math.max(8, list.length * 2)); g.frustumCulled = false; this.scene.add(g); this.bGroups.set(key, g);
+        g = new THREE.InstancedMesh(geo, this.matV, Math.max(8, list.length * 2)); g.frustumCulled = false; g.castShadow = g.receiveShadow = true; this.scene.add(g); this.bGroups.set(key, g);
       }
       list.forEach((b, j) => {
         const [x, z] = m.world(b[3]); const y = Math.max(m.height[b[3]], -0.08); const sy = b[5] < 100 ? 0.25 + 0.75 * b[5] / 100 : 1;
-        q4.setFromAxisAngle(yAxis, ((b[3] * 37) % 4) * 0 ); m4.compose(v3.set(x, y, z), q4, s3.set(this.BS, sy * this.BS * 1.15, this.BS)); g.setMatrixAt(j, m4);
+        q4.setFromAxisAngle(yAxis, b.ry ?? this.facing(b[1], b[3])); m4.compose(v3.set(x, y, z), q4, s3.set(this.BS, sy * this.BS * 1.15, this.BS)); (g.items = j ? g.items : []).push({ x, z, m: m4.clone() });
       });
-      g.count = list.length; g.instanceMatrix.needsUpdate = true;
     }
+    this.cullBuildings();
     const key = occupied.sort().join(',');
     if (key !== this._occKey) { this._occKey = key; if (this._prevOcc) this.showDeco(this._prevOcc); this.hideDecoAt(occupied); this._prevOcc = occupied; }
+  }
+  // docks turn to the water, gates line up with their walls
+  facing(type, hex) {
+    const m = this.map, [x, z] = m.world(hex); let to = -1;
+    if (type === 'jeti' || type === 'pelabuhan') { const w = m.nb(hex).filter(n => m.isWater(n)); if (w.length) { let sx = 0, sz = 0; for (const n of w) { const [a, c] = m.world(n); sx += a - x; sz += c - z; } let best = -9; for (const n of w) { const [a, c] = m.world(n), d = (a - x) * sx + (c - z) * sz; if (d > best) { best = d; to = n; } } } }
+    else if (type === 'pintu') to = m.nb(hex).find(n => this.walls.has(n)) ?? -1;
+    if (to < 0) return 0; const [a, c] = m.world(to); return Math.atan2(-(c - z), a - x);
+  }
+  // draw only the buildings near the view
+  cullBuildings() {
+    const R = this.dist * 1.25 + 5, tx = this.target.x, tz = this.target.z;
+    for (const [, g] of this.bGroups) { if (!g.items) continue; let k = 0; for (const it of g.items) if (Math.abs(it.x - tx) < R && Math.abs(it.z - tz) < R) g.setMatrixAt(k++, it.m); g.count = k; g.visible = k > 0; g.instanceMatrix.needsUpdate = true; }
+  }
+  followSun(dt) {
+    const s = this.sun; if (!s.castShadow) return; const e = Math.min(26, this.dist * 0.95 + 2), c = s.shadow.camera, st = e / 64, tx = Math.round(this.target.x / st) * st, tz = Math.round(this.target.z / st) * st;
+    s.target.position.set(tx, 0, tz); s.position.set(tx - 16, 24, tz + 13.6); if (this._se !== e) { this._se = e; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 80; c.updateProjectionMatrix(); }
+    if (dt > 0.034 && dt < 0.5) this.slow++; else this.slow = Math.max(0, this.slow - 0.5); if (this.slow > 90) { s.castShadow = false; this.r.setPixelRatio(Math.min(this.r.getPixelRatio(), 1.25)); this.resize(); }
   }
   showDeco(hexes) { for (const k in this.deco) { if (this.deco[k].hidden) this.deco[k].hidden.clear(); } this.hideDecoAt([]); for (const k in this.deco) { const d = this.deco[k]; d.list.forEach(([x, y, z, s, ry], j) => { q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(s, s, s)); d.im.setMatrixAt(j, m4); }); d.im.instanceMatrix.needsUpdate = true; } }
 
@@ -344,11 +367,11 @@ export class Renderer {
       const n = Math.min(5, workers);
       for (let i = 0; i < n; i++) {
         const a = Math.atan2(Math.cos(this.yaw), Math.sin(this.yaw)) - Math.PI / 2 + Math.PI * (0.15 + 0.7 * (i + 0.5) / n) + Math.sin(this.time * 0.35 + i * 2 + hex) * 0.18; // front half, toward the camera
-        const r = 0.72 + Math.sin(this.time * 0.5 + i * 1.3) * 0.05;
+        const r = 0.95 + Math.sin(this.time * 0.5 + i * 1.3) * 0.05;
         const x = bx + Math.cos(a) * r, z = bz + Math.sin(a) * r;
         const face = Math.atan2(bx - x, bz - z) + Math.sin(this.time * 0.8 + i) * 0.6;
         const bob = Math.abs(Math.sin(this.time * 5 + i * 1.9 + hex)) * 0.015;
-        groups.get(key).push([x, y + bob, z, face, owner, 0.8]);
+        groups.get(key).push([x, y + bob, z, face, owner, 0.55]);
       }
     }
     for (const [, g] of this.uGroups) { g.t.count = 0; g.f.count = 0; }
@@ -358,7 +381,7 @@ export class Renderer {
         if (g) { this.scene.remove(g.t); this.scene.remove(g.f); g.t.dispose(); g.f.dispose(); }
         const [k, t, a] = key.split('|'); const geo = unitGeometry(k, t, +a); const cap = Math.max(32, list.length * 2);
         g = { t: new THREE.InstancedMesh(geo.tint, this.matT, cap), f: new THREE.InstancedMesh(geo.fixed, this.matV, cap), cap };
-        g.t.frustumCulled = false; g.f.frustumCulled = false; this.scene.add(g.t); this.scene.add(g.f); this.uGroups.set(key, g);
+        g.t.frustumCulled = false; g.f.frustumCulled = false; g.t.castShadow = g.f.castShadow = true; this.scene.add(g.t); this.scene.add(g.f); this.uGroups.set(key, g);
       }
       list.forEach(([x, y, z, face, owner, sc], j) => { q4.setFromAxisAngle(yAxis, face); const us = sc * this.US; m4.compose(v3.set(x, y, z), q4, s3.set(us, us, us)); g.t.setMatrixAt(j, m4); g.f.setMatrixAt(j, m4); g.t.setColorAt(j, this.pcol[owner]); });
       g.t.count = list.length; g.f.count = list.length; g.t.instanceMatrix.needsUpdate = true; g.f.instanceMatrix.needsUpdate = true; if (g.t.instanceColor) g.t.instanceColor.needsUpdate = true;
@@ -386,7 +409,7 @@ export class Renderer {
     for (const b of this.snap.b) {
       const [, type, owner, hex, , built] = b; const ic = BLD_ICON[type]; if (!ic) continue;
       if (!this.allies.has(owner) && !this.explored[hex] && !this.meta.spectate) continue;
-      const [x, z] = this.map.world(hex); const [sx, sy, sz] = proj(x, Math.max(this.map.height[hex], 0) + 1.6, z);
+      const [x, z] = this.map.world(hex); const [sx, sy, sz] = proj(x + Math.sin(this.yaw) * 0.86, Math.max(this.map.height[hex], 0) + 0.05, z + Math.cos(this.yaw) * 0.86); // on the ground in front, so it never sits on the building behind
       if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
       ctx.globalAlpha = built < 100 ? 0.55 : 0.92;
       ctx.fillStyle = 'rgba(20,16,12,0.72)'; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fill();
@@ -428,7 +451,7 @@ export class Renderer {
     this.time += dt; const now = performance.now();
     if (this.yawGoal !== null) { const d = this.yawGoal - this.yaw; if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; } else this.yaw += d * Math.min(1, dt * 9); }
     this.layoutSquads(dt, now); this.stepFx(dt);
-    this.updateCamera();
+    this.updateCamera(); this.cullBuildings(); this.followSun(dt);
     this.r.render(this.scene, this.cam);
     this.drawLabels(groupOf);
   }
