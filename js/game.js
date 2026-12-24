@@ -2,7 +2,7 @@
 import { Renderer } from './render.js';
 import {
   RES, resName, ageName, terrName, resLine, unitNote, AGE_UP, BUILDINGS, BUILD_ORDER, TRAINS, RESEARCH_IDS, researchCost,
-  unitName, bldName, repairCostFor, unitCost, buildCostFor, unitStats, MAX_SQUAD, MATCH_SECONDS, WONDER_HOLD, UNITS,
+  unitName, bldName, repairCostFor, unitCost, buildCostFor, unitStats, MAX_SQUAD, MATCH_SECONDS, WONDER_HOLD, UNITS, BOAT_CAP,
 } from './data.js';
 import { DT } from './sim.js';
 import { T } from './lang.js';
@@ -15,7 +15,9 @@ const ICON = {
   gold: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="#f2c230" stroke="#a87a10"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="#a87a10"/></svg>',
   iron: '<svg viewBox="0 0 16 16"><path d="M2 12 4 5h8l2 7z" fill="#9aa0a8" stroke="#5a6068"/></svg>',
 };
-const noRes = () => T('Not enough resources', 'Sumber tidak cukup');
+const missing = (res, c, n = 1) => Object.keys(c).filter(k => res[k] < Math.ceil(c[k]) * n);
+// "Need 40 more wood", in red
+const noRes = (res, c, n = 1) => T('Need ', 'Perlu ') + missing(res, c, n).map(k => `<b class="low">${Math.ceil(c[k]) * n - res[k]} ${resName(k).toLowerCase()}</b>`).join(', ') + T(' more', ' lagi');
 const costHtml = (c, res) => Object.keys(c).filter(k => c[k] > 0).map(k => `<span class="${res && res[k] < Math.ceil(c[k]) ? 'low' : ''}">${ICON[k]}${Math.ceil(c[k])}</span>`).join('');
 const canPay = (res, c, n = 1) => Object.keys(c).every(k => res[k] >= Math.ceil(c[k]) * n);
 const fmt = (t) => { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
@@ -29,6 +31,9 @@ const TIPS = [
   { id: 'banner', text: () => T('New squads get a <b>banner</b> at the top. Tap a banner to select that group quickly.', 'Pasukan baharu dapat <b>panji</b> di atas. Tekan panji untuk pilih kumpulan itu dengan cepat.'), when: g => g.mySquads().length > 0 },
   { id: 'split', text: () => T('<b>Drag</b> from your squad to the next hex to split it. Drag onto a squad of the same type to merge (up to 25).', '<b>Seret</b> pasukan ke petak sebelah untuk pecahkan. Seret ke pasukan jenis sama untuk gabung (hingga 25).'), when: g => g.mySquads().some(s => s[6] >= 6) },
   { id: 'age', text: () => T('With 2 research lines done and enough resources, tap <b>Age up</b>. Every building and soldier upgrades at once.', 'Bila 2 kajian siap dan sumber cukup, tekan <b>Naik zaman</b>. Semua bangunan dan askar naik taraf serentak.'), when: g => RESEARCH_IDS.filter(k => g.me.research[k] >= 1).length >= 1 },
+  { id: 'flag', text: () => T('Tap your Barracks and press <b>🚩 Put the flag down</b>. New soldiers walk to that place by themselves.', 'Tekan Berek dan pilih <b>🚩 Letak bendera</b>. Askar baharu berjalan ke tempat itu sendiri.'), when: g => g.snap.b.some(b => b[2] === g.me_id && b[1] === 'berek' && b[5] >= 100) },
+  { id: 'town', text: () => T('You can start a new <b>Town</b> on free land outside your borders. Build > Town: a wagon drives there and unpacks.', 'Anda boleh buka <b>Kota</b> baharu di tanah kosong luar sempadan. Bina > Kota: sebuah gerabak pergi ke sana dan membinanya.'), when: g => g.me.research.civic >= 1 },
+  { id: 'boat', text: () => T('Your boat carries 4 squads. Choose soldiers and tap land <b>across the water</b>: the boat fetches them and brings them there.', 'Bot anda membawa 4 pasukan. Pilih askar dan tekan daratan <b>di seberang air</b>: bot akan ambil dan hantar mereka.'), when: g => g.mySquads().some(s => s[2] === 'boat') },
 ];
 
 export class Game {
@@ -41,7 +46,7 @@ export class Game {
     this.sel = []; this.selB = 0; this.buildType = null; this.panelKind = null; this.t = 0;
     this.tipsOn = localStorage.getItem('nus-tips') !== 'off'; this.tipsDone = new Set(JSON.parse(localStorage.getItem('nus-tips-done') || '[]'));
     this.acc = 0; this.netAcc = 0; this.running = true; this.ended = false; this.spectating = false;
-    this.bindHud(); this.bindInput(); this.onLang = () => { if (this.snap) { this.updateHud(); this.refreshPanel(); if (this.tipShown) $('tipText').innerHTML = this.tipShown.text(); if (this.buildType) this.buildText(); } }; window.addEventListener('nus-lang', this.onLang);
+    this.bindHud(); this.bindInput(); this.onLang = () => { if (this.snap) { this.updateHud(); this.refreshPanel(); if (this.tipShown) $('tipText').innerHTML = this.tipShown.text(); if (this.buildType) this.buildText(); if (this.flagB) this.flagText(); } }; window.addEventListener('nus-lang', this.onLang);
     $('hud').classList.remove('hidden');
     if (this.sim) this.applySnap(this.sim.snapshot('local', true));
     this.last = performance.now();
@@ -70,7 +75,7 @@ export class Game {
     }
   }
   applySnap(snap) {
-    this.snap = snap; this.t = snap.t;
+    this.snap = snap; this.t = snap.t; this.on = snap.s.filter(s => s[8] !== 'in'); // soldiers inside a boat stand on no hex
     const P = snap.p.map(a => ({ id: a[0], alive: !!a[1], age: a[2], ageUp: a[3], res: Object.fromEntries(RES.map((k, i) => [k, a[4][i]])), pop: a[5], cap: a[6], research: Object.fromEntries(RESEARCH_IDS.map((k, i) => [k, a[7][i]])), researching: a[8] || null, idle: a[9], rakyat: a[10], score: a[11], wonderHold: a[12], autoW: !!a[13], kills: a[14] }));
     this.P = P; this.me = P[this.me_id];
     this.R.applySnap(snap);
@@ -97,7 +102,13 @@ export class Game {
   onEvent(e) {
     const [k] = e; const mine = (pid) => pid === this.me_id;
     if (k === 'clash' && this.R.seen(e[1])) play('clash', 0.7);
-    else if ((k === 'arrow' || k === 'shot') && this.R.seen(e[1])) play('arrow', 0.7);
+    else if (k === 'arrow' && this.R.seen(e[1])) play(e[5] === 'siege' || e[5] === 'ship' || e[5] === 'mecha' ? 'boom' : 'arrow', 0.7);
+    else if (k === 'noboat' && mine(e[1])) { play('alert'); const pier = this.countMine('jeti') || this.countMine('pelabuhan'); this.toast(e[2] ? T('Not enough boats: some squads stay here', 'Bot tidak cukup: sebahagian pasukan tinggal') : pier ? T('They need a boat to cross the water. Train a Transport boat at the pier', 'Perlu bot untuk menyeberang. Latih Bot pengangkut di jeti') : T('They need a boat to cross the water. Build a pier first', 'Perlu bot untuk menyeberang. Bina jeti dahulu'), true); }
+    else if (k === 'aboard' && mine(e[1])) { const now = performance.now(); if (now - (this._ab || 0) > 9000) { this._ab = now; this.toast(T('Soldiers are getting into the boat', 'Askar sedang menaiki bot')); } }
+    else if (k === 'landed' && mine(e[1])) { play('order'); this.toast(T('The boat has landed', 'Bot sudah mendarat')); }
+    else if (k === 'sunk' && mine(e[1])) { play('alert'); this.toast(T('A boat sank with soldiers on it!', 'Bot karam bersama askar!'), true); }
+    else if (k === 'wagon' && mine(e[1])) { play('order'); this.toast(T('The town wagon is on its way', 'Gerabak kota sedang bergerak')); }
+    else if (k === 'nosettle' && mine(e[1])) { play('alert'); this.toast(T('The wagon cannot build there. Tap the wagon and move it', 'Gerabak tidak boleh bina di situ. Tekan gerabak dan gerakkan'), true); }
     else if ((k === 'sdie' || k === 'bdie') && this.R.seen(e[1])) play('die', 0.6);
     else if (k === 'place' && mine(e[3])) play('build');
     else if (k === 'built' && mine(e[3])) { play('done'); this.toast(bldName(this.kingdom(), e[2]) + T(' is ready', ' sudah siap')); }
@@ -150,6 +161,7 @@ export class Game {
     $('splitRange').oninput = () => this.updateSplitInfo();
     $('splitOk').onclick = () => { const d = this.splitDlg; if (d) { this.send({ type: 'split', sq: d.id, n: +$('splitRange').value, hex: d.hex }); play('order'); } $('splitDlg').classList.add('hidden'); };
     const turn = (a) => { this.R.turnTo((this.R.yawGoal ?? this.R.yaw) + a); play('click'); };
+    this.exitFlag = () => { this.flagB = 0; $('buildBar').classList.add('hidden'); };
     $('camL').onclick = () => turn(-Math.PI / 4); $('camR').onclick = () => turn(Math.PI / 4); $('camN').onclick = () => { this.R.north(); play('click'); };
     this.onKey = (e) => { if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); if (k === 'q') turn(-Math.PI / 4); else if (k === 'e') turn(Math.PI / 4); else if (k === 'n') this.R.north(); };
     window.addEventListener('keydown', this.onKey);
@@ -160,7 +172,7 @@ export class Game {
   }
   updateHud() {
     const me = this.me; if (!me) return;
-    const lowK = this._lowK || {};
+    const lowK = this.lowSet();
     $('resList').innerHTML = RES.map(k => `<span title="${resName(k)}" class="${lowK[k] ? 'low' : ''}">${ICON[k]}${me.res[k]}</span>`).join('') + `<span title="${T('Population', 'Penduduk')}">👥${me.pop}/${me.cap}</span>`;
     $('ageChip').textContent = ageName(me.age) + (me.ageUp >= 0 ? ' ' + Math.round(me.ageUp * 100) + '%' : '');
     const win = this.o.winMode;
@@ -181,12 +193,22 @@ export class Game {
     $('aAge').classList.toggle('ready', this.ageReady() === true);
     $('aAge').textContent = me.age >= 3 ? T('Top age', 'Zaman akhir') : me.ageUp >= 0 ? Math.round(me.ageUp * 100) + '%' : T('Age up', 'Naik zaman');
   }
+  // resources to show in red on top: what the open building lacks, or what you just tried to buy
+  lowSet() {
+    const out = {}, me = this.me; if (this._low) { if (performance.now() < this._low.t) for (const k of missing(me.res, this._low.c, this._low.n)) out[k] = 1; else this._low = null; }
+    const b = this.panelKind === 'building' && this.selB && this.bld(this.selB); if (b && b[5] >= 100) for (const u of TRAINS[b[1]] || []) for (const k of missing(me.res, unitCost(this.kingdom(), u, me.age))) out[k] = 1;
+    if (this.buildType) for (const k of missing(me.res, buildCostFor(this.kingdom(), this.buildType, this.countMine(this.buildType)))) out[k] = 1;
+    return out;
+  }
+  needMore(c, n = 1) { this._low = { c, n, t: performance.now() + 4000 }; this.toast(noRes(this.me.res, c, n), true); play('alert'); this.updateHud(); }
   // small bar in the corner instead of a big window
   squadBar() {
     const L = this.sel.map(id => this.squad(id)).filter(Boolean); if (!L.length) return; const k = this.kingdom(), one = L.length === 1 && L[0], n = L.reduce((a, s) => a + s[6], 0), hp = Math.round(L.reduce((a, s) => a + s[7] * s[6], 0) / Math.max(1, n));
     const name = one ? unitName(k, one[2]) : L.length + T(' squads', ' pasukan'), cap = one ? unitStats(k, one[2]).maxSquad || MAX_SQUAD : 0;
     const h = `<b>${name}</b><span>${n}${cap > 1 ? '/' + cap : ''}</span><i><u style="width:${hp}%;background:${hp > 50 ? '#7dde6a' : hp > 25 ? '#f2c230' : '#e85a4a'}"></u></i>`; if (this._sqH !== h) { this._sqH = h; $('sqInfo').innerHTML = h; }
-    $('tSplit').disabled = !(one && one[6] > 1);
+    $('tSplit').disabled = !(one && one[6] > 1); const kind = L.every(s => s[2] === L[0][2]) ? L[0][2] : '', plain = !['boat', 'wagon', 'scout'].includes(kind); for (const i of ['tSplit', 'tMerge', 'tForm']) $(i).classList.toggle('hidden', !plain);
+    const x = $('tExtra'), load = L.reduce((a, s) => a + (s[2] === 'boat' ? s[13] || 0 : 0), 0), auto = kind === 'scout' && L.every(s => s[13]); x.classList.toggle('hidden', plain || kind === 'boat' && !load); x.classList.toggle('primary', !auto); const tx = kind === 'scout' ? (auto ? T('👁 Exploring by itself: stop', '👁 Meninjau sendiri: henti') : T('👁 Explore by itself', '👁 Tinjau sendiri')) : kind === 'wagon' ? T('🏰 Build the town here', '🏰 Bina kota di sini') : T('⬇ Everybody out', '⬇ Turunkan semua') + ` (${load}/${BOAT_CAP * L.length})`; if (x.textContent !== tx) x.textContent = tx;
+    x.onclick = () => { play('order'); this.send({ type: kind === 'scout' ? 'auto' : kind === 'wagon' ? 'unpack' : 'unload', sq: this.sel, on: !auto }); if (kind === 'wagon') { const w = this.settleWhy(L[0][3]); if (w) this.toast(w, true); else this.select([]); } };
   }
   toast(text, bad = false) { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.innerHTML = text; const t = $('toasts'); t.appendChild(d); while (t.children.length > 3) t.firstChild.remove(); setTimeout(() => d.remove(), 3300); }
   nextTip() {
@@ -224,7 +246,7 @@ export class Game {
       audioUnlock(); if (e.button === 1) e.preventDefault(); cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) {
         start = { x: e.clientX, y: e.clientY, t: performance.now(), btn: e.button }; mode = null; panFrom = this.R.groundAt(e.clientX, e.clientY);
-        const hex = this.R.pickHex(e.clientX, e.clientY); const sq = hex >= 0 && this.snap ? this.snap.s.find(s => s[3] === hex && s[1] === this.me_id) : null;
+        const hex = this.R.pickHex(e.clientX, e.clientY); const sq = hex >= 0 && this.snap ? this.on.find(s => s[3] === hex && s[1] === this.me_id) : null;
         dragSq = sq && e.button === 0 && !e.altKey ? sq : null;
       } else if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: this.R.dist, ang: Math.atan2(b.y - a.y, b.x - a.x) }; mode = 'pinch'; }
     });
@@ -247,12 +269,12 @@ export class Game {
       const hex = this.R.pickHex(e.clientX, e.clientY);
       if (mode === 'split' && dragSq && hex >= 0 && hex !== dragSq[3]) {
         this.R.setBuildHighlight(this.buildType ? this.validHexes(this.buildType) : null);
-        const other = this.snap.s.find(s => s[3] === hex);
+        const other = this.on.find(s => s[3] === hex);
         if (other && other[1] === this.me_id && other[2] === dragSq[2]) { this.send({ type: 'order', sq: [dragSq[0]], hex }); play('order'); this.toast(T('Merging squads', 'Menggabungkan pasukan')); }
         else if (dragSq[6] > 1 && this.map.nb(dragSq[3]).includes(hex)) this.openSplit(dragSq, hex);
         else { this.select([dragSq[0]]); this.order(hex); }
       } else if (!mode && moved < 10) {
-        if (start.btn === 2) { if (hex >= 0 && this.sel.length) this.order(hex); }
+        if (start.btn === 2) { if (hex >= 0 && this.sel.length) this.order(hex); else if (hex >= 0 && this.selB && this.snap) { const b = this.bld(this.selB); if (b && b[5] >= 100 && TRAINS[b[1]]) this.putFlag(b[0], hex); } }
         else this.tap(hex, e.clientX, e.clientY, e.pointerType === 'touch');
       }
       start = null; mode = null; dragSq = null;
@@ -261,10 +283,11 @@ export class Game {
   }
   tap(hex, x = -1, y = -1, touch = false) {
     if (hex < 0 || !this.snap) return;
+    if (this.flagB) { this.putFlag(this.flagB, hex); return; } if (this.selB && !this.panelKind) { this.selB = 0; this.R.selBuilding = 0; }
     if (!this.buildType && !this.sel.length && x >= 0) { const w = this.R.life.pick(x, y, touch); if (w) { this.selectWorker(w); play('click'); return; } }
     if (this.buildType === 'kubu') { // walls go on the grid lines
       const all = this.validEdges(), q = x >= 0 ? this.R.pickEdge(x, y, all) : null; if (!q) { this.toast(T('Tap a green line inside your borders', 'Tekan garisan hijau dalam sempadan anda'), true); return; }
-      if (!canPay(this.me.res, BUILDINGS.kubu.cost)) { this.toast(noRes(), true); return; }
+      if (!canPay(this.me.res, BUILDINGS.kubu.cost)) { this.needMore(BUILDINGS.kubu.cost); return; }
       this.send({ type: 'build', b: 'kubu', hex: q[0], n: q[1] }); this.R.setBuildHighlight(all.filter(e => e !== q)); return;
     }
     const wall = x >= 0 && !this.buildType ? this.R.pickWall(x, y, touch) : null;
@@ -274,14 +297,16 @@ export class Game {
       if (!this.sel.length && mineW) { this.selectBuilding(wall[0]); play('click'); return; }
     }
     if (this.buildType) {
+      const cost = buildCostFor(this.kingdom(), this.buildType, this.countMine(this.buildType)); if (!canPay(this.me.res, cost)) { this.needMore(cost); return; }
       if (this.validHexes(this.buildType).includes(hex)) {
         this.send({ type: 'build', b: this.buildType, hex }); this.R.pingTarget(hex, 0x7dff9a);
         if (this.buildType !== 'rumah') this.exitBuild(); else this.R.setBuildHighlight(this.validHexes(this.buildType).filter(h => h !== hex));
       } else this.toast(this.buildWhy(this.buildType, hex), true);
       return;
     }
-    const sq = this.snap.s.find(s => s[3] === hex && (s[1] === this.me_id || this.R.seen(hex)));
+    const sq = this.on.find(s => s[3] === hex && (s[1] === this.me_id || this.R.seen(hex)));
     const b = this.snap.b.find(x => x[3] === hex && x[10] === undefined);
+    if (sq && sq[1] === this.me_id && sq[2] === 'boat' && !this.sel.includes(sq[0]) && this.sel.some(id => { const s = this.squad(id); return s && s[8] !== 'in' && !['boat', 'ship'].includes(s[2]); })) { this.order(hex); this.toast(T('They go to the boat. Then tap the boat and tap the land you want', 'Mereka pergi ke bot. Kemudian tekan bot dan tekan daratan tujuan')); return; }
     if (sq && sq[1] === this.me_id && !this.sel.includes(sq[0])) { this.select([sq[0]]); play('click'); return; }
     if (sq && sq[1] === this.me_id && this.sel.includes(sq[0])) { if (b && b[2] === this.me_id) { this.selectBuilding(b[0]); play('click'); } else { this.select([]); } return; }
     if (this.sel.length) { this.order(hex); return; }
@@ -292,9 +317,17 @@ export class Game {
   }
   order(hex) {
     if (!this.sel.length) return;
-    const enemy = this.snap.s.find(s => s[3] === hex && s[1] !== this.me_id && this.meta.players[s[1]].team !== this.meta.players[this.me_id].team) || this.snap.b.find(b => b[3] === hex && b[10] === undefined && this.meta.players[b[2]].team !== this.meta.players[this.me_id].team);
+    const enemy = this.on.find(s => s[3] === hex && s[1] !== this.me_id && this.meta.players[s[1]].team !== this.meta.players[this.me_id].team) || this.snap.b.find(b => b[3] === hex && b[10] === undefined && this.meta.players[b[2]].team !== this.meta.players[this.me_id].team);
     this.send({ type: 'order', sq: this.sel.slice(), hex }); this.R.pingTarget(hex, enemy ? 0xff5a4a : 0xffe066); play('order');
     this.select([]); // order given: free the finger, tap the squad or banner again to give a new order
+  }
+  // the flag of a training building: new soldiers go there
+  enterFlag(id) { this.flagB = id; this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); this.flagText(); $('buildBar').classList.remove('hidden'); }
+  flagText() { $('buildBarText').textContent = T('Tap where new soldiers should go', 'Tekan tempat askar baharu perlu pergi'); }
+  putFlag(id, hex) {
+    const b = this.bld(id), m = this.map; if (!b) { this.exitFlag(); return; } const sea = b[1] === 'jeti' || b[1] === 'pelabuhan';
+    if (!(m.comp[hex] >= 0) || m.isWater(hex) !== sea || this.snap.b.some(x => x[3] === hex && x[10] === undefined)) { this.toast(sea ? T('Put this flag on the water', 'Letak bendera ini di atas air') : T('Pick free land for the flag', 'Pilih tanah kosong untuk bendera'), true); return; }
+    this.send({ type: 'rally', b: id, hex }); this.R.pingTarget(hex, 0xffe066); play('order'); if (this.flagB) { this.exitFlag(); this.toast(T('Flag is down. New soldiers go there', 'Bendera diletakkan. Askar baharu pergi ke sana')); }
   }
   openSplit(sq, hex) {
     this.splitDlg = { id: sq[0], hex, n: sq[6] };
@@ -311,7 +344,7 @@ export class Game {
 
   // ---------- panels ----------
   openPanel(kind, html) { this.panelKind = kind; $('panelBody').innerHTML = html; $('panel').classList.remove('hidden'); document.body.classList.add('panel-open'); }
-  closePanel() { this.panelKind = null; this.R.life.selW = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); if (this.buildType) this.exitBuild(); if (this.selB) { this.selB = 0; this.R.selBuilding = 0; } }
+  closePanel() { this.panelKind = null; if (this.flagB) this.exitFlag(); this.R.life.selW = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); if (this.buildType) this.exitBuild(); if (this.selB) { this.selB = 0; this.R.selBuilding = 0; } }
   refreshPanelSoon() { const now = performance.now(); if (now - (this._lastPanel || 0) < 500) return; this._lastPanel = now; this.refreshPanel(); }
   refreshPanel() { if (this.panelKind === 'building') this.openBuildingPanel(true); else if (this.panelKind === 'worker') this.openWorkerPanel(); else if (this.panelKind === 'research') this.openResearch(true); else if (this.panelKind === 'build') this.openBuild(true); }
   bindPanel(handlers) { $('panelBody').querySelectorAll('[data-act]').forEach(el => el.onclick = (e) => { e.stopPropagation(); audioUnlock(); const fn = handlers[el.dataset.act]; if (fn) fn(el.dataset); play('click'); }); }
@@ -340,13 +373,14 @@ export class Game {
     }
     const trains = TRAINS[type] || [];
     if (built >= 100 && trains.length) {
+      const flag = (this.snap.f || []).some(f => f[0] === id); h += `<div class="row"><button data-act="flag" class="small ${flag ? '' : 'primary'}">🚩 ${flag ? T('Move the flag', 'Alih bendera') : T('Put the flag down', 'Letak bendera')}</button>${flag ? `<button data-act="noflag" class="small ghost">${T('Remove flag', 'Buang bendera')}</button>` : ''}<span class="tiny auto">${flag ? T('new soldiers go to the flag', 'askar baharu pergi ke bendera') : T('choose where new soldiers go', 'pilih tempat askar baharu pergi')}</span></div>`;
       h += '<div class="row">';
       for (const u of trains) {
         const c = unitCost(k, u, me.age); const why = this.trainWhy(b, u);
         const st = u === 'rakyat' ? null : unitStats(k, u); const single = st && (st.max || st.maxSquad === 1);
         const big = u === 'rakyat' ? 5 : (st.maxSquad && st.maxSquad < 5 ? st.maxSquad : 5);
         h += `<div class="card ${why ? 'locked' : ''}"><div class="t">${unitName(k, u)}</div><div class="d">${st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina')}</div><div class="cost">${costHtml(c, me.res)}<span class="tiny">${T('each', 'seorang')}</span></div>${why ? `<div class="why">${why}</div>` : ''}
-          <div class="btns"><button data-act="train" data-u="${u}" data-n="1" ${why ? 'disabled' : ''}>×1</button>${single ? '' : `<button data-act="train" data-u="${u}" data-n="${big}" ${why || !canPay(me.res, c, big) ? 'disabled' : ''}>×${big}</button>`}</div></div>`;
+          <div class="btns">${[1, big].slice(0, single ? 1 : 2).map(n => { const poor = !canPay(me.res, c, n); return `<button data-act="train" data-u="${u}" data-n="${n}" class="${poor ? 'poor' : ''}" ${why && !poor ? 'disabled' : ''}>×${n}</button>`; }).join('')}</div></div>`;
       }
       h += '</div>';
       if (queue.length) h += '<div class="row">' + queue.map(([u, n], i) => `<span class="q">${n} ${unitName(k, u)}${i === 0 ? ` ${Math.round(qp * 100)}%` : ''}<button data-act="cancel" data-k="${i}" aria-label="Cancel">×</button></span>`).join('') + '</div>';
@@ -363,7 +397,8 @@ export class Game {
     this.bindPanel({
       wm: () => this.send({ type: 'workers', b: id, d: -1 }), wp: () => this.send({ type: 'workers', b: id, d: 1 }),
       auto: (d) => this.send({ type: 'autoW', on: !me.autoW }),
-      train: (d) => this.send({ type: 'train', b: id, u: d.u, n: +d.n }), cancel: (d) => this.send({ type: 'cancel', b: id, k: +d.k }),
+      flag: () => this.enterFlag(id), noflag: () => this.send({ type: 'rally', b: id, hex: -1 }),
+      train: (d) => { const c = unitCost(k, d.u, this.me.age); if (canPay(this.me.res, c, +d.n)) this.send({ type: 'train', b: id, u: d.u, n: +d.n }); else this.needMore(c, +d.n); }, cancel: (d) => this.send({ type: 'cancel', b: id, k: +d.k }),
       repair: () => this.send({ type: 'repair', b: id }), repairAll: () => this.send({ type: 'repair', all: true }), trade: (d) => this.send({ type: 'trade', kind: d.k }),
       gate: (d) => this.send({ type: 'gate', b: id, to: d.to }),
       demolish: () => this.demolish(id),
@@ -380,7 +415,7 @@ export class Game {
   }
   unitLine(u) {
     const s = unitStats(this.kingdom(), u);
-    const beats = { spear: T('beats cavalry', 'kalahkan berkuda'), cavalry: T('beats archers', 'kalahkan pemanah'), archer: T('beats spears, range 2', 'kalahkan tombak, jarak 2'), siege: T('x4 against buildings', 'x4 pada bangunan'), sword: T('good at everything', 'serba boleh'), ship: T('on water', 'di air'), scout: T('sees far', 'nampak jauh'), hero: T('one at a time', 'satu sahaja'), mecha: T('one at a time', 'satu sahaja') }[s.cls] || '';
+    const beats = { spear: T('beats cavalry', 'kalahkan berkuda'), cavalry: T('beats archers', 'kalahkan pemanah'), archer: T('beats spears, range 2', 'kalahkan tombak, jarak 2'), siege: T('x4 against buildings', 'x4 pada bangunan'), sword: T('good at everything', 'serba boleh'), ship: T('on water', 'di air'), boat: T('carries 4 squads over water', 'bawa 4 pasukan menyeberang air'), scout: T('explores by itself', 'meninjau sendiri'), hero: T('one at a time', 'satu sahaja'), mecha: T('one at a time', 'satu sahaja') }[s.cls] || '';
     return beats;
   }
   trainWhy(b, u) {
@@ -390,11 +425,11 @@ export class Game {
       const st = unitStats(k, u);
       if ((u === 'hero' || u === 'siege') && me.research.mil < 2) return T('Needs ', 'Perlu ') + resLine('mil').name + ' 2';
       if (u === 'mecha' && (me.age < 3 || me.research.mil < 3)) return T('Needs ', 'Perlu ') + ageName(3) + ' + ' + resLine('mil').name + ' 3';
-      if (st.max) { const have = this.snap.s.filter(s => s[1] === this.me_id && s[2] === u).length + this.snap.b.filter(x => x[2] === this.me_id).reduce((a, x) => a + x[7].filter(q => q[0] === u).length, 0); if (have >= st.max) return T('Only one at a time', 'Satu sahaja pada satu masa'); }
+      if (st.max) { const have = this.snap.s.filter(s => s[1] === this.me_id && s[2] === u).length + this.snap.b.filter(x => x[2] === this.me_id).reduce((a, x) => a + x[7].filter(q => q[0] === u).length, 0); if (have >= st.max) return st.max > 1 ? T('You have all ', 'Sudah ada ') + st.max : T('Only one at a time', 'Satu sahaja pada satu masa'); }
     }
     const popPer = u === 'rakyat' ? 1 : (unitStats(k, u).pop || 1);
     if (me.pop + popPer > me.cap) return T('Build more houses', 'Bina lebih banyak rumah');
-    if (!canPay(me.res, unitCost(k, u, me.age))) return noRes();
+    if (!canPay(me.res, unitCost(k, u, me.age))) return noRes(me.res, unitCost(k, u, me.age));
     return null;
   }
 
@@ -409,11 +444,11 @@ export class Game {
     }
     h += '</div>';
     this.openPanel('build', h);
-    this.bindPanel({ pick: (d) => { const why = this.lockWhy(d.t); if (why) { this.toast(why, true); return; } this.enterBuild(d.t); } });
+    this.bindPanel({ pick: (d) => { const why = this.lockWhy(d.t); if (why) { const c = buildCostFor(k, d.t, this.countMine(d.t)); if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(c); else this.toast(why, true); return; } this.enterBuild(d.t); } });
   }
   buildLine(t) {
     const d = BUILDINGS[t], pop = d.pop ? `+${d.pop} ${T('population', 'penduduk')} · ` : '', makes = d.prod ? T('makes ', 'hasil ') + resName(Object.keys(d.prod)[0]).toLowerCase() + ' · ' : '';
-    const what = { balai: T('Start here! Unlocks upgrades and new ages', 'Mula di sini! Buka naik taraf dan zaman baharu'), berek: T('trains swordsmen and spearmen', 'latih askar pedang dan tombak'), panah: T('trains archers', 'latih pemanah'), kandang: T('trains cavalry', 'latih askar berkuda'), pandai: T('trains siege, army +10% attack', 'latih jentera, tentera +10% serangan'), pasar: T('gold and trading', 'emas dan dagangan'), kota: T('more land', 'tambah wilayah'), menara: T('sees far and shoots', 'nampak jauh dan memanah'), kubu: T('on the grid lines, tap one to make a gate', 'di garisan petak, tekan untuk jadikan pintu'), wonder: T('hold it to win', 'pertahankan untuk menang') }[t];
+    const what = { balai: T('Start here! Unlocks upgrades and new ages', 'Mula di sini! Buka naik taraf dan zaman baharu'), berek: T('trains swordsmen and spearmen', 'latih askar pedang dan tombak'), panah: T('trains archers', 'latih pemanah'), kandang: T('trains cavalry', 'latih askar berkuda'), pandai: T('trains siege, army +10% attack', 'latih jentera, tentera +10% serangan'), pasar: T('gold and trading', 'emas dan dagangan'), kota: T('more land, also far from home: a wagon goes there and builds it', 'tambah wilayah, juga jauh dari rumah: gerabak pergi dan membinanya'), menara: T('sees far and shoots', 'nampak jauh dan memanah'), kubu: T('on the grid lines, tap one to make a gate', 'di garisan petak, tekan untuk jadikan pintu'), wonder: T('hold it to win', 'pertahankan untuk menang') }[t];
     const on = d.deposit ? T('on hills with ', 'di bukit ada ') + resName(d.deposit).toLowerCase() : d.coast ? T('beside water', 'tepi air') : t === 'kubu' ? '' : T('on ', 'di ') + (d.on.includes('plains') ? ['plains'] : d.on).map(terrName).join('/');
     return pop + makes + [what, on].filter(Boolean).join(' · ');
   }
@@ -424,15 +459,21 @@ export class Game {
     this.buildText();
     $('buildBar').classList.remove('hidden');
   }
-  exitBuild() { this.buildType = null; this.R.setBuildHighlight(null); $('buildBar').classList.add('hidden'); }
-  countMine(t) { return this.snap.b.filter(b => b[2] === this.me_id && b[1] === t).length; }
+  exitBuild() { if (this.flagB) this.exitFlag(); this.buildType = null; this.R.setBuildHighlight(null); $('buildBar').classList.add('hidden'); }
+  countMine(t) { return this.snap.b.filter(b => b[2] === this.me_id && b[1] === t).length + (t === 'kota' ? this.mySquads().filter(s => s[2] === 'wagon').length : 0); }
+  // why a town cannot stand here (null = it can)
+  settleWhy(i) {
+    const m = this.map, o = this.R.owner[i]; if (!this.R.explored[i]) return T('Explore this place first', 'Terokai tempat ini dahulu'); if (o >= 0 && o !== this.me_id) return T('This land belongs to somebody', 'Tanah ini milik orang lain');
+    if (this.snap.b.some(b => b[3] === i && b[10] === undefined)) return T('This hex already has a building', 'Petak ini sudah ada bangunan'); if (m.ramps.has(i) || !BUILDINGS.kota.on.includes(m.terrain[i]) || m.deposit[i]) return T('A town needs flat open land', 'Kota perlukan tanah rata yang lapang');
+    if (this.snap.b.some(b => BUILDINGS[b[1]].city && m.dist(b[3], i) < 4)) return T('Too close to another town', 'Terlalu dekat dengan kota lain'); return null;
+  }
   lockWhy(t) {
     const def = BUILDINGS[t]; const me = this.me;
     if (def.req) for (const k in def.req) if (me.research[k] < def.req[k]) return `${T('Needs', 'Perlu')} ${resLine(k).name} ${def.req[k]}`;
     if (def.minAge && me.age < def.minAge) return T('Needs the ', 'Perlu ') + ageName(def.minAge);
     if (def.max && this.countMine(t) >= def.max) return T('You have one already', 'Sudah ada satu');
     if (t === 'kota' && this.countMine('kota') >= me.research.civic) return T('Upgrade Civic for more towns', 'Naik taraf Pentadbiran untuk lebih kota');
-    if (!canPay(me.res, buildCostFor(this.kingdom(), t, this.countMine(t)))) return noRes();
+    const c = buildCostFor(this.kingdom(), t, this.countMine(t)); if (!canPay(me.res, c)) return noRes(me.res, c);
     return null;
   }
   validEdges() {
@@ -446,19 +487,18 @@ export class Game {
     const def = BUILDINGS[t]; const owner = this.R.owner;
     const bOcc = new Set(this.snap.b.filter(b => b[10] === undefined).map(b => b[3]));
     const enemyOcc = new Set(this.snap.s.filter(s => this.meta.players[s[1]].team !== this.meta.players[this.me_id].team).map(s => s[3]));
-    const cities = this.snap.b.filter(b => BUILDINGS[b[1]].city).map(b => b[3]);
+    if (t === 'kota') { for (let i = 0; i < m.n; i++) if (!enemyOcc.has(i) && this.settleWhy(i) === null) out.push(i); return out; }
     for (let i = 0; i < m.n; i++) {
       if (owner[i] !== this.me_id || bOcc.has(i) || enemyOcc.has(i)) continue;
       if (!def.on.includes(m.terrain[i]) || m.ramps.has(i)) continue;
       if (def.deposit ? m.deposit[i] !== def.deposit : m.high(i) && m.deposit[i]) continue;
       if (def.coast && !m.coastal(i)) continue;
-      if (t === 'kota' && cities.some(c => m.dist(c, i) < 3)) continue;
       out.push(i);
     }
     return out;
   }
   buildWhy(t, hex) {
-    const m = this.map; const def = BUILDINGS[t];
+    const m = this.map; const def = BUILDINGS[t]; if (t === 'kota') return this.settleWhy(hex) || T('Cannot build here', 'Tidak boleh bina di sini');
     if (this.R.owner[hex] !== this.me_id) return T('Build inside your borders', 'Bina dalam sempadan anda');
     if (this.snap.b.some(b => b[3] === hex && b[10] === undefined)) return T('This hex already has a building', 'Petak ini sudah ada bangunan');
     if (m.ramps.has(hex)) return T('Keep the ramp free: it is the way up the hill', 'Biarkan cerun kosong: itu jalan naik ke bukit');
@@ -466,7 +506,6 @@ export class Game {
     if (!def.on.includes(m.terrain[hex])) return ['forest', 'jungle'].includes(m.terrain[hex]) ? T('Trees are only for the lumber camp', 'Hutan hanya untuk Kem Kayu') : `${bldName(this.kingdom(), t)}: ${this.buildLine(t)}`;
     if (def.deposit && m.deposit[hex] !== def.deposit) return T('Needs hills with ', 'Perlu bukit ada ') + resName(def.deposit).toLowerCase();
     if (def.coast) return T('Must be beside water', 'Mesti di tepi air');
-    if (t === 'kota') return T('Too close to another town', 'Terlalu dekat dengan kota lain');
     return T('Cannot build here', 'Tidak boleh bina di sini');
   }
 
@@ -475,7 +514,7 @@ export class Game {
     const me = this.me; if (!me || me.age >= 3) return T('Top age', 'Zaman akhir'); if (me.ageUp >= 0) return T('On the way to the next age', 'Sedang naik zaman'); if (me.researching) return T('Finish the upgrade first', 'Siapkan naik taraf dahulu');
     const need = me.age + 1; const have = RESEARCH_IDS.filter(k => me.research[k] >= need).length;
     if (have < 2) return T(`Upgrade 2 of the 4 above to level ${need} (${have}/2 done)`, `Naik taraf 2 daripada 4 di atas ke tahap ${need} (${have}/2 siap)`);
-    if (!canPay(me.res, AGE_UP[me.age].cost)) return noRes();
+    if (!canPay(me.res, AGE_UP[me.age].cost)) return noRes(me.res, AGE_UP[me.age].cost);
     return true;
   }
   // why a line cannot be upgraded now (null = it can)
@@ -483,7 +522,7 @@ export class Game {
     const me = this.me, next = me.research[k] + 1; if (!this.snap.b.some(b => b[2] === this.me_id && b[1] === 'balai' && b[5] >= 100)) return T('Build a Hall of learning first', 'Bina Balai Ilmu dahulu');
     if (next > 3) return T('All done', 'Semua siap'); if (next > me.age + 1) return T('Needs the next age', 'Perlu zaman seterusnya');
     if (me.researching) return me.researching[0] === k ? T('Upgrading ', 'Sedang naik taraf ') + Math.round(me.researching[1] * 100) + '%' : T('Busy with another upgrade', 'Sedang buat naik taraf lain');
-    if (me.ageUp >= 0) return T('On the way to the next age', 'Sedang naik zaman'); return canPay(me.res, researchCost(next)) ? null : noRes();
+    if (me.ageUp >= 0) return T('On the way to the next age', 'Sedang naik zaman'); return canPay(me.res, researchCost(next)) ? null : noRes(me.res, researchCost(next));
   }
   openResearch(refresh) {
     if (!refresh && this.panelKind === 'research') { this.closePanel(); return; }
@@ -506,13 +545,13 @@ export class Game {
     const cv = $('minimap'); const ctx = cv.getContext('2d'); const W = cv.width, H = cv.height; const m = this.map;
     const [x0, z0, x1, z1] = this.R.bounds; const sx = W / (x1 - x0 + 1.8), sz = H / (z1 - z0 + 1.6);
     if (!this._mmBase || this._mmVer !== this.R._fogVer) {
-      ctx.fillStyle = '#0d1a22'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#2a3036'; ctx.fillRect(0, 0, W, H);
       const col = { plains: '#7aa846', forest: '#4f8436', jungle: '#3f7a32', hills: '#9a9266', mountain: '#7a786e', shallow: '#5aa0b8', sea: '#1f5a80' };
       for (let i = 0; i < m.n; i++) {
         const [x, z] = m.world(i); const px = (x - x0 + 0.9) * sx, pz = (z - z0 + 0.8) * sz;
         if (!this.R.explored[i] && !this.R.meta.spectate) { ctx.fillStyle = '#2a3036'; }
         else { const o = this.R.owner[i]; ctx.fillStyle = o >= 0 ? this.meta.players[o].color : col[m.terrain[i]]; if (o >= 0) ctx.globalAlpha = 0.75; }
-        ctx.fillRect(px - sx * 0.55, pz - sz * 0.55, sx * 1.1 + 0.5, sz * 1.1 + 0.5); ctx.globalAlpha = 1;
+        ctx.fillRect(px - sx * 0.9, pz - sz * 0.78, sx * 1.8 + 0.6, sz * 1.56 + 0.6); ctx.globalAlpha = 1;
       }
       this._mmBase = ctx.getImageData(0, 0, W, H); this._mmVer = this.R._fogVer; this._mmT = performance.now();
     } else ctx.putImageData(this._mmBase, 0, 0);
@@ -520,11 +559,11 @@ export class Game {
     for (const s of this.snap.s) {
       if (!this.R.allies.has(s[1]) && !this.R.seen(s[3])) continue;
       const [x, z] = m.world(s[3]); ctx.fillStyle = s[1] === this.me_id ? '#ffffff' : this.meta.players[s[1]].color;
-      ctx.fillRect((x - x0 + 0.9) * sx - 1.5, (z - z0 + 0.8) * sz - 1.5, 3, 3);
+      ctx.fillRect((x - x0 + 0.9) * sx - 3, (z - z0 + 0.8) * sz - 3, 6, 6);
     }
     // camera box
     const Wv = window.innerWidth, Hv = window.innerHeight; const cs = [[0, 0], [Wv, 0], [Wv, Hv], [0, Hv]].map(([a, b]) => this.R.groundAt(a, b));
-    if (cs.every(Boolean)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); cs.forEach((c, i) => { const X = (c.x - x0 + 0.9) * sx, Z = (c.z - z0 + 0.8) * sz; i ? ctx.lineTo(X, Z) : ctx.moveTo(X, Z); }); ctx.closePath(); ctx.stroke(); }
+    if (cs.every(Boolean)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); cs.forEach((c, i) => { const X = (c.x - x0 + 0.9) * sx, Z = (c.z - z0 + 0.8) * sz; i ? ctx.lineTo(X, Z) : ctx.moveTo(X, Z); }); ctx.closePath(); ctx.stroke(); }
     const needle = $('camN').firstElementChild; if (needle) needle.style.transform = `rotate(${this.R.yaw}rad)`;
   }
 

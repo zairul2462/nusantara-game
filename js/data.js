@@ -26,7 +26,7 @@ export const terrName = t => P(TERR_N[t]);
 
 export const TERRAIN = {
   sea:      { name: 'Laut', en: 'Sea', water: true, pass: false, cost: 1 },
-  shallow:  { name: 'Sungai', en: 'River ford', water: true, pass: true, cost: 2 },
+  shallow:  { name: 'Sungai', en: 'River', water: true, pass: false, cost: 1 }, // soldiers need a land crossing or a boat
   plains:   { name: 'Padang', en: 'Plains', pass: true, cost: 1 },
   forest:   { name: 'Hutan', en: 'Forest', pass: true, cost: 1.5 },
   jungle:   { name: 'Rimba', en: 'Jungle', pass: true, cost: 1.5 },
@@ -45,11 +45,14 @@ export const UNITS = {
   cavalry: { cls: 'cavalry', hp: 14, atk: 1.3, range: 1, speed: 1.4, sight: 3, pop: 1, cost: { food: 25, gold: 15 }, time: 1.8, at: 'kandang' },
   siege:   { cls: 'siege', hp: 30, atk: 2.5, range: 2, speed: 0.45, sight: 2, pop: 2, cost: { wood: 60, iron: 30 }, time: 6, at: 'pandai', maxSquad: 5 },
   ship:    { cls: 'ship', hp: 40, atk: 2.0, range: 2, speed: 1.2, sight: 3, pop: 2, cost: { wood: 80, gold: 30 }, time: 7, at: 'pelabuhan', maxSquad: 5, naval: true },
+  boat:    { cls: 'boat', hp: 90, atk: 0, range: 0, speed: 1.3, sight: 3, pop: 1, cost: { wood: 70 }, time: 8, at: 'jeti', max: 4, maxSquad: 1, naval: true }, // carries BOAT_CAP squads
+  wagon:   { cls: 'wagon', hp: 140, atk: 0, range: 0, speed: 0.75, sight: 2, pop: 1, cost: {}, time: 0, maxSquad: 1 }, // unpacks into a town
   hero:    { cls: 'hero', hp: 160, atk: 9, range: 1, speed: 1.0, sight: 3, pop: 3, cost: { food: 200, gold: 300 }, time: 20, at: 'istana', max: 1, maxSquad: 1 },
   mecha:   { cls: 'mecha', hp: 500, atk: 16, range: 2, speed: 0.6, sight: 3, pop: 8, cost: { iron: 340, gold: 380 }, time: 30, at: 'pandai', max: 1, maxSquad: 1 },
 };
 export const MAX_SQUAD = 25;
-export const SQUAD_TYPES = ['sword', 'spear', 'archer', 'cavalry', 'siege', 'ship', 'scout', 'hero', 'mecha'];
+export const BOAT_CAP = 4;
+export const SQUAD_TYPES = ['sword', 'spear', 'archer', 'cavalry', 'siege', 'ship', 'scout', 'hero', 'mecha', 'boat', 'wagon'];
 
 // attacker cls -> defender cls -> multiplier
 export function counterMult(a, d) {
@@ -88,7 +91,7 @@ export const BUILD_ORDER = ['rumah', 'sawah', 'kayu', 'emas', 'jeti', 'balai', '
 // what each building trains
 export const TRAINS = {
   istana: ['rakyat', 'scout', 'hero'], kota: ['rakyat'], berek: ['sword', 'spear'], panah: ['archer'],
-  kandang: ['cavalry'], pandai: ['siege', 'mecha'], pelabuhan: ['ship'],
+  kandang: ['cavalry'], pandai: ['siege', 'mecha'], jeti: ['boat'], pelabuhan: ['boat', 'ship'],
 };
 export const RAKYAT = { cost: { food: 30 }, time: 2.5, pop: 1 };
 
@@ -110,7 +113,7 @@ export function researchCost(level) { // level being researched: 1..3
 export function researchTime(level) { return 15 + 10 * level; }
 
 // ---------- kingdoms ----------
-const UNIT_N = { sword: ['Swordsmen', 'Askar pedang'], spear: ['Spearmen', 'Askar tombak'], archer: ['Archers', 'Pemanah'], cavalry: ['Cavalry', 'Askar berkuda'], siege: ['Siege', 'Jentera kepung'], ship: ['Warship', 'Kapal perang'], scout: ['Scout', 'Peninjau'], hero: ['Hero', 'Wira'], mecha: ['Giant robot', 'Robot gergasi'], rakyat: ['Villager', 'Rakyat'] };
+const UNIT_N = { sword: ['Swordsmen', 'Askar pedang'], spear: ['Spearmen', 'Askar tombak'], archer: ['Archers', 'Pemanah'], cavalry: ['Cavalry', 'Askar berkuda'], siege: ['Siege', 'Jentera kepung'], ship: ['Warship', 'Kapal perang'], scout: ['Scout', 'Peninjau'], boat: ['Transport boat', 'Bot pengangkut'], wagon: ['Town wagon', 'Gerabak kota'], hero: ['Hero', 'Wira'], mecha: ['Giant robot', 'Robot gergasi'], rakyat: ['Villager', 'Rakyat'] };
 
 // text pairs are [English, Bahasa Melayu]
 export const KINGDOMS = {
@@ -162,7 +165,20 @@ export const PLAYER_COLORS = ['#f2c230', '#d23a2e', '#3a5fc8', '#3fae4a', '#9b4f
 export const MATCH_SECONDS = 20 * 60;
 export const WONDER_HOLD = 180;
 
-export function mapSizeFor(players) {
+export const SIZES = { small: ['Small', 'Kecil'], medium: ['Medium', 'Sederhana'], large: ['Large', 'Besar'], huge: ['Huge', 'Sangat besar'] };
+export const sizeName = k => P(SIZES[k]);
+export const MAPS = {
+  padang: { name: ['Green Plains', 'Padang Hijau'], line: ['Open land. Easy to build and to fight.', 'Tanah lapang. Mudah membina dan berperang.'] },
+  sungai: { name: ['Great River', 'Sungai Besar'], line: ['Rivers between the kingdoms. Hold the crossings.', 'Sungai memisahkan kerajaan. Kawal laluan darat.'] },
+  gunung: { name: ['Mountain Pass', 'Lembah Gunung'], line: ['Mountains with a few narrow passes.', 'Gunung dengan beberapa laluan sempit.'] },
+  pulau: { name: ['Islands', 'Kepulauan'], line: ['Every kingdom has an island. Build boats to attack.', 'Setiap kerajaan ada pulau. Bina bot untuk menyerang.'] },
+  rimba: { name: ['Deep Jungle', 'Rimba Tebal'], line: ['Trees everywhere and a lake in the middle.', 'Hutan di merata tempat dan tasik di tengah.'] },
+};
+export const MAP_IDS = Object.keys(MAPS);
+export const mapName = k => P(MAPS[k].name), mapLine = k => P(MAPS[k].line);
+
+export function mapSizeFor(players, size) {
+  const want = { small: 260, medium: 480, large: 900, huge: 1536 }[size]; if (want) return Math.max(want, players * 105); // enough room for everybody
   // 3x bigger maps (user, 2026-12-24): more room to move
   if (players <= 2) return 384;
   if (players <= 3) return 576;

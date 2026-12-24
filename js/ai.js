@@ -1,5 +1,5 @@
 // AI kingdoms. Run inside the host simulation and act only through sim.command().
-import { BUILDINGS, RESEARCH_IDS, AGE_UP, MAX_SQUAD } from './data.js';
+import { BUILDINGS, RESEARCH_IDS, AGE_UP, MAX_SQUAD, UNITS, BOAT_CAP } from './data.js';
 
 const LEVELS = {
   easy:   { think: 3.0, rakyat: [14, 20, 26, 30], attackAt: 45, firstAttack: 600, army: 0.55, mix: false },
@@ -156,10 +156,8 @@ class AI {
   }
   manageArmy(threat) {
     const sim = this.sim, m = sim.map, L = this.L; const home = this.istana();
-    const army = this.squads().filter(s => s.type !== 'scout');
-    const scouts = this.squads().filter(s => s.type === 'scout');
-    // scouts wander
-    for (const sc of scouts) if (!sc.path.length) { const t = Math.floor(Math.random() * m.n); if (m.passLand(t)) this.cmd({ type: 'order', sq: [sc.id], hex: t }); }
+    const army = this.squads().filter(s => UNITS[s.type].atk > 0 && s.type !== 'scout' && s.type !== 'ship');
+    for (const w of this.squads()) if (w.type === 'wagon' && w.cmd.k === 'idle' && !w.in) { const h = this.townSpot(w.hex); if (h >= 0) sim.settle(w, h); } // try another place
     // merge small idle squads at home
     const idleHome = army.filter(s => s.cmd.k === 'idle' && !s.path.length && m.dist(s.hex, home.hex) <= 4);
     for (const s of idleHome) {
@@ -186,7 +184,7 @@ class AI {
         this.target = nt.id;
         this.cmd({ type: 'order', sq: alive.map(s => s.id), hex: nt.hex });
       } else {
-        const idle = alive.filter(s => s.cmd.k === 'idle' && !s.fight);
+        const idle = alive.filter(s => s.cmd.k === 'idle' && !s.fight && !s.in);
         if (idle.length) this.cmd({ type: 'order', sq: idle.map(s => s.id), hex: tb.hex });
       }
       return;
@@ -194,8 +192,14 @@ class AI {
     const need = L.attackAt * (1 + this.wave * 0.25);
     if (sim.t > L.firstAttack && soldiers >= Math.min(need, 160)) {
       const tgt = this.pickTarget(home.hex); if (!tgt) return;
-      const send = army.filter(s => s.type !== 'hero' || true);
-      this.attacking = true; this.wave++; this.target = tgt.id; this.waveIds = new Set(send.map(s => s.id)); this.waveSize = soldiers;
+      let send = army.filter(s => !s.in);
+      if (m.comp[tgt.hex] !== m.comp[home.hex]) { // over the water: boats first
+        const pier = this.mine('jeti').find(b => b.built >= 1) || this.mine('pelabuhan').find(b => b.built >= 1), boats = this.squads().filter(s => s.type === 'boat').length, want = Math.min(UNITS.boat.max, Math.ceil(send.length / BOAT_CAP));
+        if (!pier) { if (!this.mine('jeti').length) this.build('jeti'); return; }
+        if (boats < want) { if (!pier.queue.length && sim.canTrain(this.p, pier, 'boat', 1) === true) this.cmd({ type: 'train', b: pier.id, u: 'boat', n: 1 }); if (!boats || sim.t < L.firstAttack + 240) return; }
+        send = send.sort((a, b) => b.count - a.count).slice(0, boats * BOAT_CAP);
+      }
+      this.attacking = true; this.wave++; this.target = tgt.id; this.waveIds = new Set(send.map(s => s.id)); this.waveSize = send.reduce((a, s) => a + s.count, 0);
       if (L.twoSides && send.length >= 4) {
         const half = Math.floor(send.length / 2);
         const flank = m.nb(tgt.hex).filter(i => m.passLand(i)).sort((a, b) => m.dist(b, home.hex) - m.dist(a, home.hex))[0];
@@ -209,21 +213,20 @@ class AI {
     for (const b of sim.buildings.values()) {
       if (!sim.enemies(b.owner, this.pid)) continue;
       const pri = b.type === 'istana' ? 0 : BUILDINGS[b.type].city ? -2 : 4;
-      const d = m.dist(fromHex, b.hex) + pri;
+      const d = m.dist(fromHex, b.hex) + pri + (m.comp[b.hex] === m.comp[fromHex] ? 0 : 30);
       if (d < bd) { bd = d; best = b; }
     }
     return best;
   }
-  buildKota() {
-    const sim = this.sim, m = sim.map, p = this.p; const home = this.istana();
-    let best = -1, bs = -1e9;
+  // a good place for a new town: free land not far from home, with things to work on around it
+  townSpot(from) {
+    const sim = this.sim, m = sim.map, p = this.p, home = this.istana(); if (!home) return -1; let best = -1, bs = -1e9;
     for (let i = 0; i < m.n; i++) {
-      if (sim.hexOwner[i] !== this.pid) continue;
-      if (sim.canBuild(p, 'kota', i) !== true) continue;
-      let sc = 0; for (const j of m.within(i, 2)) { if (sim.hexOwner[j] === -1 && m.passLand(j)) sc += 2; if (m.terrain[j] === 'hills' || m.terrain[j] === 'jungle' || m.terrain[j] === 'forest') sc += 1; }
-      sc -= m.dist(i, home.hex) * 0.5;
-      if (sc > bs) { bs = sc; best = i; }
+      const dh = m.dist(i, home.hex); if (dh < 4 || dh > 9 || m.comp[i] !== m.comp[from] || sim.canSettle(p, i) !== true) continue;
+      let sc = 0; for (const j of m.within(i, 2)) { if (sim.hexOwner[j] >= 0 && sim.hexOwner[j] !== this.pid) sc -= 6; else if (sim.hexOwner[j] === -1 && m.passLand(j)) sc += 1; if (m.deposit[j]) sc += 2; if (m.terrain[j] === 'jungle' || m.terrain[j] === 'forest') sc += 0.5; }
+      sc -= dh * 0.8; if (sc > bs) { bs = sc; best = i; }
     }
-    if (best >= 0) this.cmd({ type: 'build', b: 'kota', hex: best });
+    return best;
   }
+  buildKota() { const home = this.istana(), sim = this.sim; if (sim.countB(this.pid, 'kota') >= this.p.research.civic) return; const h = this.townSpot(home.hex); if (h >= 0 && sim.canBuild(this.p, 'kota', h) === true) this.cmd({ type: 'build', b: 'kota', hex: h }); }
 }

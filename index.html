@@ -48,6 +48,10 @@
       <div class="code-box hidden" id="codeBox"><span class="tiny" data-bm="Kod bilik">Room code</span><strong id="roomCode">-</strong><button id="btnCopyCode" class="ghost small" data-bm="Salin pautan">Copy link</button></div>
     </header>
     <div class="lobby-body">
+      <div class="map-pick">
+        <div class="map-head"><b data-bm="Pilih peta">Choose a map</b><span class="tiny" data-bm="Saiz">Size</span><div id="sizes" class="sizes" role="group"></div><button id="btnNewMap" class="small ghost" data-bm="🎲 Peta lain">🎲 Another one</button></div>
+        <div id="maps" class="maps"></div>
+      </div>
       <div class="slots" id="slots"></div>
       <aside class="settings">
         <label class="field"><span data-bm="Pasukan">Teams</span> <select id="setTeams"><option value="ffa" data-bm="Semua lawan semua">Free-for-all</option><option value="2" data-bm="2 pasukan">2 teams</option><option value="custom" data-bm="Pilih sendiri">Custom (pick per slot)</option></select></label>
@@ -70,7 +74,8 @@
     <div class="how-grid">
       <div data-bm="<h3>Bangun</h3><p>Tekan <b>Istana</b> untuk latih <b>Rakyat</b>. Tekan <b>Bina</b> dan pilih petak: Sawah di padang (makanan), Kem Kayu di hutan (kayu), Lombong di bukit (emas dan besi), Jeti di tepi air (ikan). Rakyat cari kerja sendiri.</p>"><h3>Grow</h3><p>Tap your <b>Palace</b> to train <b>villagers</b>. Tap <b>Build</b> and pick a hex: rice fields on plains (food), lumber camps on trees (wood), mines on hills (gold and iron), piers beside water (fish). Villagers find work by themselves.</p></div>
       <div data-bm="<h3>Naik taraf</h3><p>Bina <b>Balai Ilmu</b> dan tekan bangunan itu untuk naik taraf 4 bidang. Bila 2 bidang siap dan sumber cukup, <b>Naik zaman</b>: semua bangunan dan askar berubah. Ada 4 zaman, hingga robot Zaman Suria.</p>"><h3>Upgrade</h3><p>Build a <b>Hall of learning</b> and tap it to upgrade 4 lines. With 2 lines done and enough resources, <b>Age up</b>: every building and soldier changes. 4 ages, up to the Sun Age robots.</p></div>
-      <div data-bm="<h3>Bertempur</h3><p>Latih pasukan hingga 25 orang. Tekan pasukan, kemudian tekan petak untuk bergerak atau tekan musuh untuk menyerang. Seret pasukan untuk pecahkan, atau seret ke pasukan jenis sama untuk gabung. Tombak kalahkan berkuda, berkuda kalahkan pemanah, pemanah kalahkan tombak.</p>"><h3>Fight</h3><p>Train squads of up to 25. Tap a squad, then tap a hex to move or an enemy to attack. Drag from a squad to split it; drag onto a friend of the same type to merge. Spear beats cavalry, cavalry beats archers, archers beat spears.</p></div>
+      <div data-bm="<h3>Bertempur</h3><p>Latih pasukan hingga 25 orang. Tekan pasukan, kemudian tekan petak untuk bergerak atau tekan musuh untuk menyerang. Seret pasukan untuk pecahkan, atau seret ke pasukan jenis sama untuk gabung. Tombak kalahkan berkuda, berkuda kalahkan pemanah, pemanah kalahkan tombak. Tentera yang terus bergerak susah kena. Tekan Berek dan letak <b>bendera</b> di tempat askar baharu perlu pergi.</p>"><h3>Fight</h3><p>Train squads of up to 25. Tap a squad, then tap a hex to move or an enemy to attack. Drag from a squad to split it; drag onto a friend of the same type to merge. Spear beats cavalry, cavalry beats archers, archers beat spears. An army that keeps moving is hard to hit. Tap your Barracks and put the <b>flag</b> down where new soldiers should go.</p></div>
+      <div data-bm="<h3>Laut dan tanah baharu</h3><p>Askar tidak boleh lintas air. Latih <b>Bot pengangkut</b> di jeti, pilih askar dan tekan daratan di seberang: bot ambil dan hantar mereka. <b>Kota</b> baharu boleh dibina di tanah kosong mana-mana: gerabak pergi ke sana. Peninjau meneroka sendiri.</p>"><h3>Sea and new land</h3><p>Soldiers cannot cross water. Train a <b>Transport boat</b> at a pier, choose soldiers and tap the land across: the boat fetches them and brings them there. A new <b>Town</b> can stand on any free land: a wagon drives there. Scouts explore by themselves.</p></div>
       <div data-bm="<h3>Panji</h3><p>10 panji di atas ialah kumpulan anda. Tekan satu untuk pilih. Bila pasukan sudah dipilih, tekan panji kosong (atau tekan lama) untuk simpan. Cubit untuk zum, seret tanah untuk lihat sekeliling.</p>"><h3>Banners</h3><p>The 10 banners at the top are your groups. Tap one to select it. With squads selected, tap an empty banner (or hold one) to save them there. Pinch to zoom, drag the ground to look around.</p></div>
     </div>
     <footer class="lobby-foot"><button id="btnHowBack" class="primary" data-bm="Faham">Got it</button></footer>
@@ -99,6 +104,7 @@
 
   <div id="tools" class="pane bottom-left hidden">
     <div id="sqInfo"></div>
+    <button id="tExtra" class="tool hidden"></button>
     <div class="tool-row">
       <button id="tSplit" class="tool" data-bm="Pecah">Split</button>
       <button id="tMerge" class="tool" data-bm="Gabung">Merge</button>
@@ -110,7 +116,7 @@
   </div>
 
   <div id="actions" class="pane bottom-right">
-    <canvas id="minimap" width="150" height="96"></canvas>
+    <canvas id="minimap" width="260" height="260"></canvas>
     <div class="act-row">
       <button id="aBuild" class="act primary">Build</button>
       <button id="aLearn" class="act">Upgrade</button>

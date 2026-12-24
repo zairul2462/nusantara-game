@@ -1,5 +1,5 @@
 // Menus, lobby, online rooms and match start.
-import { kingdomName, kingdomBonus, KINGDOM_IDS, PLAYER_COLORS, mapSizeFor } from './data.js';
+import { kingdomName, kingdomBonus, KINGDOM_IDS, PLAYER_COLORS, mapSizeFor, SIZES, sizeName, MAP_IDS, mapName, mapLine } from './data.js';
 import { T, setLang, applyPage } from './lang.js';
 import { generateMap } from './hex.js';
 import { Sim } from './sim.js';
@@ -45,8 +45,26 @@ function defaultSlots(onlineRoom) {
   for (let i = 0; i < 10; i++) s.push({ kind: i === 0 ? 'human' : onlineRoom ? (i < 4 ? 'open' : 'closed') : (i === 1 ? 'ai' : 'closed'), uid: i === 0 ? uid : null, name: i === 0 ? myName : '', kingdom: KINGDOM_IDS[i % 3], ai: 'normal', team: i % 2 + 1 });
   return s;
 }
+const newSeed = () => +(Q.get('seed') || Math.floor(Math.random() * 1e9));
+// pictures of the maps: the real map that you are going to play, with a dot for every palace
+const MAPCOL = { plains: '#86b04c', forest: '#4f8436', jungle: '#3b7a34', hills: '#b0a272', mountain: '#77746c', shallow: '#59a3bd', sea: '#24648c' }, pics = new Map();
+function mapPic(kind, seed, hexes, n) {
+  const key = [kind, seed, hexes, n].join(); if (pics.has(key)) return pics.get(key); if (pics.size > 60) pics.clear();
+  const { map: m, starts } = generateMap(seed, hexes, n, kind), cv = document.createElement('canvas'); cv.width = cv.height = 150; const c = cv.getContext('2d'), [ax, az] = m.world(m.n - 1), W = ax + 1.8, H = az + 2, s = 150 / Math.max(W, H), ox = (150 - W * s) / 2, oz = (150 - H * s) / 2; c.fillStyle = MAPCOL.sea; c.fillRect(0, 0, 150, 150);
+  for (let i = 0; i < m.n; i++) { const [x, z] = m.world(i); c.fillStyle = MAPCOL[m.terrain[i]]; c.fillRect(ox + x * s, oz + (z + 0.2) * s, s * 1.8 + 0.6, s * 1.55 + 0.6); }
+  const act = lobby.slots.map((q, i) => [q, i]).filter(([q]) => q.kind === 'human' || q.kind === 'ai'); starts.forEach((h, i) => { const [x, z] = m.world(h); c.beginPath(); c.arc(ox + (x + 0.9) * s, oz + (z + 1) * s, 5.5, 0, 7); c.fillStyle = act[i] ? slotColor(act[i][1]) : '#fff'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#1a120a'; c.stroke(); });
+  const url = cv.toDataURL(); pics.set(key, url); return url;
+}
+function renderMaps() {
+  const n = Math.max(2, lobby.slots.filter(s => s.kind === 'human' || s.kind === 'ai').length), hexes = mapSizeFor(n, lobby.size), cols = lobby.slots.map(s => s.kind[0]).join('');
+  if (renderMaps.cols !== cols) { renderMaps.cols = cols; pics.clear(); }
+  $('maps').innerHTML = MAP_IDS.map(k => `<button class="map ${k === lobby.map ? 'on' : ''}" data-map="${k}" aria-pressed="${k === lobby.map}" ${isHost ? '' : 'disabled'}><img alt="" src="${mapPic(k, lobby.seed, hexes, n)}"><b>${mapName(k)}</b><small>${mapLine(k)}</small></button>`).join('');
+  $('maps').querySelectorAll('button').forEach(b => b.onclick = () => { lobby.map = b.dataset.map; play('click'); renderLobby(); broadcastLobby(); });
+  $('sizes').innerHTML = ['', ...Object.keys(SIZES)].map(k => `<button class="small ${k === (lobby.size || '') ? 'on' : ''}" data-size="${k}" aria-pressed="${k === (lobby.size || '')}" ${isHost ? '' : 'disabled'}>${k ? sizeName(k) : T('Auto', 'Auto')}</button>`).join('');
+  $('sizes').querySelectorAll('button').forEach(b => b.onclick = () => { lobby.size = b.dataset.size; play('click'); renderLobby(); broadcastLobby(); }); $('btnNewMap').classList.toggle('hidden', !isHost);
+}
 function openLobby(asHost, code) {
-  isHost = true; online = !!asHost; lobby = { code: code || null, slots: defaultSlots(online), teams: 'ffa', win: 'conquest' };
+  isHost = true; online = !!asHost; lobby = { code: code || null, slots: defaultSlots(online), teams: 'ffa', win: 'conquest', seed: newSeed(), map: MAP_IDS.includes(Q.get('map')) ? Q.get('map') : 'padang', size: SIZES[Q.get('size')] ? Q.get('size') : '' };
   lobbyText();
   $('codeBox').classList.toggle('hidden', !online); $('roomCode').textContent = code || '';
   $('btnStart').classList.remove('hidden'); $('setTeams').disabled = false; $('setWin').disabled = false;
@@ -145,11 +163,12 @@ function renderLobby() {
   });
   box.querySelectorAll('[data-kick]').forEach(el => el.onclick = () => { const s = lobby.slots[+el.dataset.kick]; room && room.send('kick', { uid: s.uid }); s.kind = 'open'; s.uid = null; renderLobby(); broadcastLobby(); });
   const n = lobby.slots.filter(s => s.kind === 'human' || s.kind === 'ai').length;
-  $("mapInfo").textContent = `${n} ${T(n === 1 ? 'kingdom' : 'kingdoms', 'kerajaan')} · ${T('map about', 'peta kira-kira')} ${mapSizeFor(n)} ${T('hexes', 'petak')}` + (mine() ? ` · ${kingdomBonus(mine().kingdom)}` : '');
-  $('btnStart').disabled = n < 2;
+  $("mapInfo").textContent = `${n} ${T(n === 1 ? 'kingdom' : 'kingdoms', 'kerajaan')} · ${T('map about', 'peta kira-kira')} ${mapSizeFor(n, lobby.size)} ${T('hexes', 'petak')}` + (mine() ? ` · ${kingdomBonus(mine().kingdom)}` : '');
+  $('btnStart').disabled = n < 2; renderMaps();
 }
 function mine() { return lobby.slots.find(s => s.uid === uid); }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+$('btnNewMap').onclick = () => { lobby.seed = Math.floor(Math.random() * 1e9); play('click'); renderLobby(); broadcastLobby(); };
 $('setTeams').onchange = () => { lobby.teams = $('setTeams').value; renderLobby(); broadcastLobby(); };
 $('setWin').onchange = () => { lobby.win = $('setWin').value; broadcastLobby(); };
 $('btnLeaveLobby').onclick = () => quitToMenu();
@@ -163,8 +182,7 @@ $('btnStart').onclick = () => {
   if (act.length < 2) return;
   const players = act.map((s, i) => ({ name: s.kind === 'ai' ? aiName(s.kingdom) : s.name, kingdom: s.kingdom, color: s.color, uid: s.uid, ai: s.kind === 'ai' ? s.ai : null, human: s.kind === 'human',
     team: lobby.teams === 'ffa' ? i : lobby.teams === '2' ? (s.idx % 2) : s.team }));
-  const seed = +(Q.get('seed') || Math.floor(Math.random() * 1e9));
-  startInfo = { seed, players, win: lobby.win };
+  startInfo = { seed: lobby.seed, map: lobby.map, size: lobby.size, players, win: lobby.win };
   if (online && room) room.send('start', startInfo);
   beginMatch(startInfo, true);
 };
@@ -180,10 +198,10 @@ function beginMatch(info, host) {
   const meta = { players: info.players.map((p, i) => ({ id: i, ai: !!p.ai, name: p.ai ? aiName(p.kingdom) : p.name, kingdom: p.kingdom, color: p.color, team: p.team })), me: meIdx };
   let sim = null, map;
   if (host) {
-    sim = new Sim({ seed: info.seed, slots: info.players, winMode: info.win, aiFactory: makeAI });
+    sim = new Sim({ seed: info.seed, map: info.map, size: info.size, slots: info.players, winMode: info.win, aiFactory: makeAI });
     sim.players.forEach((p, i) => { p.uid = info.players[i].uid; });
     sim.netOn = online; map = sim.map;
-  } else map = generateMap(info.seed, mapSizeFor(info.players.length), info.players.length).map;
+  } else map = generateMap(info.seed, mapSizeFor(info.players.length, info.size), info.players.length, info.map).map;
   game = new Game({
     map, meta, sim, winMode: info.win,
     send: host ? (c) => sim.command(meIdx, c) : (c) => room && room.send('cmd', { uid, cmd: c }),

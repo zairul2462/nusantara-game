@@ -2,7 +2,7 @@
 import {
   RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD,
   counterMult, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
-  repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, mapSizeFor, unitCost, buildCostFor, unitTimeFor,
+  repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor,
 } from './data.js';
 import { generateMap, findPath } from './hex.js';
 
@@ -15,23 +15,23 @@ function refund(res, cost, mult = 1) { for (const k in cost) res[k] += Math.ceil
 
 export class Sim {
   // slots: [{name, kingdom, color, team, ai:null|'easy'|'normal'|'hard', human:bool}]
-  constructor({ seed, slots, winMode = 'conquest', startRes, aiFactory }) {
+  constructor({ seed, slots, winMode = 'conquest', startRes, aiFactory, map: kind, size }) {
     this.seed = seed; this.winMode = winMode;
     this.t = 0; this.tick = 0; this.nextId = 1; this.over = null;
     const n = slots.length;
-    const { map, starts } = generateMap(seed, mapSizeFor(n), n);
+    const { map, starts } = generateMap(seed, mapSizeFor(n, size), n, kind);
     this.map = map; this.starts = starts;
     this.hexOwner = new Int16Array(map.n).fill(-1);
     this.occ = new Int32Array(map.n);   // squad id on hex
     this.bocc = new Int32Array(map.n);  // building id on hex
     this.wallAt = new Map();  // grid line -> wall or gate id
-    this.buildings = new Map(); this.squads = new Map();
+    this.buildings = new Map(); this.squads = new Map(); this.shots = []; // arrows and cannon balls in the air
     this.events = []; this.netEvents = []; this.terrVer = 1; this._tv = {};
     this.players = slots.map((s, i) => ({
       id: i, name: s.name, kingdom: s.kingdom, color: s.color, team: s.team, ai: s.ai || null, human: !!s.human,
       alive: true, res: { food: 200, wood: 250, gold: 100, iron: 0, ...(startRes || {}) },
       age: 0, ageUp: null, research: { mil: 0, civic: 0, trade: 0, sci: 0 }, researching: null,
-      idle: 3, rakyat: 3, pop: 0, cap: 10, score: 0, wonderHold: 0, autoW: true, kills: 0,
+      idle: 3, rakyat: 3, pop: 0, cap: 10, score: 0, wonderHold: 0, autoW: true, kills: 0, seen: new Uint8Array(map.n),
     }));
     for (const p of this.players) this.addBuilding(p.id, 'istana', starts[p.id], true);
     this.recomputeTerritory();
@@ -134,13 +134,14 @@ export class Sim {
       spot = h; break;
     }
     if (spot < 0) return null;
-    const s = { id: this.nextId++, owner, type, hex: spot, count: n, hp: n * st.hp, path: [], prog: 0, cmd: { k: 'idle' }, form: 'block', wait: 0, repath: 0, cd: 0, target: 0, hitBy: 0, hitT: 0, rsv: -1 };
+    const s = { id: this.nextId++, owner, type, hex: spot, count: n, hp: n * st.hp, path: [], prog: 0, cmd: { k: 'idle' }, form: 'block', wait: 0, repath: 0, cd: 0, target: 0, hitBy: 0, hitT: 0, rsv: -1, in: 0, goal: -1, auto: false };
     this.squads.set(s.id, s); this.occ[spot] = s.id;
     return s;
   }
   removeSquad(s, killed = true) {
+    if (s.type === 'boat') { const on = this.cargo(s); for (const x of on) this.removeSquad(x, false); if (on.length && killed) this.ev('sunk', s.owner, s.hex, on.length); }
     this.squads.delete(s.id); for (const h of [s.hex, s.rsv]) if (h >= 0 && this.occ[h] === s.id) this.occ[h] = 0;
-    if (killed) this.ev('sdie', s.hex, s.type, s.owner);
+    if (killed) this.ev('sdie', s.hex, s.type, s.owner, s.id);
     if (s.type === 'hero') this.ev('herodie', s.owner);
   }
   passFor(s) {
@@ -160,7 +161,7 @@ export class Sim {
   // the enemy wall or building beside this squad that stands most in the way to a hex
   wallNear(s, to) { let best = null, bd = 1e9; for (const j of this.map.nb(s.hex)) { let w = this.enemyWall(s, s.hex, j); if (!w && this.bocc[j]) { const x = this.buildings.get(this.bocc[j]); if (x && this.enemies(x.owner, s.owner)) w = x; } if (w) { const d = this.map.dist(j, to); if (d < bd) { bd = d; best = w; } } } return best; }
   // own walls can be crossed, but it is slow: troops look for a gate first
-  costFor(s) { const m = this.map; return (i, from) => { const w = from !== undefined && this.wallBetween(from, i); return TERRAIN[m.terrain[i]].cost + (this.occ[i] && this.occ[i] !== s.id ? (this.foeOn(s, i) ? 1.5 : 0.3) : 0) + (w && w.type !== 'pintu' ? 6 : 0); }; }
+  costFor(s) { const m = this.map, foe = s.cmd.k === 'attack' ? 1.5 : 5; return (i, from) => { const w = from !== undefined && this.wallBetween(from, i); return TERRAIN[m.terrain[i]].cost + (this.occ[i] && this.occ[i] !== s.id ? (this.foeOn(s, i) ? foe : 0.3) : 0) + (w && w.type !== 'pintu' ? 6 : 0); }; }
   foeOn(s, h) { const id = this.occ[h], o = id && id !== s.id ? this.squads.get(id) : null; return o && this.enemies(o.owner, s.owner) ? o : null; }
   // Friends walk through each other. Only one squad can stay on a hex, so a squad that stops on a taken hex goes to a free one beside it.
   hold(s) { if (!this.occ[s.hex]) this.occ[s.hex] = s.id; return this.occ[s.hex] === s.id; }
@@ -197,12 +198,87 @@ export class Sim {
     const p = this.players[pid]; if (!p || !p.alive || this.over) return;
     try { this['c_' + c.type] && this['c_' + c.type](p, c); } catch (e) { console.warn('cmd error', c, e); }
   }
-  mySquads(p, ids) { return (ids || []).map(id => this.squads.get(id)).filter(s => s && s.owner === p.id); }
+  mySquads(p, ids, boarded = false) { return (ids || []).map(id => this.squads.get(id)).filter(s => s && s.owner === p.id && (boarded || !s.in)); }
+  // ---------- transport boats ----------
+  // Squads in a boat stay in the list (s.in = boat id) but stand on no hex, so nothing can see or hit them.
+  cargo(b) { const out = []; for (const s of this.squads.values()) if (s.in === b.id) out.push(s); return out; }
+  // where a squad and a boat can meet: water w beside land c
+  meet(b, s, to = s.hex) {
+    const m = this.map, wc = m.comp[b.hex], lc = m.comp[to]; let best = null, bd = 1e9;
+    for (let w = 0; w < m.n; w++) if (m.comp[w] === wc) for (const c of m.nb(w)) { if (m.comp[c] !== lc) continue; const bb = this.bocc[c] && this.buildings.get(this.bocc[c]); if (bb && this.enemies(bb.owner, b.owner)) continue; const d = m.dist(c, to) + m.dist(w, b.hex) * (to === s.hex ? 0.6 : 0.12); if (d < bd) { bd = d; best = { w, c }; } }
+    return best;
+  }
+  // squads walk to the shore, a boat fetches them and brings them to hex (-1: just get in and wait)
+  embark(p, list, hex, bid = 0, only = null) {
+    const m = this.map; list = list.slice(); let took = 0;
+    while (list.length) {
+      const s = list[0]; let boat = null, spot = null, bd = 1e9;
+      for (const b of only ? [only] : this.squads.values()) {
+        if (b.owner !== p.id || b.type !== 'boat') continue; const f = b.ferry; if (f && !(f.st === 'load' && f.hex === hex) && !only) continue; const on = this.cargo(b).length; if (on + (f ? f.wait.size : 0) >= BOAT_CAP || !only && on && !f) continue;
+        const q = f && f.st === 'load' && m.comp[f.c] === m.comp[s.hex] ? f : this.meet(b, s); if (!q || hex >= 0 && !this.meet(b, s, hex)) continue; const d = m.dist(b.hex, q.w) + m.dist(s.hex, q.c); if (d < bd) { bd = d; boat = b; spot = q; }
+      }
+      if (!boat) break; let f = boat.ferry; if (!f || f.st !== 'load') { f = boat.ferry = { st: 'load', hex, b: bid, w: spot.w, c: spot.c, wait: new Set(), t: this.t }; this.setMove(boat, spot.w, 'ferry'); }
+      let room = BOAT_CAP - this.cargo(boat).length - f.wait.size; for (const x of list.splice(0, room)) { took++; f.wait.add(x.id); x.cmd = { k: 'board', boat: boat.id }; x.repath = 0; x.path = x.prog > 0 ? x.path.slice(0, 1) : []; }
+    }
+    if (list.length) { this.ev('noboat', p.id, took); for (const s of list) if (hex >= 0 && s.cmd.k !== 'idle') { s.cmd = { k: 'idle' }; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; } }
+  }
+  land(b, hex, bid = 0) { // sail to the shore nearest to hex and let everybody out
+    const q = this.meet(b, b, hex); if (!q) { this.ev('noboat', b.owner, 0); b.ferry = null; return; }
+    b.ferry = { st: 'sail', hex, b: bid, w: q.w, c: q.c, wait: new Set(), t: this.t, tries: 0 }; this.setMove(b, q.w, 'ferry');
+  }
+  stepBoat(b, dt) {
+    const m = this.map, f = b.ferry, still = !b.path.length && b.prog === 0; if (still && b.cmd.k === 'ferry') b.cmd = { k: 'idle' };
+    if (f.st === 'load') {
+      for (const id of [...f.wait]) { const s = this.squads.get(id); if (!s || s.cmd.k !== 'board' || s.cmd.boat !== b.id) f.wait.delete(id); }
+      const n = this.cargo(b).length; if (still && f.wait.size && m.dist(b.hex, f.w) > 1 && this.tick % 20 === 0) this.setMove(b, f.w, 'ferry');
+      if (!f.wait.size || n && this.t - f.t > 60) { if (n && f.hex >= 0) this.land(b, f.hex, f.b); else b.ferry = null; }
+      return;
+    }
+    if (!still || this.tick % 5) return; const lc = m.comp[f.c], on = this.cargo(b);
+    if (m.dist(b.hex, f.w) > 2 && f.tries++ < 8) { this.setMove(b, f.w, 'ferry'); return; }
+    const spots = m.within(b.hex, 3).filter(i => m.comp[i] === lc && !this.occ[i] && !(this.bocc[i] && this.enemies(this.buildings.get(this.bocc[i]).owner, b.owner))).sort((x, y) => m.dist(x, b.hex) - m.dist(y, b.hex)), out = [];
+    for (const s of on) { const h = spots.shift(); if (h === undefined) break; s.in = 0; s.hex = h; s.rsv = -1; this.occ[h] = s.id; s.cmd = { k: 'idle' }; s.path = []; s.prog = 0; out.push(s); }
+    const p = this.players[b.owner], army = out.filter(s => !(s.goal >= 0)); for (const s of out) if (s.goal >= 0) this.settle(s, s.goal);
+    if (out.length) this.ev('landed', b.owner, b.hex); if (army.length && f.hex !== f.c) this.c_order(p, { sq: army.map(s => s.id), hex: f.hex, b: f.b, auto: true });
+    if (on.length === out.length || f.tries++ > 30) b.ferry = null;
+  }
+  // ---------- new towns: a wagon drives to the place and unpacks ----------
+  canSettle(p, hex) {
+    const m = this.map; if (hex < 0 || hex >= m.n) return 'no'; const o = this.hexOwner[hex]; if (o >= 0 && o !== p.id) return 'This land belongs to somebody';
+    if (this.bocc[hex]) return 'Hex already has a building'; if (m.ramps.has(hex)) return 'This is the ramp up the hill'; if (!BUILDINGS.kota.on.includes(m.terrain[hex]) || m.deposit[hex]) return 'Wrong ground';
+    const sid = this.occ[hex], s = sid && this.squads.get(sid); if (s && this.enemies(s.owner, p.id)) return 'Enemy on this hex';
+    for (const b of this.buildings.values()) if (BUILDINGS[b.type].city && m.dist(b.hex, hex) < 4) return 'Too close to a town';
+    return true;
+  }
+  settle(s, hex) { const m = this.map; s.goal = hex; s.tries = 0; if (m.comp[s.hex] !== m.comp[hex]) { this.embark(this.players[s.owner], [s], hex); return; } this.setMove(s, hex, 'settle'); }
+  unpack(s, hex) { const b = this.addBuilding(s.owner, 'kota', hex); b.wait = 0; this.removeSquad(s, false); this.ev('place', hex, 'kota', s.owner); this.updatePop(this.players[s.owner]); }
+  c_unpack(p, c) { const s = this.mySquads(p, c.sq).find(x => x.type === 'wagon'); if (!s) return; if (this.canSettle(p, s.hex) === true) this.unpack(s, s.hex); else this.ev('nosettle', p.id, s.hex); }
+  c_unload(p, c) { for (const b of this.mySquads(p, c.sq)) if (b.type === 'boat' && this.cargo(b).length) { const m = this.map; let best = -1, bd = 1e9; for (let i = 0; i < m.n; i++) if (m.passLand(i) && m.nb(i).some(j => m.comp[j] === m.comp[b.hex])) { const d = m.dist(i, b.hex); if (d < bd) { bd = d; best = i; } } if (best >= 0) this.land(b, best); } }
+  // the flag of a training building: new soldiers go there
+  c_rally(p, c) { const b = this.buildings.get(c.b); if (!b || b.owner !== p.id || !TRAINS[b.type]) return; b.rally = c.hex >= 0 && c.hex < this.map.n && this.map.comp[c.hex] >= 0 ? c.hex : -1; }
+  c_auto(p, c) { for (const s of this.mySquads(p, c.sq)) if (s.type === 'scout') { s.auto = !!c.on; if (!s.auto) { s.cmd = { k: 'idle' }; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; } } }
+  // a scout on its own looks for land nobody of ours has seen yet
+  explore(s) {
+    const m = this.map, seen = this.players[s.owner].seen, lc = m.comp[s.hex]; let best = -1, bs = 1e9;
+    for (let i = 0; i < m.n; i++) { if (seen[i] || m.comp[i] !== lc || this.bocc[i]) continue; const sc = m.dist(s.hex, i) + ((i * 37 + s.id) % 11) * 0.25; if (sc < bs) { bs = sc; best = i; } }
+    if (best < 0) for (let k = 0; k < 12 && best < 0; k++) { const i = Math.floor(Math.random() * m.n); if (m.comp[i] === lc && !this.bocc[i] && !this.occ[i]) best = i; }
+    if (best >= 0) { this.setMove(s, best); s.look = seen[best] ? -1 : best; }
+  }
   c_order(p, c) { // smart order: move / attack / merge depending on what is at the hex
-    const sq = this.mySquads(p, c.sq); if (!sq.length) return;
-    const h = c.hex; const m = this.map;
+    let sq = this.mySquads(p, c.sq, true); const h = c.hex; const m = this.map; if (!sq.length || !(h >= 0 && h < m.n)) return;
+    const own = this.occ[h] && this.squads.get(this.occ[h]), toBoat = own && own.owner === p.id && own.type === 'boat' ? own : null;
+    // soldiers inside a boat: the boat gets the order
+    const set = new Set(); for (const s of sq) { const b = s.in ? this.squads.get(s.in) : s; if (b) { set.add(b); if (!c.auto) b.auto = false; } } sq = [...set];
+    const boats = sq.filter(s => s.type === 'boat' && s !== toBoat); let foot = sq.filter(s => !this.stats(p.id, s.type).naval);
+    if (toBoat && foot.length) { this.embark(p, foot, -1, 0, toBoat); return; }
+    for (const s of foot) if (!toBoat) s.goal = -1;
+    if (m.passLand(h)) { // the way is over water: boats carry them
+      for (const b of boats) this.land(b, h, c.b || 0); const over = foot.filter(s => m.comp[s.hex] !== m.comp[h] && !(s.type !== 'wagon' && this.occ[h] && m.dist(s.hex, h) <= this.rangeOf(s)));
+      if (over.length) this.embark(p, over, h, c.b || 0); sq = sq.filter(s => !boats.includes(s) && !over.includes(s)); if (!sq.length) return;
+    } else for (const b of boats) b.ferry = null;
     const tsid = this.occ[h]; const ts = tsid && this.squads.get(tsid);
     const tbid = c.b || this.bocc[h]; const tb = tbid && this.buildings.get(tbid);
+    sq = sq.filter(s => { if (this.stats(p.id, s.type).atk > 0 || !(ts && this.enemies(ts.owner, p.id) || tb && this.enemies(tb.owner, p.id))) return true; this.setMove(s, h); return false; }); if (!sq.length) return; // boats and wagons do not fight
     if (ts && this.enemies(ts.owner, p.id)) { for (const s of sq) { s.cmd = { k: 'attack', sid: ts.id }; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; s.repath = 0; } return; }
     if (tb && this.enemies(tb.owner, p.id)) { for (const s of sq) { s.cmd = { k: 'attack', bid: tb.id }; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; s.repath = 0; } return; }
     if (ts && ts.owner === p.id && sq.length === 1 && sq[0].type === ts.type && sq[0].id !== ts.id) { this.setMove(sq[0], h, 'merge', { into: ts.id }); return; }
@@ -214,7 +290,7 @@ export class Sim {
       const next = [];
       for (const i of ring) {
         if (seen.has(i)) continue; seen.add(i);
-        const ok = m.passLand(i) || m.isWater(i);
+        const ok = m.comp[i] === m.comp[sq[0].hex];
         if (ok && (!this.occ[i] || sq.some(s => s.id === this.occ[i]))) spots.push(i);
         for (const j of m.nb(i)) if (!seen.has(j)) next.push(j);
       }
@@ -247,7 +323,7 @@ export class Sim {
     if (spot < 0) return;
     const hpPer = s.hp / s.count;
     s.count -= n; s.hp -= hpPer * n;
-    const ns = { ...s, id: this.nextId++, hex: spot, count: n, hp: hpPer * n, path: [], prog: 0, cmd: { k: 'idle' }, wait: 0, rsv: -1 };
+    const ns = { ...s, id: this.nextId++, hex: spot, count: n, hp: hpPer * n, path: [], prog: 0, cmd: { k: 'idle' }, wait: 0, rsv: -1, goal: -1 };
     this.squads.set(ns.id, ns); this.occ[spot] = ns.id;
     this.ev('split', ns.id, s.id, p.id);
     if (c.hex !== undefined && c.hex !== spot && pass(c.hex)) this.setMove(ns, c.hex);
@@ -259,6 +335,10 @@ export class Sim {
   }
   c_build(p, c) {
     const why = this.canBuild(p, c.b, c.hex, c.n); if (why !== true) return;
+    if (c.b === 'kota') { // the wagon leaves from the nearest town
+      let from = null, bd = 1e9; for (const b of this.buildings.values()) if (b.owner === p.id && BUILDINGS[b.type].city && b.built >= 1) { const d = this.map.dist(b.hex, c.hex) + (this.map.comp[b.hex] === this.map.comp[c.hex] ? 0 : 30); if (d < bd) { bd = d; from = b; } }
+      const cost = this.buildCost(p, 'kota'), s = from && this.spawnSquad(p.id, 'wagon', 1, from.hex); if (!s) return; pay(p.res, cost); this.ev('wagon', p.id, s.id, c.hex); this.settle(s, c.hex); this.updatePop(p); return;
+    }
     pay(p.res, this.buildCost(p, c.b));
     this.addBuilding(p.id, c.b, c.hex, false, c.n).wait = this.walkTime(p.id, c.hex); // the builders walk there first
     this.ev('place', c.hex, c.b, p.id);
@@ -273,7 +353,7 @@ export class Sim {
     }
   }
   buildCost(p, type) { return buildCostFor(p.kingdom, type, this.countB(p.id, type)); }
-  countB(pid, type) { let n = 0; for (const b of this.buildings.values()) if (b.owner === pid && b.type === type) n++; return n; }
+  countB(pid, type) { let n = 0; if (type === 'kota') for (const s of this.squads.values()) if (s.owner === pid && s.type === 'wagon') n++; for (const b of this.buildings.values()) if (b.owner === pid && b.type === type) n++; return n; }
   hasBuilt(pid, type) { for (const b of this.buildings.values()) if (b.owner === pid && b.type === type && b.built >= 1) return true; return false; }
   reqOk(p, def) {
     if (def.req) for (const k in def.req) if (p.research[k] < def.req[k]) return false;
@@ -286,6 +366,7 @@ export class Sim {
     if (hex < 0 || hex >= m.n) return 'no';
     if (!this.reqOk(p, def)) return 'Needs research';
     if (def.max && this.countB(p.id, type) >= def.max) return 'Only ' + def.max + ' allowed';
+    if (type === 'kota') { const w = this.canSettle(p, hex); if (w !== true) return w; if (this.countB(p.id, 'kota') >= p.research.civic) return 'Research Pentadbiran for more towns'; return canPay(p.res, this.buildCost(p, type)) ? true : 'Not enough resources'; }
     if (this.hexOwner[hex] !== p.id) return 'Must be inside your borders';
     if (def.wall) {
       if (!m.nb(hex).includes(side) || m.isWater(side)) return 'no';
@@ -300,10 +381,6 @@ export class Sim {
     if (!def.on.includes(m.terrain[hex])) return 'Wrong ground (' + def.on.join(', ') + ')';
     if (def.deposit && m.deposit[hex] !== def.deposit) return 'Needs ' + def.deposit + ' hills';
     if (def.coast && !m.coastal(hex)) return 'Must be next to water';
-    if (type === 'kota') {
-      if (this.countB(p.id, 'kota') >= p.research.civic) return 'Research Pentadbiran for more towns';
-      for (const b of this.buildings.values()) if (BUILDINGS[b.type].city && m.dist(b.hex, hex) < 3) return 'Too close to a town';
-    }
     if (!canPay(p.res, this.buildCost(p, type))) return 'Not enough resources';
     return true;
   }
@@ -421,7 +498,7 @@ export class Sim {
     for (const ai of this.ai.values()) ai.update(dt);
     this.stepPlayers(dt);
     this.stepBuildings(dt);
-    this.stepSquads(dt);
+    this.stepSquads(dt); this.stepShots();
     if (this.tick % 10 === 0) this.stepSecond();
   }
   stepPlayers(dt) {
@@ -479,7 +556,7 @@ export class Sim {
           if (q.u === 'rakyat') { p.rakyat += q.n; p.idle += q.n; b.queue.shift(); this.autoAssign(p); this.ev('trained', b.hex, q.u, b.owner, 0); }
           else {
             const s = this.spawnSquad(b.owner, q.u, q.n, b.hex);
-            if (s) { b.queue.shift(); this.ev('trained', b.hex, q.u, b.owner, s.id); if (b.rally !== undefined && b.rally >= 0 && s.hex !== b.rally) this.setMove(s, b.rally); }
+            if (s) { b.queue.shift(); this.ev('trained', b.hex, q.u, b.owner, s.id); if (b.rally >= 0 && s.hex !== b.rally) { if (this.stats(s.owner, s.type).naval === (this.map.isWater(b.rally) || undefined)) this.c_order(p, { sq: [s.id], hex: b.rally }); } else if (s.type === 'scout') s.auto = true; }
             else q.t = q.total; // wait for space
           }
           this.updatePop(p);
@@ -494,8 +571,7 @@ export class Sim {
           if (s && this.enemies(s.owner, b.owner) && !this.hiddenTo(s, b.owner)) { const d = m.dist(j, b.hex); if (d < td) { td = d; target = s; } }
         }
         if (target) {
-          this.damageSquad(target, def.shoot.dps * AGE_UNIT_MULT[p.age] * dt, b.owner, 'tower', null);
-          if (b.cd <= 0) { this.ev('shot', b.hex, target.hex, b.owner); b.cd = 1; }
+          if (b.cd <= 0) { b.cd = 1.2; this.shoot(b.hex, target, null, def.shoot.dps * AGE_UNIT_MULT[p.age] * 1.2, b.owner, 'tower', 0); }
         }
       }
     }
@@ -510,7 +586,7 @@ export class Sim {
   }
   damageSquad(s, amount, byOwner, byCls, bySquad) {
     const p = this.players[s.owner]; const st = this.stats(s.owner, s.type);
-    let d = amount / AGE_UNIT_MULT[p.age] / (1 + 0.1 * p.research.mil) / FORM[s.form].def;
+    let d = amount * 0.8 / AGE_UNIT_MULT[p.age] / (1 + 0.1 * p.research.mil) / FORM[s.form].def; // 0.8: fights last long enough to watch and to move in
     if (byCls === 'archer' && st.arrowDodge) d *= 1 - st.arrowDodge;
     s.hp -= d; s.hitT = this.t; if (bySquad) s.hitBy = bySquad.id;
     const nc = Math.max(0, Math.ceil(s.hp / st.hp - 1e-6));
@@ -554,25 +630,41 @@ export class Sim {
     if (this.wallAt.size) for (const j of r > 1 ? m.within(s.hex, r - 1) : [s.hex]) for (const k of m.nb(j)) { const w = this.enemyWall(s, j, k); if (w) { const sc = 4 - m.dist(j, s.hex) * 5 + (s.type === 'siege' ? 200 : 0); if (sc > bs) { bs = sc; best = { b: w }; } } }
     return best;
   }
+  // where a squad really is, also in the middle of a step
+  pos(s) { const [x, z] = this.map.world(s.hex); if (!(s.prog > 0 && s.path.length)) return [x, z]; const [u, w] = this.map.world(s.path[0]); return [x + (u - x) * s.prog, z + (w - z) * s.prog]; }
+  // An arrow or a cannon ball flies to the place where the target is NOW. A squad that keeps moving is gone when it lands.
+  shoot(from, x, b, dmg, owner, cls, sid) {
+    const m = this.map, [ax, az] = m.world(from), [tx, tz] = x ? this.pos(x) : b.n !== undefined ? (([p, q], [u, w]) => [(p + u) / 2, (q + w) / 2])(m.world(b.hex), m.world(b.n)) : m.world(b.hex), big = cls === 'siege' || cls === 'ship' || cls === 'mecha', fly = 0.25 + Math.hypot(tx - ax, tz - az) / (big ? 4.6 : 5.6);
+    this.shots.push({ t: this.t + fly, x: tx, z: tz, dmg, owner, cls, sid, bid: b ? b.id : 0, big }); this.ev('arrow', from, x ? x.hex : b.hex, owner, sid, cls, Math.round(fly * 100) / 100, Math.round(tx * 100) / 100, Math.round(tz * 100) / 100);
+  }
+  stepShots() {
+    if (!this.shots.length) return; const later = [];
+    for (const k of this.shots) {
+      if (k.t > this.t) { later.push(k); continue; } const by = this.squads.get(k.sid) || null;
+      if (k.bid) { const b = this.buildings.get(k.bid); if (b) this.damageBuilding(b, k.dmg, { owner: k.owner }); continue; }
+      let best = null, bd = 0.95; const near = []; for (const s of this.squads.values()) { if (s.in || !this.enemies(s.owner, k.owner)) continue; const [x, z] = this.pos(s), d = Math.hypot(x - k.x, z - k.z); if (k.big) { if (d < 2.1) near.push([s, 1 - d / 2.1]); } else if (d < bd) { bd = d; best = s; } }
+      if (best) near.push([best, Math.min(1, (0.95 - bd) / 0.45)]); for (const [s, f] of near) if (this.squads.has(s.id)) this.damageSquad(s, k.dmg * f * (k.cls === 'siege' || k.cls === 'tower' || k.cls === 'mecha' ? 1 : counterMult(k.cls, this.stats(s.owner, s.type).cls)), k.owner, k.cls, by);
+    }
+    this.shots = later;
+  }
   attack(s, tgt, dt) {
     if (this.rangeOf(s) < 2) { const h = (tgt.s || tgt.b).hex, w = !(tgt.b && tgt.b.n !== undefined) && this.map.dist(s.hex, h) === 1 && this.enemyWall(s, s.hex, h); if (w) tgt = { b: w }; } // a wall in between takes the blows
-    const st = this.stats(s.owner, s.type);
-    s.fight = this.t;
+    const st = this.stats(s.owner, s.type); if (!(st.atk > 0)) return;
+    if (!s.fight) s.cd = Math.max(s.cd, 0.4); s.fight = this.t; // run up and draw first
+    const far = this.rangeOf(s) >= 2, per = st.cls === 'siege' || st.cls === 'mecha' || st.cls === 'ship' ? 2.4 : far ? 1.7 : 1.2, go = s.cd <= 0; if (go) s.cd = per;
     if (tgt.s) {
-      const x = tgt.s; const dst = this.stats(x.owner, x.type);
-      const mult = counterMult(st.cls, dst.cls);
-      this.damageSquad(x, this.squadAtk(s) * mult * dt, s.owner, st.cls, s);
-      s.fhex = x.hex;
+      const x = tgt.s; const dst = this.stats(x.owner, x.type); s.fhex = x.hex; if (!go) return;
+      if (far) { this.shoot(s.hex, x, null, this.squadAtk(s) * per * (st.cls === 'siege' ? counterMult('siege', dst.cls) : 1), s.owner, st.cls, s.id); return; }
+      const run = x.prog > 0 && x.path.length ? 0.5 : 1; // men on the run are hard to hit
+      this.ev('clash', s.hex, x.hex, s.owner, s.id); this.damageSquad(x, this.squadAtk(s) * counterMult(st.cls, dst.cls) * run * per, s.owner, st.cls, s);
     } else {
       const b = tgt.b;
       let mult = st.cls === 'siege' ? 4 : st.cls === 'archer' ? 0.3 : st.cls === 'mecha' ? 1.5 : 0.5;
       if (st.bldMult) mult = st.bldMult;
       if (st.cls === 'ship') mult = 1;
-      this.damageBuilding(b, this.squadAtk(s) * mult * dt, s);
-      s.fhex = b.n !== undefined && s.hex === b.hex ? b.n : b.hex;
+      s.fhex = b.n !== undefined && s.hex === b.hex ? b.n : b.hex; if (!go) return;
+      if (far) this.shoot(s.hex, null, b, this.squadAtk(s) * mult * per, s.owner, st.cls, s.id); else { this.ev('clash', s.hex, s.fhex, s.owner, s.id); this.damageBuilding(b, this.squadAtk(s) * mult * per, s); }
     }
-    s.cd -= dt;
-    if (s.cd <= 0) { s.cd = 1.2; this.ev(st.range >= 2 ? 'arrow' : 'clash', s.hex, s.fhex, s.owner); }
   }
   stepSquads(dt) {
     const m = this.map;
@@ -580,12 +672,24 @@ export class Sim {
       if (!this.squads.has(s.id)) continue;
       const st = this.stats(s.owner, s.type);
       if (!s.path.length && s.prog > 0) s.prog = 0;
+      if (s.in) { const b = this.squads.get(s.in); if (!b) { this.removeSquad(s, false); continue; } s.hex = b.hex; s.path = []; s.prog = 0; s.fight = 0; continue; }
+      s.cd = Math.max(0, s.cd - dt); if (s.ferry) this.stepBoat(s, dt);
+      if (s.auto && s.prog === 0 && (this.tick + s.id) % 5 === 0 && (!s.path.length || s.look >= 0 && this.players[s.owner].seen[s.look])) this.explore(s);
       const cmd = s.cmd;
+      if (cmd.k === 'board' && s.prog === 0) {
+        const b = this.squads.get(cmd.boat); if (!b || !b.ferry || b.ferry.st !== 'load') s.cmd = { k: 'idle' };
+        else if (m.dist(s.hex, b.hex) <= 2 && !b.path.length && b.prog === 0) { for (const h of [s.hex, s.rsv]) if (h >= 0 && this.occ[h] === s.id) this.occ[h] = 0; s.rsv = -1; s.in = b.id; s.hex = b.hex; s.path = []; s.cmd = { k: 'in' }; s.fight = 0; b.ferry.wait.delete(s.id); this.ev('aboard', s.owner, s.id); continue; }
+        else { s.repath -= dt; if (!s.path.length && s.repath <= 0) { s.repath = 1; this.pathTo(s, m.comp[b.ferry.c] === m.comp[s.hex] && m.dist(s.hex, b.ferry.c) > 0 ? b.ferry.c : b.ferry.w); } }
+      }
+      if (cmd.k === 'settle' && s.prog === 0 && !s.path.length) {
+        s.repath -= dt; if (s.repath <= 0) { s.repath = 1; const p = this.players[s.owner]; if (m.dist(s.hex, cmd.hex) <= 1 && this.canSettle(p, cmd.hex) === true) { this.unpack(s, cmd.hex); continue; } s.tries = (s.tries || 0) + 1; if (s.tries > 6 || m.dist(s.hex, cmd.hex) <= 1) { s.cmd = { k: 'idle' }; s.goal = -1; this.ev('nosettle', s.owner, cmd.hex); } else this.setMove(s, cmd.hex, 'settle'); }
+      }
       s.fight = s.fight && this.t - s.fight < 0.3 ? s.fight : 0;
       // --- attacking a specific target
       if (cmd.k === 'attack') {
         const tgt = cmd.sid ? this.squads.get(cmd.sid) : this.buildings.get(cmd.bid);
-        if (!tgt) { s.cmd = { k: 'idle' }; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; }
+        const lost = !tgt || tgt.in || cmd.leash !== undefined && s.prog === 0 && m.dist(s.hex, cmd.leash) > 3; // guards do not run after somebody for ever
+        if (lost) { s.cmd = { k: 'idle' }; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; if (cmd.leash !== undefined && s.prog === 0) this.setMove(s, cmd.leash); }
         else {
           const th = tgt.n !== undefined && m.dist(s.hex, tgt.n) < m.dist(s.hex, tgt.hex) ? tgt.n : tgt.hex; const inR = (cmd.sid ? m.dist(s.hex, th) : this.distB(s, tgt)) <= this.rangeOf(s) && !(cmd.sid && this.hiddenTo(tgt, s.owner));
           if (inR && s.prog === 0 && (this.hold(s) || !this.goFree(s, th))) { s.path = []; this.attack(s, cmd.sid ? { s: tgt } : { b: tgt }, dt); continue; }
@@ -598,13 +702,15 @@ export class Sim {
       // --- idle / arrived: auto fight what is in range
       if ((s.cmd.k === 'idle' || (s.cmd.k === 'move' && !s.path.length)) && s.prog === 0) {
         if (s.cmd.k === 'move') s.cmd = { k: 'idle' };
+        const peace = !(st.atk > 0) || s.auto;
         const free = this.hold(s); if (!free && !s.path.length) this.goFree(s);
-        const tgt = free || !s.path.length ? this.findTarget(s) : null;
+        const tgt = !peace && (free || !s.path.length) ? this.findTarget(s) : null;
         if (tgt) { this.attack(s, tgt, dt); continue; }
         // chase whoever hit us recently (archers out of reach)
-        if (s.hitBy && this.t - s.hitT < 1 && st.cls !== 'siege') {
-          const x = this.squads.get(s.hitBy);
-          if (x && m.dist(x.hex, s.hex) <= 4) { s.cmd = { k: 'attack', sid: x.id }; s.repath = 0; }
+        if (peace || s.path.length || st.cls === 'siege' || (this.tick + s.id) % 5) { if (!s.path.length) continue; } else {
+          let x = s.hitBy && this.t - s.hitT < 1 ? this.squads.get(s.hitBy) : null; if (x && (x.in || m.dist(x.hex, s.hex) > 4)) x = null;
+          if (!x) { let bd = 9; for (const j of m.within(s.hex, this.rangeOf(s) + 1)) { const o = this.foeOn(s, j); if (o && !this.hiddenTo(o, s.owner) && m.dist(j, s.hex) < bd && m.comp[j] === m.comp[s.hex]) { bd = m.dist(j, s.hex); x = o; } } } // guards charge an enemy who comes close
+          if (x && (m.comp[x.hex] === m.comp[s.hex])) { s.cmd = { k: 'attack', sid: x.id, leash: s.hex }; s.repath = 0; }
         }
       }
       // --- movement
@@ -614,8 +720,9 @@ export class Sim {
           const foe = this.foeOn(s, next);
           if (foe) {
             const dest = s.path[s.path.length - 1]; s.path = [];
-            if (s.cmd.k !== 'retreat') { s.cmd = { k: 'attack', sid: foe.id }; continue; }
-            const pass = this.passFor(s), p = findPath(m, s.hex, dest, (i, f) => pass(i, f) && !this.foeOn(s, i), this.costFor(s)); if (p.length && !this.foeOn(s, p[0])) s.path = p; else s.cmd = { k: 'idle' };
+            if (s.cmd.k === 'attack') { if (st.atk > 0) s.cmd = { k: 'attack', sid: foe.id }; continue; }
+            // on the march they go around an enemy; only when there is no other way they fight
+            const pass = this.passFor(s), p = findPath(m, s.hex, dest, (i, f) => pass(i, f) && !this.foeOn(s, i), this.costFor(s)); if (p.length && !this.foeOn(s, p[0]) && m.dist(p[p.length - 1], dest) <= 1) s.path = p; else if (s.cmd.k === 'move' && st.atk > 0 && !s.auto) s.cmd = { k: 'attack', sid: foe.id }; else if (s.cmd.k === 'move' || s.cmd.k === 'retreat') s.cmd = { k: 'idle' };
             continue;
           }
           if (!this.passFor(s)(next, s.hex)) { s.path = []; continue; }
@@ -643,6 +750,8 @@ export class Sim {
   }
   stepSecond() {
     const m = this.map;
+    // what every team has seen (for scouts that explore by themselves)
+    for (const [id, o, hex, r] of [...[...this.squads.values()].map(s => [s.id, s.owner, s.hex, UNITS[s.type].sight || 2]), ...(this.tick % 50 ? [] : [...this.buildings.values()].map(b => [b.id, b.owner, b.hex, BUILDINGS[b.type].sight || 2]))]) { const seen = this.players[o].seen; for (const j of m.within(hex, r)) seen[j] = 1; }
     for (const p of this.players) {
       if (!p.alive) continue;
       this.updatePop(p);
@@ -691,7 +800,8 @@ export class Sim {
         b.queue.map(q => [q.u, q.n]), b.queue[0] ? r1(b.queue[0].t / b.queue[0].total) : 0, (b.hitT && this.t - b.hitT < 1 ? 1 : 0) + (b.rep > 0 ? 2 : 0) + (b.wait > 0 ? 4 : 0), ...(b.n !== undefined ? [b.n] : [])]),
       s: [...this.squads.values()].map(s => [s.id, s.owner, s.type, s.hex, s.path.length ? s.path[0] : -1, Math.round(s.prog * 100) / 100, s.count,
         Math.round(100 * s.hp / (s.count * this.stats(s.owner, s.type).hp || 1)), s.cmd.k, s.form, s.fight ? (s.fhex ?? -1) : -1,
-        s.path.length ? s.path[s.path.length - 1] : -1, s.path.length ? this.stats(s.owner, s.type).speed * FORM[s.form].spd : 0]),
+        s.path.length ? s.path[s.path.length - 1] : -1, s.path.length ? this.stats(s.owner, s.type).speed * FORM[s.form].spd : 0, ...(s.type === 'boat' ? [this.cargo(s).length] : s.type === 'scout' ? [s.auto ? 1 : 0] : s.in ? [s.in] : [])]),
+      f: [...this.buildings.values()].filter(b => b.rally >= 0).map(b => [b.id, b.rally]),
       ev: key === 'net' ? this.netEvents : this.events,
     };
     if (withMap || this._tv[key] !== this.terrVer) { snap.o = Array.from(this.hexOwner); this._tv[key] = this.terrVer; }
