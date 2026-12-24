@@ -75,19 +75,27 @@ async function startRoom(code, host) {
   });
 }
 function broadcastLobby() { if (room && isHost && !game) room.send('lobby', lobby); }
-setInterval(() => { if (isHost && online && !game) broadcastLobby(); }, 3000);
+setInterval(() => {
+  if (!online || game || !room) return; if (isHost) { hostPresence(); return; }
+  if (room.open && !(lobby && lobby.slots.some(s => s.uid === uid))) room.send('join', { uid, name: myName, kingdom: 'melaka' }); // ask again until we have a seat
+}, 3000);
+const missing = new Map(); // players in a seat but not on the line, since when
 
 function hostJoin(p) {
   if (!lobby || game) return;
   let s = lobby.slots.find(x => x.uid === p.uid);
   if (!s) { s = lobby.slots.find(x => x.kind === 'open'); if (!s) { room.send('kick', { uid: p.uid, full: 1 }); return; } }
-  Object.assign(s, { kind: 'human', uid: p.uid, name: String(p.name || 'Pemain').slice(0, 14), kingdom: KINGDOM_IDS.includes(p.kingdom) ? p.kingdom : s.kingdom });
+  if (s.uid === p.uid) { broadcastLobby(); return; }
+  missing.delete(p.uid); Object.assign(s, { kind: 'human', uid: p.uid, name: String(p.name || 'Pemain').slice(0, 14), kingdom: KINGDOM_IDS.includes(p.kingdom) ? p.kingdom : s.kingdom });
   play('click'); renderLobby(); broadcastLobby();
 }
 function hostPick(p) { if (!lobby || game) return; const s = lobby.slots.find(x => x.uid === p.uid); if (s && KINGDOM_IDS.includes(p.kingdom)) { s.kingdom = p.kingdom; renderLobby(); broadcastLobby(); } }
 function hostPresence() {
   const here = new Set(presence.map(p => p.uid));
-  if (lobby && !game) { for (const s of lobby.slots) if (s.kind === 'human' && s.uid !== uid && !here.has(s.uid)) { s.kind = 'open'; s.uid = null; s.name = ''; } renderLobby(); broadcastLobby(); return; }
+  if (lobby && !game) { // the list of who is online can lag behind a join: only free a seat after 8 seconds
+    let freed = false; for (const s of lobby.slots) { if (s.kind !== 'human' || s.uid === uid) continue; if (here.has(s.uid)) { missing.delete(s.uid); continue; } if (!missing.has(s.uid)) missing.set(s.uid, Date.now()); else if (Date.now() - missing.get(s.uid) > 8000) { missing.delete(s.uid); s.kind = 'open'; s.uid = null; s.name = ''; freed = true; } }
+    if (freed) renderLobby(); broadcastLobby(); return;
+  }
   if (game && game.sim) {
     for (const p of game.sim.players) {
       if (!p.human || p.uid === uid || !p.alive) continue;

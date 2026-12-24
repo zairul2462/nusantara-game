@@ -59,7 +59,7 @@ export class Life {
   startFade(T, old) { T.fade = { u: 0, old: [old.mesh, old.glow].filter(Boolean) }; for (const k of ['mesh', 'glow']) if (T[k]) { const c = T[k].material.clone(); c.transparent = true; c.opacity = 0; T[k].material = c; T[k].position.y = 0.002; } }
   endFade(T) { if (!T.fade) return; T.fade.old.forEach(m => this.dropMesh(m)); for (const [k, mat] of [['mesh', this.roadMat], ['glow', this.glowMat]]) if (T[k]) { T[k].material.dispose(); T[k].material = mat; } T.fade = null; }
   rebuildTown(o, list, age) {
-    const old = this.towns.get(o); if (old) this.endFade(old); const m = this.map, bs = list.filter(b => !WALLS.has(b[1])), T = { o, age, tours: [], rings: [], statics: [], scenes: [], smoke: [], hub: null, used: new Set(), boats: [], cities: [], done: new Set(), wshut: null, xtra: null }; this.towns.set(o, T); if (!bs.length) { if (old) for (const k of ['mesh', 'glow']) if (old[k]) this.dropMesh(old[k]); return; }
+    const old = this.towns.get(o); if (old) this.endFade(old); const m = this.map, bs = list.filter(b => !WALLS.has(b[1])), T = { o, age, tours: [], rings: [], statics: [], scenes: [], smoke: [], hub: null, used: new Set(), boats: old ? old.boats.filter(q => list.some(b => b[0] === q.job && b[5] >= 100)) : [], cities: [], done: new Set(), wshut: null, xtra: null }; this.towns.set(o, T); if (!bs.length) { if (old) for (const k of ['mesh', 'glow']) if (old[k]) this.dropMesh(old[k]); return; }
     const done = bs.filter(b => b[5] >= 100); for (const b of done) { T.done.add(b[0]); if (BUILDINGS[b[1]].city) T.cities.push(b[3]); } // a road comes only when the building stands
     const shut = new Set(); for (const b of list) if (b[10] !== undefined) for (let k = 0; k < 6; k++) { const id = this.corner[b[3] * 6 + k]; for (let j = 0; j < 6; j++) if (this.corner[b[10] * 6 + j] === id) shut.add(id); }
     for (const b of list) if (b[10] !== undefined) { const t = this.top.get(m.edge(b[3], b[10])); if (t !== undefined) shut.add(t); }
@@ -80,7 +80,7 @@ export class Life {
     for (const b of bs) {
       if (b[5] < 100) continue; const [x, z] = m.world(b[3]), y = m.height[b[3]], t = b[1], n = { pasar: 5, kota: 4, istana: 3, rumah: 2, balai: 2, wonder: 5 }[t] || (hash(b[0]) < 0.4 ? 1 : 0);
       if (!WALLS.has(t) && !COAST.has(t)) for (let i = 0; i < n; i++) { const key = b[0] + ':' + i; if (old && !old.done.has(b[0])) { const [hx, hz] = m.world(this.cityOf(T, b[3])), q = { x: hx + (i % 3 - 1) * 0.12, z: hz + 0.55 + i * 0.05, path: [], wait: i * 0.8 }; this.walkTo(q, { hex: b[3], x: x + 0.3, z: z + 0.66 }, o); this.arr.set(key, q); } T.rings.push({ key, x, y, z, a: hash(b[0] * 7 + i) * TAU, v: (hash(b[0] + i * 31) < 0.5 ? -1 : 1) * 0.055, g: Math.floor(hash(b[0] * 3 + i) * 2.6), c: Math.floor(hash(b[0] * 5 + i) * CLOTH.length) }); }
-      if (COAST.has(t)) this.addBoats(T, b, old);
+      if (COAST.has(t)) this.addBoats(T, b);
       if (!WALLS.has(t) && !COAST.has(t) && t !== 'sawah') for (const s of [-1, 1]) T.statics.push({ n: 'yard' + age + (hash(b[0] + s) < 0.5 ? 'a' : 'b'), x: x + s * 0.72, y, z: z + (hash(b[0] * 9 + s) - 0.5) * 0.3, r: hash(b[0] + s * 5) * TAU, s: 1 });
       if (age < 2 && t === 'rumah') for (let i = 0; i < 3; i++) T.rings.push({ x, y, z, a: hash(b[0] * 11 + i) * TAU, v: 0.03, pet: 'chicken', w: 1 });
     }
@@ -105,39 +105,51 @@ export class Life {
   // shoals of fish along every coast: always at the same places, so you can see where a pier is good
   makeShoals() {
     const m = this.map, L = []; this.shoal = new Map(); for (let i = 0; i < m.n; i++) if (m.isWater(i) && m.within(i, 2).some(h => !m.isWater(h)) && m.nb(i).filter(h => m.isWater(h)).length >= 3) L.push(i);
-    L.sort((a, b) => hash(a * 5 + 3) - hash(b * 5 + 3)); for (const i of L) if (!m.within(i, 2).some(h => this.shoal.has(h))) { const [x, z] = m.world(i); this.shoal.set(i, { x, z, k: hash(i * 3) < 0.35 ? 'ikanemas' : 'ikanbiru', n: 9 + Math.floor(hash(i) * 5), s: hash(i * 11) * 50 }); }
+    L.sort((a, b) => hash(a * 5 + 3) - hash(b * 5 + 3)); for (const i of L) if (!m.within(i, 2).some(h => this.shoal.has(h))) { const [x, z] = m.world(i); this.shoal.set(i, { x, z, k: hash(i * 3) < 0.35 ? 'ikanemas' : 'ikanbiru', n: 11 + Math.floor(hash(i) * 5), s: hash(i * 11) * 50, f: [] }); }
+    const wet = (a, c) => { const h = m.pick(a, c); return h >= 0 && m.isWater(h); };
+    for (const S of this.shoal.values()) for (let i = 0; i < S.n; i++) { const a = S.s + i * 2.4 + hash(i + S.n * 7) * 0.7, rr = 0.13 + hash(i * 7 + S.n) * 0.13; let D = 0.98 * Math.sqrt((i + 0.4) / S.n), x, z; for (; ; D *= 0.8) { x = S.x + Math.cos(a) * D; z = S.z + Math.sin(a) * D; if (D < 0.1 || [0, 1, 2, 3, 4, 5].every(k => wet(x + Math.cos(k * 1.05) * (rr + 0.16), z + Math.sin(k * 1.05) * (rr + 0.16)))) break; } S.f.push([x, z, rr, hash(i * 13 + S.n) < 0.5 ? 1 : -1]); }
   }
   drawShoals(t, near, puff) {
     const R = this.R; for (const [h, S] of this.shoal) {
-      if (!near(S.x, S.z) || !R.meta.spectate && !R.explored[h]) continue; const cx = S.x + Math.sin(t * 0.11 + S.s) * 0.16, cz = S.z + Math.cos(t * 0.09 + S.s) * 0.14, mk = () => prop(S.k);
+      if (!near(S.x, S.z) || !R.meta.spectate && !R.explored[h]) continue; const mk = () => prop(S.k);
       for (let i = 0; i < S.n; i++) {
-        const dir = S.s % 2 < 1 ? 1 : -1, a = S.s + i * 2.4 + dir * t * (0.42 + (i % 3) * 0.05), r = 0.16 + (i % 4) * 0.1 + Math.sin(t * 0.7 + i * 2) * 0.02, x = cx + Math.cos(a) * r * 1.2, z = cz + Math.sin(a) * r, ry = Math.atan2(-Math.sin(a) * 1.2 * dir, Math.cos(a) * dir) + Math.sin(t * 6 + i * 2) * 0.18, per = 5 + (i % 5) * 1.3, c = (t + i * 1.7 + S.s) % per; let y = -0.112, tilt = 0;
+        const [cx, cz, r, dir] = S.f[i], a = S.s + i * 2.4 + dir * t * (0.55 + (i % 3) * 0.09), x = cx + Math.cos(a) * r * 1.2, z = cz + Math.sin(a) * r, ry = Math.atan2(-Math.sin(a) * 1.2 * dir, Math.cos(a) * dir) + Math.sin(t * 6 + i * 2) * 0.18, per = 5 + (i % 5) * 1.3, c = (t + i * 1.7 + S.s) % per; let y = -0.112, tilt = 0;
         if (c < 0.85) { const u = c / 0.85; y = -0.125 + Math.sin(u * Math.PI) * 0.23; tilt = -1.1 + u * 2.2; if (u < 0.15 || u > 0.88) for (let j = 0; j < 3; j++) puff(x + Math.cos(j * 2.1) * 0.035, -0.105, z + Math.sin(j * 2.1) * 0.035, 0.015); }
         _e.set(tilt, ry, 0, 'YXZ'); _q.setFromEuler(_e); _p.set(x, y, z); _s.setScalar(1.25 + (i % 3) * 0.2); _m.compose(_p, _q, _s); this.put(S.k, mk, 0, 0, 0, 0, 1, WHITE, _m);
       }
     }
   }
   // fishing boats and trading ships: from the pier straight out over open water
-  addBoats(T, b, old) {
+  addBoats(T, b) {
     const m = this.map, [x, z] = m.world(b[3]), ry = this.R.facing(b[1], b[3]), dx = Math.cos(ry), dz = -Math.sin(ry), dock = b[1] === 'pelabuhan', x0 = x + dx * (dock ? 1.35 : 1.2), z0 = z + dz * (dock ? 1.35 : 1.2);
-    for (let i = 0; i < 3; i++) { const was = old && old.boats.find(q => q.job === b[0] && q.i === i); if (was) { T.boats.push(was); continue; } const q = { job: b[0], i, dock, hex: b[3], dx, dz, cx: x0, cz: z0, x0: x0 - dz * (i - 1) * 0.22, z0: z0 + dx * (i - 1) * 0.22, seed: hash(b[0] * 3 + i) }; this.aimBoat(q, T.o); T.boats.push(q); }
+    for (let i = 0; i < 3; i++) { if (T.boats.some(q => q.job === b[0] && q.i === i)) continue; const gap = dock ? 0.55 : 0.4, q = { job: b[0], i, dock, hex: b[3], dx, dz, cx: x0, cz: z0, x0: x0 - dz * (i - 1) * gap, z0: z0 + dx * (i - 1) * gap, seed: hash(b[0] * 3 + i), on: false, sh: -1, ox: 0, oz: 0 }; T.boats.push(q); }
   }
   // where a boat goes: open water that is not under the clouds. Chosen again after every trip.
   aimBoat(b, o) {
     const m = this.map, R = this.R, x0 = b.cx, z0 = b.cz, dock = b.dock, spots = [], clear = h => !R.allies.has(o) || R.meta.spectate || R.explored[h] && m.nb(h).every(q => R.explored[q]);
     const wet = (a, c) => { const h = m.pick(a, c); return h >= 0 && m.isWater(h); };
-    for (const h of m.within(b.hex, dock ? 5 : 3)) { if (!m.isWater(h) || !clear(h)) continue; const [u, w] = m.world(h); let ok = true; for (let i = 0; i <= 12 && ok; i++) ok = wet(x0 + (u - x0) * i / 12, z0 + (w - z0) * i / 12); if (!ok) continue; const S = !dock && this.shoal.get(h), D = Math.hypot(u - x0, w - z0) || 1; if (S) { const a = Math.atan2(w - z0, u - x0) + (b.i - 1) * 1.25; spots.push([u + Math.cos(a) * 0.66, w + Math.sin(a) * 0.66, 20 + D, h]); } else spots.push([u, w, D + hash(h) * 0.8]); }
-    spots.sort((a, c) => c[2] - a[2]); if (!spots.length) spots.push([x0 + b.dx * 0.25, z0 + b.dz * 0.25, 0]);
-    const s = spots[0][3] !== undefined ? spots[0] : spots[Math.min(spots.length - 1, b.i * 2)]; b.x1 = s[0]; b.z1 = s[1]; // shoals first
+    b.sh = -1; const others = []; for (const T of this.towns.values()) for (const q of T.boats) if (q !== b && q.on) others.push(q);
+    const apart = (x, z) => others.every(q => Math.hypot(q.x1 - x, q.z1 - z) > (dock || q.dock ? 1.1 : 0.85));
+    for (const h of m.within(b.hex, dock ? 5 : 3)) {
+      if (!m.isWater(h) || !clear(h)) continue; const [u, w] = m.world(h); let ok = true; for (let i = 0; i <= 12 && ok; i++) ok = wet(x0 + (u - x0) * i / 12, z0 + (w - z0) * i / 12); if (!ok) continue;
+      const D = Math.hypot(u - x0, w - z0) || 1, S = this.shoal.get(h);
+      if (!S) { if (apart(u, w)) spots.push([u, w, D + hash(h) * 0.8, -1]); continue; } if (dock || others.filter(q => q.sh === h).length >= 2) continue; // two boats to a shoal, no more
+      const a = Math.atan2(w - z0, u - x0); for (const k of b.i % 2 ? [1, -1] : [-1, 1]) { const x = u + Math.cos(a + k * 0.95) * 0.62, z = w + Math.sin(a + k * 0.95) * 0.62; if (apart(x, z)) { spots.push([x, z, 20 + D, h]); break; } }
+    }
+    spots.sort((a, c) => c[2] - a[2]); const s = spots[0] || [b.x0 + b.dx * 0.15, b.z0 + b.dz * 0.15, 0, -1]; b.x1 = s[0]; b.z1 = s[1]; b.sh = s[3];
   }
-  drawBoats(T, age, own, t, near, vis, puff) {
+  drawBoats(T, age, own, t, near, vis, puff, dt) {
     const k = this.R.meta.players[T.o].kingdom;
     for (const b of T.boats) {
-      const n = T.w && T.w.get(b.job) || 0, show = b.dock ? Math.ceil(n / 2) : Math.max(n ? 1 : 0, n - 1); if (b.i >= show) continue;
-      const L = Math.hypot(b.x1 - b.x0, b.z1 - b.z0), go = Math.max(3, L / (b.dock ? 0.4 : 0.32)), stay = b.dock ? 7 : 12, home = 4, all = go * 2 + stay + home; if (b.t0 === undefined) b.t0 = t - b.seed * all; let q = t - b.t0; if (q >= all) { b.t0 = t; q = 0; this.aimBoat(b, T.o); } let u, back = false, fish = false;
+      const n = T.w && T.w.get(b.job) || 0, show = b.dock ? Math.ceil(n / 2) : Math.max(n ? 1 : 0, n - 1); if (b.i >= show) { b.on = false; b.sh = -1; continue; } if (!b.on) { this.aimBoat(b, T.o); b.on = true; b.t0 = t + b.i * 2.5; b.ox = b.oz = 0; }
+      const L = Math.hypot(b.x1 - b.x0, b.z1 - b.z0), go = Math.max(3, L / (b.dock ? 0.4 : 0.32)), stay = b.dock ? 7 : 12, home = 4, all = go * 2 + stay + home; let q = Math.max(0, t - b.t0); if (q >= all) { b.t0 = t; q = 0; this.aimBoat(b, T.o); } let u, back = false, fish = false;
       if (q < go) u = q / go; else if (q < go + stay) { u = 1; fish = !b.dock; } else if (q < go * 2 + stay) { u = 1 - (q - go - stay) / go; back = true; } else { u = 0; back = q < all - 1; }
-      const e = u * u * (3 - 2 * u), x = b.x0 + (b.x1 - b.x0) * e, z = b.z0 + (b.z1 - b.z0) * e; if (!near(x, z) || !vis(x, z)) continue;
-      let r = Math.atan2(b.x1 - b.x0, b.z1 - b.z0) + (back ? Math.PI : 0); if (L < 0.4) r = b.seed * TAU; if (fish) r += Math.sin((q - go) * 0.4) * 0.7;
+      const e = u * u * (3 - 2 * u), bx = b.x0 + (b.x1 - b.x0) * e, bz = b.z0 + (b.z1 - b.z0) * e;
+      // boats give way: when two come close each moves aside
+      let ax = 0, az = 0; for (const T2 of this.towns.values()) for (const o of T2.boats) { if (o === b || !o.on || o.px === undefined) continue; const vx = bx + b.ox - o.px, vz = bz + b.oz - o.pz, d = Math.hypot(vx, vz), R0 = b.dock || o.dock ? 0.8 : 0.6; if (d < R0) { const k = (R0 - d) / Math.max(d, 0.02); ax += (vx || b.i - 1 || 0.1) * k; az += (vz || 0.05) * k; } }
+      const st = Math.min(1, dt * 5), kx = b.ox * (1 - Math.min(1, dt * 0.8)) + ax * st, kz = b.oz * (1 - Math.min(1, dt * 0.8)) + az * st, hh = this.map.pick(bx + kx * 1.4, bz + kz * 1.4); if (hh >= 0 && this.map.isWater(hh)) { b.ox = kx; b.oz = kz; }
+      const x = b.px = bx + b.ox, z = b.pz = bz + b.oz; if (!near(x, z) || !vis(x, z)) continue;
+      let r = Math.atan2(b.x1 - b.x0, b.z1 - b.z0) + (back ? Math.PI : 0); if (u === 0 || L < 0.4) r = Math.atan2(b.dx, b.dz); if (fish) r += Math.sin((q - go) * 0.4) * 0.7;
       const y = -0.1 + Math.sin(t * 1.7 + b.seed * 9) * 0.008;
       if (b.dock) { this.put('ts' + k + age, () => unitModel(k, 'ship', age), x, y + 0.04, z, r, 0.85, own); continue; }
       const nm = 'perahu' + (age < 2 ? 0 : age); this.put(nm, () => prop(nm), x, y, z, r, 1.25, own);
@@ -294,7 +306,7 @@ export class Life {
         }
         if (!small || !near(w.x, w.z) || !vis(w.x, w.z)) { if (q) this.arr.delete(w.key); continue; } const stop = Math.sin(t * 0.3 + w.a * 5) > 0.75, a = w.a + (t + Math.sin(t * 0.3 + w.a * 5) * 1.2) * w.v * (w.pet ? 1.5 : 1), rr = 0.68 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)) * 0.98, 0.86), tx1 = w.x + Math.cos(a) * rr * 0.97, tz1 = w.z + Math.sin(a) * rr * 0.94; let x = tx1, z = tz1, r = -a + (w.v < 0 ? Math.PI : 0); if (q) { const d = Math.hypot(x - q.x, z - q.z), st = 0.55 * Math.min(dt, 0.1); if (d < st * 1.5) this.arr.delete(w.key); else { r = Math.atan2(x - q.x, z - q.z); q.x += (x - q.x) / d * st; q.z += (z - q.z) / d * st; x = q.x; z = q.z; } } if (w.pet) this.put(w.pet, () => prop(w.pet), x, w.y + 0.012, z, r + Math.sin(t * 2 + w.a) * 0.8, 1.15); else cit(age, w.g, x, w.y + 0.012 + (stop ? 0 : Math.abs(Math.sin(t * 7 + w.a * 9)) * 0.008), z, r, w.c); }
       for (const S of T.scenes) if (near(S.x, S.z) && vis(S.x, S.z)) this.drawScene(S, age, own, t, cit, small);
-      if (R.dist < 34 && T.boats.length) this.drawBoats(T, age, own, t, near, vis, puff);
+      if (R.dist < 34 && T.boats.length) this.drawBoats(T, age, own, t, near, vis, puff, dt);
       if (T.fade) { T.fade.u += dt / 1.8; for (const k of ['mesh', 'glow']) if (T[k]) T[k].material.opacity = Math.min(1, T.fade.u); if (T.fade.u >= 1) this.endFade(T); }
     }
     // bamboo poles around everything that is being built
