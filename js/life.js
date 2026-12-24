@@ -14,7 +14,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 export class Life {
   constructor(R) {
     this.R = R; this.map = R.map; this.time = 0; this.batches = new Map(); this.towns = new Map(); this.wk = new Map(); this.sig = new Map(); this.pickList = []; this.selW = null; this.crew = new Map(); this.arr = new Map(); this.gateN = new Map();
-    this.buildGraph();
+    this.buildGraph(); this.makeShoals();
     this.roadMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); this.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xf0ece6, transparent: true, opacity: 0.5, depthWrite: false }), 500); this.smoke.frustumCulled = false; this.smoke.count = 0; R.scene.add(this.smoke);
     const rg = new THREE.RingGeometry(0.1, 0.13, 20); rg.rotateX(-Math.PI / 2); this.ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false })); this.ring.renderOrder = 6; this.ring.visible = false; R.scene.add(this.ring);
@@ -102,6 +102,21 @@ export class Life {
       for (const [h, o] of [[b[3], b[10]], [b[10], b[3]]]) { const far = new Set([0, 1, 2, 3, 4, 5].map(k => this.corner[o * 6 + k])); for (let k = 0; k < 6; k++) { const q = this.corner[h * 6 + k], s = far.has(this.corner[h * 6 + (k + 1) % 6]) || far.has(this.corner[h * 6 + (k + 5) % 6]); if (!far.has(q) && !T.wshut.has(q) && this.N[q].hi === this.map.high(h)) link(q, g, s ? 1 : 1.9); } }
     }
   }
+  // shoals of fish along every coast: always at the same places, so you can see where a pier is good
+  makeShoals() {
+    const m = this.map, L = []; this.shoal = new Map(); for (let i = 0; i < m.n; i++) if (m.isWater(i) && m.within(i, 2).some(h => !m.isWater(h)) && m.nb(i).filter(h => m.isWater(h)).length >= 3) L.push(i);
+    L.sort((a, b) => hash(a * 5 + 3) - hash(b * 5 + 3)); for (const i of L) if (!m.within(i, 2).some(h => this.shoal.has(h))) { const [x, z] = m.world(i); this.shoal.set(i, { x, z, k: hash(i * 3) < 0.35 ? 'ikanemas' : 'ikanbiru', n: 9 + Math.floor(hash(i) * 5), s: hash(i * 11) * 50 }); }
+  }
+  drawShoals(t, near, puff) {
+    const R = this.R; for (const [h, S] of this.shoal) {
+      if (!near(S.x, S.z) || !R.meta.spectate && !R.explored[h]) continue; const cx = S.x + Math.sin(t * 0.11 + S.s) * 0.16, cz = S.z + Math.cos(t * 0.09 + S.s) * 0.14, mk = () => prop(S.k);
+      for (let i = 0; i < S.n; i++) {
+        const dir = S.s % 2 < 1 ? 1 : -1, a = S.s + i * 2.4 + dir * t * (0.42 + (i % 3) * 0.05), r = 0.16 + (i % 4) * 0.1 + Math.sin(t * 0.7 + i * 2) * 0.02, x = cx + Math.cos(a) * r * 1.2, z = cz + Math.sin(a) * r, ry = Math.atan2(-Math.sin(a) * 1.2 * dir, Math.cos(a) * dir) + Math.sin(t * 6 + i * 2) * 0.18, per = 5 + (i % 5) * 1.3, c = (t + i * 1.7 + S.s) % per; let y = -0.112, tilt = 0;
+        if (c < 0.85) { const u = c / 0.85; y = -0.125 + Math.sin(u * Math.PI) * 0.23; tilt = -1.1 + u * 2.2; if (u < 0.15 || u > 0.88) for (let j = 0; j < 3; j++) puff(x + Math.cos(j * 2.1) * 0.035, -0.105, z + Math.sin(j * 2.1) * 0.035, 0.015); }
+        _e.set(tilt, ry, 0, 'YXZ'); _q.setFromEuler(_e); _p.set(x, y, z); _s.setScalar(1.25 + (i % 3) * 0.2); _m.compose(_p, _q, _s); this.put(S.k, mk, 0, 0, 0, 0, 1, WHITE, _m);
+      }
+    }
+  }
   // fishing boats and trading ships: from the pier straight out over open water
   addBoats(T, b, old) {
     const m = this.map, [x, z] = m.world(b[3]), ry = this.R.facing(b[1], b[3]), dx = Math.cos(ry), dz = -Math.sin(ry), dock = b[1] === 'pelabuhan', x0 = x + dx * (dock ? 1.35 : 1.2), z0 = z + dz * (dock ? 1.35 : 1.2);
@@ -111,9 +126,9 @@ export class Life {
   aimBoat(b, o) {
     const m = this.map, R = this.R, x0 = b.cx, z0 = b.cz, dock = b.dock, spots = [], clear = h => !R.allies.has(o) || R.meta.spectate || R.explored[h] && m.nb(h).every(q => R.explored[q]);
     const wet = (a, c) => { const h = m.pick(a, c); return h >= 0 && m.isWater(h); };
-    for (const h of m.within(b.hex, dock ? 5 : 3)) { if (!m.isWater(h) || !clear(h)) continue; const [u, w] = m.world(h); let ok = true; for (let i = 0; i <= 12 && ok; i++) ok = wet(x0 + (u - x0) * i / 12, z0 + (w - z0) * i / 12); if (ok) spots.push([u, w, Math.hypot(u - x0, w - z0) + hash(h) * 0.8]); }
+    for (const h of m.within(b.hex, dock ? 5 : 3)) { if (!m.isWater(h) || !clear(h)) continue; const [u, w] = m.world(h); let ok = true; for (let i = 0; i <= 12 && ok; i++) ok = wet(x0 + (u - x0) * i / 12, z0 + (w - z0) * i / 12); if (!ok) continue; const S = !dock && this.shoal.get(h), D = Math.hypot(u - x0, w - z0) || 1; if (S) { const a = Math.atan2(w - z0, u - x0) + (b.i - 1) * 1.25; spots.push([u + Math.cos(a) * 0.66, w + Math.sin(a) * 0.66, 20 + D, h]); } else spots.push([u, w, D + hash(h) * 0.8]); }
     spots.sort((a, c) => c[2] - a[2]); if (!spots.length) spots.push([x0 + b.dx * 0.25, z0 + b.dz * 0.25, 0]);
-    const s = spots[Math.min(spots.length - 1, b.i * 2)]; b.x1 = s[0]; b.z1 = s[1];
+    const s = spots[0][3] !== undefined ? spots[0] : spots[Math.min(spots.length - 1, b.i * 2)]; b.x1 = s[0]; b.z1 = s[1]; // shoals first
   }
   drawBoats(T, age, own, t, near, vis, puff) {
     const k = this.R.meta.players[T.o].kingdom;
@@ -286,6 +301,7 @@ export class Life {
     if (R.dist < 34) for (const p of R.place.values()) if (p.site && near(p.x, p.z) && (R.allies.has(p.owner) || R.seen(p.hex))) this.put('scaf', () => prop('scaf'), p.x, p.y, p.z, 0, 1);
     // chimney smoke
     if (R.dist < 30) for (const p of R.place.values()) { if (!p.smoke || !p.smoke.length || !near(p.x, p.z) || p.built < 100 || !R.seen(p.hex) && !R.allies.has(p.owner)) continue; const co = Math.cos(p.ry), si = Math.sin(p.ry); p.smoke.forEach(([x, y, z], i) => plume(p.x + (x * co + z * si) * R.BS, p.y + y * R.BS * 1.15, p.z + (-x * si + z * co) * R.BS, p.hex + i)); }
+    if (R.dist < 34) this.drawShoals(t, near, puff);
     this.drawWorkers(dt, t, near, puff);
     // birds
     if (R.dist < 32) for (let f = 0; f < 3; f++) { const a = t * 0.09 + f * 2.1, bx = Math.round(tx / 12) * 12 + Math.cos(a) * (7 + f * 2), bz = Math.round(tz / 12) * 12 + Math.sin(a) * (6 + f * 2); for (let i = 0; i < 5; i++) { const s = i % 2 ? 1 : -1, k = Math.ceil(i / 2); _e.set(0, -a, 0); _q.setFromEuler(_e); _p.set(bx - Math.sin(-a) * k * 0.16 + Math.cos(-a) * k * s * 0.14, 1.9 + f * 0.25, bz - Math.cos(-a) * k * 0.16 - Math.sin(-a) * k * s * 0.14); _s.set(1, Math.sin(t * 9 + i + f) * 1.6, 1); _m.compose(_p, _q, _s); this.put('bird', () => prop('bird'), 0, 0, 0, 0, 1, WHITE, _m); } }
