@@ -344,9 +344,19 @@ export class Game {
   }
 
   // ---------- panels ----------
-  openPanel(kind, html) { this.panelKind = kind; $('panelBody').innerHTML = html; $('panel').classList.remove('hidden'); document.body.classList.add('panel-open'); }
+  openPanel(kind, html) {
+    const strip = kind === 'build', body = $('panelBody'), old = body.querySelector('.cards'), x = strip && this.panelKind === kind && old && !this._tabNew ? old.scrollLeft : 0, same = this._html === html && this.panelKind === kind; this._tabNew = false; this._html = html;
+    this.panelKind = kind; $('panel').classList.toggle('strip', strip); document.body.classList.toggle('strip', strip); if (!same) body.innerHTML = html; const row = strip && body.querySelector('.cards'); if (row && !same) { row.scrollLeft = x; this.sideScroll(row); }
+    $('panel').classList.remove('hidden'); document.body.classList.add('panel-open'); }
+  // swipe on a phone; mouse wheel or drag on a computer
+  sideScroll(row) {
+    const fade = () => { row.classList.toggle('l', row.scrollLeft > 4); row.classList.toggle('r', row.scrollLeft < row.scrollWidth - row.clientWidth - 4); }; fade(); row.onscroll = () => { this._busy = performance.now(); fade(); };
+    row.onwheel = e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { row.scrollLeft += e.deltaY; e.preventDefault(); } };
+    row.onpointerdown = e => { this._busy = performance.now(); if (e.pointerType !== 'mouse') return; const x0 = e.clientX, s0 = row.scrollLeft; let far = false; const mv = v => { this._busy = performance.now(); if (Math.abs(v.clientX - x0) > 6) far = true; if (far) row.scrollLeft = s0 - (v.clientX - x0); }, up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); if (far) { const stop = c => { c.stopPropagation(); c.preventDefault(); }; row.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => row.removeEventListener('click', stop, true), 60); } }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); };
+  }
   closePanel() { this.panelKind = null; if (this.flagB) this.exitFlag(); this.R.life.selW = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); if (this.buildType) this.exitBuild(); if (this.selB) { this.selB = 0; this.R.selBuilding = 0; } }
-  refreshPanelSoon() { const now = performance.now(); if (now - (this._lastPanel || 0) < 500) return; this._lastPanel = now; this.refreshPanel(); }
+  refreshPanelSoon() { const now = performance.now(); if (now - (this._busy || 0) < 600) return; // do not redraw under a moving finger
+    if (now - (this._lastPanel || 0) < 500) return; this._lastPanel = now; this.refreshPanel(); }
   refreshPanel() { if (this.panelKind === 'building') this.openBuildingPanel(true); else if (this.panelKind === 'worker') this.openWorkerPanel(); else if (this.panelKind === 'research') this.openResearch(true); else if (this.panelKind === 'build') this.openBuild(true); }
   bindPanel(handlers) { $('panelBody').querySelectorAll('[data-act]').forEach(el => el.onclick = (e) => { e.stopPropagation(); audioUnlock(); const fn = handlers[el.dataset.act]; if (fn) fn(el.dataset); play('click'); }); }
 
@@ -439,14 +449,14 @@ export class Game {
     if (!refresh && this.panelKind === 'build') { this.closePanel(); return; }
     const k = this.kingdom(); const me = this.me; if (!refresh && this.wantHall) this.buildTab = 'town'; const tab = this.buildTab = this.buildTab || 'res';
     const names = { town: '🏠 ' + T('Town', 'Bandar'), res: '🌾 ' + T('Resources', 'Sumber'), army: '⚔ ' + T('Army', 'Tentera'), def: '🛡 ' + T('Defence', 'Pertahanan') };
-    let h = `<h3>${T('Build', 'Bina')}</h3><div class="tabs" role="tablist">${Object.keys(BUILD_TABS).map(t => `<button role="tab" aria-selected="${t === tab}" data-act="tab" data-t="${t}" class="small ${t === tab ? 'on' : ''} ${t === 'town' && t !== tab && this.wantHall ? 'call' : ''}">${names[t]}</button>`).join('')}</div><p class="en">${T('Pick a building, then tap a green place on the map.', 'Pilih bangunan, kemudian tekan tempat hijau di peta.')}</p><div class="row">`;
+    let h = `<div class="tabs" role="tablist">${Object.keys(BUILD_TABS).map(t => `<button role="tab" aria-selected="${t === tab}" data-act="tab" data-t="${t}" class="small ${t === tab ? 'on' : ''} ${t === 'town' && t !== tab && this.wantHall ? 'call' : ''}">${names[t]}</button>`).join('')}</div><div class="cards">`;
     for (const t of BUILD_TABS[tab]) {
       const def = BUILDINGS[t]; const why = this.lockWhy(t); const c = buildCostFor(k, t, this.countMine(t));
-      h += `<div class="card pick pic ${t === 'balai' && this.wantHall ? 'call' : ''} ${why ? 'locked' : ''} ${this.buildType === t ? 'on' : ''}" data-act="pick" data-t="${t}">${this.picture(t)}<div class="t">${bldName(k, t)}</div><div class="d">${this.buildLine(t)}</div><div class="cost">${costHtml(c, me.res)}</div>${why ? `<div class="why">${why}</div>` : ''}</div>`;
+      h += `<div class="card pick pic ${t === 'balai' && this.wantHall ? 'call' : ''} ${why ? 'locked' : ''} ${this.buildType === t ? 'on' : ''}" data-act="pick" data-t="${t}">${this.picture(t)}<div class="t">${bldName(k, t)}</div>${why ? `<div class="why">${why}</div>` : `<div class="d">${this.buildLine(t)}</div>`}<div class="cost">${costHtml(c, me.res)}</div></div>`;
     }
     h += '</div>';
     this.openPanel('build', h);
-    this.bindPanel({ tab: d => { this.buildTab = d.t; this.openBuild(true); $('panel').scrollTop = 0; }, pick: (d) => { const why = this.lockWhy(d.t); if (why) { const c = buildCostFor(k, d.t, this.countMine(d.t)); if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(c); else this.toast(why, true); return; } this.enterBuild(d.t); } });
+    this.bindPanel({ tab: d => { this.buildTab = d.t; this._tabNew = true; this.openBuild(true); }, pick: (d) => { const why = this.lockWhy(d.t); if (why) { const c = buildCostFor(k, d.t, this.countMine(d.t)); if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(c); else this.toast(why, true); return; } this.enterBuild(d.t); } });
   }
   // the real model in the look of my kingdom and age
   picture(t, unit = false) { const u = pic(this.kingdom(), t, this.me.age, this.meta.players[this.me_id].color, unit); return u ? `<img alt="" src="${u}">` : ''; }

@@ -176,8 +176,8 @@ body.panel-open .tip{display:none!important}
 /* messages and the "tap here" bar stay under the row of banners */
 @media (max-width:1100px){#toasts{top:calc(96px + env(safe-area-inset-top))}}
 @media (max-width:900px){#buildBar{top:calc(96px + env(safe-area-inset-top))}#buildBar:not(.hidden)~#toasts{top:calc(148px + env(safe-area-inset-top))}}
-@media (max-height:500px),(max-width:900px){body.panel-open #toasts{left:20vw;top:calc(52px + env(safe-area-inset-top))}body.panel-open .toast{max-width:36vw}}
-@media (max-width:560px){body.panel-open #toasts{top:calc(100px + env(safe-area-inset-top))}}
+@media (max-height:500px),(max-width:900px){body.panel-open:not(.strip) #toasts{left:20vw;top:calc(52px + env(safe-area-inset-top))}body.panel-open:not(.strip) .toast{max-width:36vw}}
+@media (max-width:560px){body.panel-open:not(.strip) #toasts{top:calc(100px + env(safe-area-inset-top))}}
 /* build menu tabs */
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}.tabs button{flex:1 1 auto;min-height:36px;padding:4px 8px;font-size:12px}.tabs .on{background:#e0b24f;border-color:#e0b24f;color:#1a120a;font-weight:700}
 /* cards with a picture on the left */
@@ -187,3 +187,16 @@ body.panel-open .tip{display:none!important}
 /* people working in a building */
 .wnum{font-size:22px;min-width:52px;text-align:center;font-variant-numeric:tabular-nums}.wnum.full{color:#7dde6a}.wnum.some{color:#f2c230}.wnum.none{color:#ff5148}
 .men{display:inline-flex;gap:5px}.men i{position:relative;width:16px;height:22px;opacity:.3}.men i::before{content:"";position:absolute;left:4px;top:0;width:8px;height:8px;border-radius:50%;background:#cdbd9f}.men i::after{content:"";position:absolute;left:0;bottom:0;width:16px;height:12px;border-radius:8px 8px 2px 2px;background:#cdbd9f}.men i.on{opacity:1}.men i.on::before{background:#e8b58a}.men i.on::after{background:#7dde6a}
+/* build menu: a see-through strip along the bottom, cards go from left to right */
+#panel.strip{left:calc(6px + env(safe-area-inset-left));right:calc(212px + env(safe-area-inset-right));top:auto;bottom:calc(6px + env(safe-area-inset-bottom));transform:none;width:auto;max-width:980px;min-width:0;max-height:none;overflow:visible;padding:0;background:none;border:none;box-shadow:none}
+@media (max-height:500px),(max-width:900px){#panel.strip{right:calc(6px + env(safe-area-inset-right));max-width:none}}
+#panel.strip .tabs{margin:0 38px 5px 0;flex-wrap:nowrap;width:fit-content;max-width:calc(100% - 38px)}
+#panel.strip .tabs button{flex:0 1 auto;min-width:0;background:rgba(22,17,11,.5);border-color:rgba(224,178,79,.3);backdrop-filter:blur(3px);overflow:hidden;text-overflow:ellipsis}#panel.strip .tabs button.on{background:rgba(224,178,79,.92)}
+#panel.strip .close{top:0;right:0;width:34px;height:36px;background:rgba(22,17,11,.5);border-color:rgba(224,178,79,.3)}
+.cards{display:flex;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:none;padding:2px;user-select:none;-webkit-user-select:none}.cards::-webkit-scrollbar{display:none}
+.cards.r{mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent)}.cards.l{mask-image:linear-gradient(90deg,transparent,#000 34px)}.cards.l.r{mask-image:linear-gradient(90deg,transparent,#000 34px,#000 calc(100% - 34px),transparent)}
+.cards .card.pic{flex:0 0 184px;grid-template-rows:auto 1fr auto;background:rgba(22,17,11,.5);border-color:rgba(224,178,79,.25);backdrop-filter:blur(3px);padding:6px;text-shadow:0 1px 2px #000,0 0 3px rgba(0,0,0,.8)}
+.cards .card.pic>img{grid-row:1/span 3;width:60px;height:60px;background:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));-webkit-user-drag:none;pointer-events:none}
+.cards .card .t{white-space:nowrap}.cards .card .d,.cards .card .why{align-self:start;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:#efe3cb;font-size:10.5px;line-height:1.25;opacity:1}.cards .card .why{color:#ffb09a}
+.cards .card.locked{opacity:1}.cards .card.locked>img{opacity:.55}.cards .card.call{background:rgba(70,52,16,.62)}
+@media (max-width:420px){#panel.strip .tabs button{font-size:11px;padding:4px 6px}}
