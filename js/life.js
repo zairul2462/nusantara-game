@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { citizen, worker, traffic, prop, unitModel } from './units.js';
 import { BUILDINGS } from './data.js';
+import { walkMesh, moveList, canWalk, track, turn, FOOT, OX, PET, ROLL } from './walk.js';
 
 const TAU = Math.PI * 2, hash = n => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const CLOTH = [0xd8483a, 0x3a7ab8, 0xf0b83a, 0x5aa04a, 0xe8e2d2, 0x8a5ab0, 0xe8843a, 0x3aa49a, 0xe07a9a, 0x6a4a3a].map(c => new THREE.Color(c));
@@ -81,7 +82,7 @@ export class Life {
       if (b[5] < 100) continue; const [x, z] = m.world(b[3]), y = m.height[b[3]], t = b[1], n = { pasar: 5, kota: 4, istana: 3, rumah: 2, balai: 2, wonder: 5 }[t] || (hash(b[0]) < 0.4 ? 1 : 0);
       if (!WALLS.has(t) && !COAST.has(t)) for (let i = 0; i < n; i++) { const key = b[0] + ':' + i; if (old && !old.done.has(b[0])) { const [hx, hz] = m.world(this.cityOf(T, b[3])), q = { x: hx + (i % 3 - 1) * 0.12, z: hz + 0.55 + i * 0.05, path: [], wait: i * 0.8 }; this.walkTo(q, { hex: b[3], x: x + 0.3, z: z + 0.66 }, o); this.arr.set(key, q); } T.rings.push({ key, x, y, z, a: hash(b[0] * 7 + i) * TAU, v: (hash(b[0] + i * 31) < 0.5 ? -1 : 1) * 0.055, g: Math.floor(hash(b[0] * 3 + i) * 2.6), c: Math.floor(hash(b[0] * 5 + i) * CLOTH.length) }); }
       if (COAST.has(t)) this.addBoats(T, b);
-      if (!WALLS.has(t) && !COAST.has(t) && t !== 'sawah') for (const s of [-1, 1]) T.statics.push({ n: 'yard' + age + (hash(b[0] + s) < 0.5 ? 'a' : 'b'), x: x + s * 0.72, y, z: z + (hash(b[0] * 9 + s) - 0.5) * 0.3, r: hash(b[0] + s * 5) * TAU, s: 1 });
+      if (!WALLS.has(t) && !COAST.has(t) && t !== 'sawah') for (const s of [-1, 1]) T.statics.push({ n: this.R.meta.players[o].kingdom === 'japan' && age < 2 ? (hash(b[0] + s) < 0.5 ? 'yard1a' : 'yard0c') : 'yard' + age + (hash(b[0] + s) < 0.5 ? 'a' : 'b'), x: x + s * 0.72, y, z: z + (hash(b[0] * 9 + s) - 0.5) * 0.3, r: hash(b[0] + s * 5) * TAU, s: 1 });
       if (age < 2 && t === 'rumah') for (let i = 0; i < 3; i++) T.rings.push({ x, y, z, a: hash(b[0] * 11 + i) * TAU, v: 0.03, pet: 'chicken', w: 1 });
     }
     // lamps along the bigger streets
@@ -271,21 +272,22 @@ export class Life {
   pick(cx, cy, touch) { let best = null, bd = touch ? 20 : 15; for (const q of this.pickList) { const d = Math.hypot(q.sx - cx, q.sy - cy); if (d < bd) { bd = d; best = q.w; } } return best; }
 
   // ---------- drawing ----------
-  put(key, fn, x, y, z, r, s, c, m = null) {
-    let b = this.batches.get(key); if (!b) { const g = fn(); b = { g, cap: 0, n: 0, t: null, f: null, col: [] }; this.batches.set(key, b); }
+  put(key, fn, x, y, z, r, s, c, m = null, w = null) {
+    let b = this.batches.get(key); if (!b) { const g = fn(); b = { g, cap: 0, n: 0, t: null, f: null, col: [], w: null }; this.batches.set(key, b); }
     if (b.n >= b.cap) this.grow(b); const i = b.n++; let e;
     if (m) e = m.elements; else { e = _m.elements; const co = Math.cos(r) * s, si = Math.sin(r) * s; e[0] = co; e[1] = 0; e[2] = -si; e[3] = 0; e[4] = 0; e[5] = s; e[6] = 0; e[7] = 0; e[8] = si; e[9] = 0; e[10] = co; e[11] = 0; e[12] = x; e[13] = y; e[14] = z; e[15] = 1; }
-    if (b.t) { b.t.instanceMatrix.array.set(e, i * 16); const k = c || WHITE, a = b.t.instanceColor.array; a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; } if (b.f) b.f.instanceMatrix.array.set(e, i * 16);
+    if (b.t) { b.t.instanceMatrix.array.set(e, i * 16); const k = c || WHITE, a = b.t.instanceColor.array; a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; } if (b.f) b.f.instanceMatrix.array.set(e, i * 16); if (b.w) { const A = b.w.array, j = i * 4; if (w) { A[j] = w.wp; A[j + 1] = w.wu; A[j + 2] = w.wa > 0.02 ? w.wa : -(w.hit || 0); A[j + 3] = w.wd; } else { A[j] = 0; A[j + 1] = 0.6; A[j + 2] = 0; A[j + 3] = 0; } }
   }
   grow(b) {
-    const cap = Math.max(16, b.cap * 2), mk = (geo, mat, old, tint) => { if (!geo.attributes.position || !geo.attributes.position.count) return null; const m = new THREE.InstancedMesh(geo, mat, cap); m.frustumCulled = false; m.castShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tint) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); } if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); if (tint) m.instanceColor.array.set(old.instanceColor.array); this.R.scene.remove(old); old.dispose(); } this.R.scene.add(m); return m; };
+    const cap = Math.max(16, b.cap * 2), mk = (geo, mat, old, tint) => { if (!geo.attributes.position || !geo.attributes.position.count) return null; const m = canWalk(geo) ? walkMesh(geo, tint ? this.R.matWT : this.R.matWV, cap, b.w) : new THREE.InstancedMesh(geo, mat, cap); m.frustumCulled = false; m.castShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tint) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); } if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); if (tint) m.instanceColor.array.set(old.instanceColor.array); this.R.scene.remove(old); old.dispose(); } this.R.scene.add(m); return m; };
+    if (canWalk(b.g.fixed) || canWalk(b.g.tint)) { const w = moveList(cap); if (b.w) w.array.set(b.w.array); b.w = w; }
     b.t = mk(b.g.tint, this.R.matT, b.t, true); b.f = mk(b.g.fixed, this.R.matV, b.f, false); b.cap = cap;
   }
   frame(dt) {
     const R = this.R, snap = R.snap; if (!snap) return; this.time += Math.min(dt, 0.1); const t = this.time, tx = R.target.x, tz = R.target.z, C = R.dist * 1.05 + 2.5, near = (x, z) => Math.abs(x - tx) < C && Math.abs(z - tz) < C, m = this.map, o = this._o || (this._o = { x: 0, y: 0, z: 0, r: 0 });
     for (const b of this.batches.values()) b.n = 0; let sm = 0; const puff = (x, y, z, s) => { if (sm < 500) { _m.makeScale(s, s, s); _m.setPosition(x, y, z); this.smoke.setMatrixAt(sm++, _m); } };
     const plume = (x, y, z, k, sz = 1) => { for (let i = 0; i < 4; i++) { const u = (t * 0.28 + i / 4 + k * 0.37) % 1; puff(x + u * 0.16 + Math.sin(u * 5 + k) * 0.02, y + 0.02 + u * 0.42, z - u * 0.05, (0.022 + 0.05 * u) * sz * (u > 0.75 ? (1 - u) * 4 : 1)); } };
-    const cit = (age, g, x, y, z, r, c, s = 0.82) => this.put('c' + age + g, () => citizen(age, g), x, y, z, r, g === 2 ? s * 0.72 : s, CLOTH[c]); const small = R.dist < 26;
+    const dw = Math.min(dt, 0.1), cit = (age, g, x, y, z, w, c, s = 0.82) => { const q = g === 2 ? s * 0.72 : s; track(w, x, z, dw, q, FOOT); w.hd = w.hd === undefined ? w.th || 0 : turn(w.hd, w.th || 0, dw * 9); this.put('c' + age + g, () => citizen(age, g), x, y, z, w.hd, q, CLOTH[c], null, w); }; const small = R.dist < 26;
     for (const T of this.towns.values()) {
       const age = T.age, own = R.pcol[T.o], ally = R.allies.has(T.o) || R.meta.spectate, vis = ally ? () => true : (x, z) => { const h = m.pick(x, z); return h >= 0 && R.seen(h); };
       for (const s of T.statics) if (near(s.x, s.z)) this.put(s.n, () => prop(s.n), s.x, s.y, s.z, s.r, s.s, own);
@@ -293,19 +295,19 @@ export class Life {
         const V = [0.17, 0.2, 0.42, 0.55][age];
         for (const c of tr.cars) {
           if (c.born > t) continue; const s = c.s + t * V; this.along(tr, s, LANE[age], o); if (!near(o.x, o.z) || !vis(o.x, o.z)) continue; const col = c.k === 'oxcart' ? own : CLOTH[c.c % CLOTH.length];
-          if (c.k === 'train' || c.k === 'maglev') { const mg = c.k === 'maglev', kk = mg ? 'maglevhead' : 'loco', cc = mg ? SKY[c.c % 3 ? 0 : 1] : own; this.put(kk, () => traffic(kk), o.x, o.y, o.z, o.r, 1, cc); if (!mg) { const u = t * 1.4; for (let i = 0; i < 4; i++) { const q = (u + i / 4) % 1; this.along(tr, s + 0.09 - q * 0.42, LANE[age], o); puff(o.x, o.y + 0.21 + q * 0.2, o.z, 0.018 + q * 0.045); } } for (let i = 0; i < 3; i++) { this.along(tr, s - (mg ? 0.25 : 0.27) * (i + 1) - (i > 0 && !mg ? 0.0 : 0), LANE[age], o); const n = mg ? 'maglev' : i === 0 ? 'coal' : 'wagon'; this.put(n, () => traffic(n), o.x, o.y, o.z, o.r, 1, cc); } }
+          if (c.k === 'train' || c.k === 'maglev') { const mg = c.k === 'maglev', kk = mg ? 'maglevhead' : 'loco', cc = mg ? SKY[c.c % 3 ? 0 : 1] : own; this.put(kk, () => traffic(kk), o.x, o.y, o.z, o.r, 1, cc, null, track(c, o.x, o.z, dw, 1, ROLL)); if (!mg) { const u = t * 1.4; for (let i = 0; i < 4; i++) { const q = (u + i / 4) % 1; this.along(tr, s + 0.09 - q * 0.42, LANE[age], o); puff(o.x, o.y + 0.21 + q * 0.2, o.z, 0.018 + q * 0.045); } } for (let i = 0; i < 3; i++) { this.along(tr, s - (mg ? 0.25 : 0.27) * (i + 1) - (i > 0 && !mg ? 0.0 : 0), LANE[age], o); const n = mg ? 'maglev' : i === 0 ? 'coal' : 'wagon'; this.put(n, () => traffic(n), o.x, o.y, o.z, o.r, 1, cc); } }
           else if (c.k === 'pod') this.put('flycar', () => traffic('flycar'), o.x, o.y + 0.04, o.z, o.r, 0.95, SKY[c.c % SKY.length]);
-          else this.put(c.k, () => traffic(c.k), o.x, o.y + (age < 2 ? Math.abs(Math.sin(t * 5 + c.c)) * 0.003 : 0), o.z, o.r, 1.05, col);
+          else this.put(c.k, () => traffic(c.k), o.x, o.y, o.z, o.r, 1.05, col, null, track(c, o.x, o.z, dw, 1.05, c.k === 'car' ? ROLL : c.k === 'oxcart' ? OX : FOOT));
         }
         for (const c of tr.air) { if (c.born > t) continue; this.along(tr, c.s + t * (0.75 + c.lv * 0.14), 0.05 + c.lv * 0.05, o); if (near(o.x, o.z) && vis(o.x, o.z)) this.put(c.k, () => traffic(c.k), o.x, o.y + 0.62 + c.lv * 0.24 + Math.sin(t * 1.5 + c.s) * 0.015, o.z, o.r, 1, SKY[c.c % SKY.length]); }
-        if (small) for (const w of tr.walk) { if (w.born > t) continue; this.along(tr, w.s + t * 0.085, WALK[age], o); if (near(o.x, o.z) && vis(o.x, o.z)) cit(age, w.g, o.x, o.y + Math.abs(Math.sin(t * 7 + w.s * 9)) * 0.008, o.z, o.r + Math.sin(t * 7 + w.s * 9) * 0.06, w.c); }
+        if (small) for (const w of tr.walk) { if (w.born > t) continue; this.along(tr, w.s + t * 0.085, WALK[age], o); if (near(o.x, o.z) && vis(o.x, o.z)) cit(age, w.g, o.x, o.y, o.z, w, w.c); }
       }
       for (const w of T.rings) {
         const q = w.key && this.arr.get(w.key); if (q) { // still on the way from the palace
-          if (q.wait > 0) { q.wait -= dt; continue; } if (q.path.length) { this.step(q, 0.55 * Math.min(dt, 0.1)); if (small && near(q.x, q.z) && vis(q.x, q.z)) cit(age, w.g, q.x, Math.max(m.groundY(q.x, q.z), 0) + 0.016 + Math.abs(Math.sin(t * 7 + w.a * 9)) * 0.008, q.z, q.r || 0, w.c); continue; }
+          if (q.wait > 0) { q.wait -= dt; continue; } if (q.path.length) { this.step(q, 0.55 * Math.min(dt, 0.1)); if (small && near(q.x, q.z) && vis(q.x, q.z)) cit(age, w.g, q.x, Math.max(m.groundY(q.x, q.z), 0) + 0.016, q.z, w, w.c); continue; }
         }
-        if (!small || !near(w.x, w.z) || !vis(w.x, w.z)) { if (q) this.arr.delete(w.key); continue; } const stop = Math.sin(t * 0.3 + w.a * 5) > 0.75, a = w.a + (t + Math.sin(t * 0.3 + w.a * 5) * 1.2) * w.v * (w.pet ? 1.5 : 1), rr = 0.68 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)) * 0.98, 0.86), tx1 = w.x + Math.cos(a) * rr * 0.97, tz1 = w.z + Math.sin(a) * rr * 0.94; let x = tx1, z = tz1, r = -a + (w.v < 0 ? Math.PI : 0); if (q) { const d = Math.hypot(x - q.x, z - q.z), st = 0.55 * Math.min(dt, 0.1); if (d < st * 1.5) this.arr.delete(w.key); else { r = Math.atan2(x - q.x, z - q.z); q.x += (x - q.x) / d * st; q.z += (z - q.z) / d * st; x = q.x; z = q.z; } } if (w.pet) this.put(w.pet, () => prop(w.pet), x, w.y + 0.012, z, r + Math.sin(t * 2 + w.a) * 0.8, 1.15); else cit(age, w.g, x, w.y + 0.012 + (stop ? 0 : Math.abs(Math.sin(t * 7 + w.a * 9)) * 0.008), z, r, w.c); }
-      for (const S of T.scenes) if (near(S.x, S.z) && vis(S.x, S.z)) this.drawScene(S, age, own, t, cit, small);
+        if (!small || !near(w.x, w.z) || !vis(w.x, w.z)) { if (q) this.arr.delete(w.key); continue; } const a = w.a + (t + Math.sin(t * 0.3 + w.a * 5) * 1.2) * w.v * (w.pet ? 1.5 : 1), rr = 0.68 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)) * 0.98, 0.86), tx1 = w.x + Math.cos(a) * rr * 0.97, tz1 = w.z + Math.sin(a) * rr * 0.94; let x = tx1, z = tz1; if (q) { const d = Math.hypot(x - q.x, z - q.z), st = 0.55 * Math.min(dt, 0.1); if (d < st * 1.5) this.arr.delete(w.key); else { q.x += (x - q.x) / d * st; q.z += (z - q.z) / d * st; x = q.x; z = q.z; } } if (w.pet) { track(w, x, z, dw, 1.15, PET); this.put(w.pet, () => prop(w.pet), x, w.y + 0.012 + Math.abs(Math.sin(w.wd * 70)) * 0.009 * w.wa, z, w.th || 0, 1.15, undefined, null, w); } else cit(age, w.g, x, w.y + 0.012, z, w, w.c); }
+      for (const S of T.scenes) if (near(S.x, S.z) && vis(S.x, S.z)) this.drawScene(S, age, own, t, cit, small, dw);
       if (R.dist < 34 && T.boats.length) this.drawBoats(T, age, own, t, near, vis, puff, dt);
       if (T.fade) { T.fade.u += dt / 1.8; for (const k of ['mesh', 'glow']) if (T[k]) T[k].material.opacity = Math.min(1, T.fade.u); if (T.fade.u >= 1) this.endFade(T); }
     }
@@ -317,13 +319,13 @@ export class Life {
     this.drawWorkers(dt, t, near, puff);
     // birds
     if (R.dist < 32) for (let f = 0; f < 3; f++) { const a = t * 0.09 + f * 2.1, bx = Math.round(tx / 12) * 12 + Math.cos(a) * (7 + f * 2), bz = Math.round(tz / 12) * 12 + Math.sin(a) * (6 + f * 2); for (let i = 0; i < 5; i++) { const s = i % 2 ? 1 : -1, k = Math.ceil(i / 2); _e.set(0, -a, 0); _q.setFromEuler(_e); _p.set(bx - Math.sin(-a) * k * 0.16 + Math.cos(-a) * k * s * 0.14, 1.9 + f * 0.25, bz - Math.cos(-a) * k * 0.16 - Math.sin(-a) * k * s * 0.14); _s.set(1, Math.sin(t * 9 + i + f) * 1.6, 1); _m.compose(_p, _q, _s); this.put('bird', () => prop('bird'), 0, 0, 0, 0, 1, WHITE, _m); } }
-    for (const b of this.batches.values()) for (const k of [b.t, b.f]) if (k) { k.count = b.n; k.visible = b.n > 0; k.instanceMatrix.needsUpdate = true; if (k.instanceColor) k.instanceColor.needsUpdate = true; }
+    for (const b of this.batches.values()) for (const k of [b.t, b.f]) if (k) { k.count = b.n; k.visible = b.n > 0; k.instanceMatrix.needsUpdate = true; if (k.instanceColor) k.instanceColor.needsUpdate = true; if (b.w) b.w.needsUpdate = true; }
     this.smoke.count = sm; this.smoke.instanceMatrix.needsUpdate = true;
   }
-  drawScene(S, age, own, t, cit, small) {
+  drawScene(S, age, own, t, cit, small, dw) { const W = S.walk || (S.walk = [{}, {}, {}, {}, {}, {}]);
     const co = Math.cos(S.ry), si = Math.sin(S.ry), P = (x, z) => [S.x + x * co + z * si, S.z - x * si + z * co], at = (n, x, y, z, r, s, c) => { const [a, b] = P(x, z); this.put(n, () => prop(n), a, S.y + y, b, r + S.ry, s, c); };
-    if (S.kind === 'farm') { if (small) for (let i = 0; i < 6; i++) { const a = i * 1.05 + S.seed + Math.sin(t * 0.12 + i) * 0.5, r = 0.3 + (i % 3) * 0.13, k = i < 2 ? 'goat' : 'chicken'; at(k, Math.cos(a) * r, 0.004, Math.sin(a) * r, i * 2 + Math.sin(t * 0.4 + i * 3) * 0.9, k === 'goat' ? 1.15 : 1.2); } return; }
-    at('park' + age, 0, 0.005, 0, 0, 1); if (small) for (let i = 0; i < 5; i++) { const a = i * 1.3 + S.seed + t * 0.04 * (i % 2 ? 1 : -1), r = 0.34 + (i % 2) * 0.12, [x, z] = P(Math.cos(a) * r, Math.sin(a) * r); cit(age, i % 3, x, S.y + 0.012 + Math.abs(Math.sin(t * 6 + i)) * 0.007, z, -a + (i % 2 ? 0 : Math.PI) + S.ry, (i + S.seed) % CLOTH.length); }
+    if (S.kind === 'farm') { if (small) for (let i = 0; i < 6; i++) { const a = i * 1.05 + S.seed + Math.sin(t * 0.12 + i) * 0.5, r = 0.3 + (i % 3) * 0.13, k = i < 2 ? 'goat' : 'chicken'; const s = k === 'goat' ? 1.15 : 1.2, [x, z] = P(Math.cos(a) * r, Math.sin(a) * r), w = track(W[i], x, z, dw, s, PET); w.hd = w.hd === undefined ? i * 2 : turn(w.hd, w.th ?? i * 2, dw * 3); this.put(k, () => prop(k), x, S.y + 0.004 + (k === 'goat' ? 0 : Math.abs(Math.sin(w.wd * 70)) * 0.008 * w.wa), z, w.hd, s, undefined, null, w); } return; }
+    at('park' + age, 0, 0.005, 0, 0, 1); if (small) for (let i = 0; i < 5; i++) { const a = i * 1.3 + S.seed + t * 0.04 * (i % 2 ? 1 : -1), r = 0.34 + (i % 2) * 0.12, [x, z] = P(Math.cos(a) * r, Math.sin(a) * r); cit(age, i % 3, x, S.y + 0.012, z, W[i], (i + S.seed) % CLOTH.length); }
   }
   drawWorkers(dt, t, near, puff) {
     const R = this.R, m = this.map; this.pickList.length = 0; this.ring.visible = false; const W = window.innerWidth, H = window.innerHeight, dd = Math.min(dt, 0.1);
@@ -332,13 +334,14 @@ export class Life {
       const at = !w.path.length; if (crew && w.leave && at) { w.gone = true; return; }
       if (!crew && w.job && at) this.haul(o, w, T, dd);
       if (!near(w.x, w.z)) return; const h = m.pick(w.x, w.z); if (h < 0 || (!ally && !R.seen(h))) return; const gy = Math.max(m.groundY(w.x, w.z), 0) + 0.016; w.y = w.y === null ? gy : w.y + (gy - w.y) * Math.min(1, dt * 9);
-      let x = w.x, z = w.z, r = w.r, y = w.y + (busy ? Math.abs(Math.sin(t * 9 + w.seed)) * 0.012 : 0), tilt = 0;
+      let x = w.x, z = w.z, r = w.r, y = w.y, tilt = 0; w.hit = 0;
       if (at && w.to && w.trip !== 2) {
-        if (w.job || crew) { const q = Math.sin(t * 0.45 + w.seed) * (crew ? 0.03 : 0.09), ca = Math.atan2(w.to.z - w.to.cz, w.to.x - w.to.cx); x += -Math.sin(ca) * q; z += Math.cos(ca) * q; r = Math.atan2(w.to.cx - x, w.to.cz - z) + 0.3 * Math.sin(t * 0.3 + w.seed); const v = Math.sin(t * 5 + w.seed); tilt = Math.max(0, v) * 0.5; if (v > 0.93 && R.dist < 18) puff(x + Math.sin(r) * 0.14, y + 0.05, z + Math.cos(r) * 0.14, 0.016); }
-        else r = Math.atan2(x - w.to.cx, z - w.to.cz) + Math.sin(t * 0.5 + w.seed) * 0.7;
+        if (w.job || crew) { const q = crew ? 0 : Math.max(-1, Math.min(1, Math.sin(t * 0.45 + w.seed) * 3)) * 0.08, ca = Math.atan2(w.to.z - w.to.cz, w.to.x - w.to.cx); x += -Math.sin(ca) * q; z += Math.cos(ca) * q; r = Math.atan2(w.to.cx - x, w.to.cz - z); const v = w.wa > 0.02 ? 0 : Math.sin(t * 5 + w.seed); w.hit = Math.max(0, v); tilt = w.hit * 0.14; if (v > 0.93 && R.dist < 18) puff(x + Math.sin(r) * 0.14, y + 0.05, z + Math.cos(r) * 0.14, 0.016); }
+        else r = Math.atan2(x - w.to.cx, z - w.to.cz) + Math.sin(t * 0.5 + w.seed) * 0.35;
       }
-      _e.set(tilt, r, 0, 'YXZ'); _q.setFromEuler(_e); _p.set(x, y, z); _s.setScalar(1.38); _m.compose(_p, _q, _s); this.put('w' + k + age, () => worker(k, age), 0, 0, 0, 0, 1, R.pcol[o], _m);
-      if (w.load) { const n = 'bawa' + w.load; this.put(n, () => prop(n), 0, 0, 0, 0, 1, WHITE, _m); }
+      track(w, x, z, dd, 1.38, FOOT); if (w.wa > 0.3 && w.th !== undefined) r = w.th; r = w.hd = w.hd === undefined ? r : turn(w.hd, r, dd * 11);
+      _e.set(tilt, r, 0, 'YXZ'); _q.setFromEuler(_e); _p.set(x, y, z); _s.setScalar(1.38); _m.compose(_p, _q, _s); this.put('w' + k + age, () => worker(k, age), 0, 0, 0, 0, 1, R.pcol[o], _m, w);
+      if (w.load) { const n = 'bawa' + w.load; this.put(n, () => prop(n), 0, 0, 0, 0, 1, WHITE, _m, w); }
       if (!crew && o === R.meta.me && !R.meta.spectate) { _p.set(x, y + 0.13, z).project(R.cam); this.pickList.push({ w, sx: (_p.x + 1) / 2 * W, sy: (1 - _p.y) / 2 * H, x, y, z }); }
       if (this.selW === w) { this.ring.visible = true; this.ring.position.set(x, y + 0.01, z); }
     };

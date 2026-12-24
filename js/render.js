@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildingGeometry, unitGeometry, decoGeometry } from './models.js';
 import { BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats } from './data.js';
 import { Life } from './life.js';
+import { walkMaterial, walkMesh, moveList, gaitOf, stride } from './walk.js';
 import { groundMaterial, waterMaterial, foamMesh } from './ground.js';
 
 const TOP = { plains: 0x8fb950, forest: 0x6a9a42, jungle: 0x5a913f, hills: 0xa8a070, mountain: 0x8c8a80, shallow: 0x6fb7c8, sea: 0x2f6f98 };
@@ -27,6 +28,7 @@ export class Renderer {
     // real shadows; switched off by itself on a slow phone (see frame)
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = mobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; sun.castShadow = true; const sm = mobile ? 1024 : 2048; sun.shadow.mapSize.set(sm, sm); sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0008; this.slow = 0;
     this.matV = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+    this.matWV = walkMaterial(); this.matWT = walkMaterial();
     this.matT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }); // instance colour multiplies
     this.time = 0; this.snap = null; this.sqState = new Map(); this.fx = [];
     this.selected = new Set(); this.selBuilding = 0; this.buildHL = null;
@@ -415,9 +417,9 @@ export class Renderer {
     const m = this.map; const [x0, z0] = m.world(q[3]);
     if (q[4] < 0) return [x0, z0];
     const [x1, z1] = m.world(q[4]);
-    const el = (now - this.snapT) / 1000; const cost = { forest: 1.5, jungle: 1.5, hills: 1.5 }[m.terrain[q[4]]] || 1;
-    const u = Math.min(1, q[5] + q[12] * el / cost);
-    return [x0 + (x1 - x0) * u, z0 + (z1 - z0) * u];
+    const cost = h => ({ forest: 1.5, jungle: 1.5, hills: 1.5 }[m.terrain[h]] || 1); let left = Math.min(1, (now - this.snapT) / 1000) * q[12], u = q[5] + left / cost(q[4]); if (u <= 1 || !(q[14] >= 0)) { u = Math.min(1, u); return [x0 + (x1 - x0) * u, z0 + (z1 - z0) * u]; }
+    let a = q[4]; left = (u - 1) * cost(a); // already on the next step
+    for (const b of q.slice(14, 16)) { const [p, r] = m.world(a), [s, t] = m.world(b), v = left / cost(b); if (v <= 1) return [p + (s - p) * v, r + (t - r) * v]; left -= cost(b); a = b; } return m.world(a);
   }
   formation(n, form) {
     const out = [];
@@ -439,9 +441,9 @@ export class Renderer {
       let st = this.sqState.get(id);
       const [tx, tz] = this.squadPos(q, now);
       if (!st) { st = { x: tx, z: tz, face: Math.PI, y: 0, fig: [], hit: -9, shot: -9, n: count }; this.sqState.set(id, st); }
-      const k = 1 - Math.exp(-dt * 10); st.x += (tx - st.x) * k; st.z += (tz - st.z) * k;
+      const k = 1 - Math.exp(-dt * 9), jump = Math.hypot(tx - st.x, tz - st.z) > 4 ? 1 : k, sx = (tx - st.x) * jump, sz = (tz - st.z) * jump; st.x += sx; st.z += sz;
       let dir = null;
-      if (next >= 0) { const [x1, z1] = m.world(next); dir = Math.atan2(x1 - st.x, z1 - st.z); }
+      if (next >= 0) { const [x1, z1] = m.world(next); dir = Math.hypot(sx, sz) > dt * 0.25 ? Math.atan2(sx, sz) : Math.hypot(x1 - st.x, z1 - st.z) > 0.2 ? Math.atan2(x1 - st.x, z1 - st.z) : null; }
       else if (fhex >= 0) { const [x1, z1] = m.world(fhex); dir = Math.atan2(x1 - st.x, z1 - st.z); }
       if (dir !== null) { let d = dir - st.face; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; st.face += d * Math.min(1, dt * 8); }
       const hexNow = next >= 0 && prog > 0.5 ? next : hex;
@@ -454,7 +456,7 @@ export class Renderer {
       if (!groups.has(key)) groups.set(key, []);
       const cos = Math.cos(st.face), sin = Math.sin(st.face);
       const fighting = fhex >= 0, moving = next >= 0, melee = fighting && !moving && unitStats(pk.kingdom, type).range < 2, sc = type === 'mecha' || type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : type === 'wagon' ? 1.15 : 1;
-      Object.assign(st, { key, owner, sc, boat: naval });
+      Object.assign(st, { key, owner, sc, boat: naval }); const G = gaitOf(pk.kingdom, type, age), US = sc * this.US;
       // men who fell since the last picture
       const hurt = fighting || this.hurtAt && this.time - Math.max(this.hurtAt.get(hex) ?? -9, this.hurtAt.get(next) ?? -9) < 1.5; if (st.fig.length > nFig) { if (hurt) this.fall(st, nFig); else st.fig.length = nFig; } while (st.fig.length < nFig) st.fig.push({});
       const foeId = onHex.get(fhex), foe = melee && foeId ? this.sqState.get(foeId) : null, ex = fhex >= 0 ? m.world(fhex) : null, big = type === 'cavalry' || type === 'hero' || type === 'mecha' ? 0.1 : 0;
@@ -467,13 +469,13 @@ export class Renderer {
           let gx, gz, gap; const E = foe && foe.fig.length && foe.fig[i % foe.fig.length]; if (E && E.x !== undefined) { const side = Math.floor(i / foe.fig.length) * 0.9 * (i % 2 ? 1 : -1); gx = E.x + Math.cos(face) * side * 0.16; gz = E.z - Math.sin(face) * side * 0.16; gap = 0.16 + big; } else { const a = face + Math.PI + ((i + 0.5) / nFig - 0.5) * 2.4, wall = this.walls.get(m.edge(hex, fhex)); if (wall) { const e = this.edgeAt(hex, fhex), c = ((i % 7) + 0.5) / 7 - 0.5; gx = e.x + e.ux * c * 0.9; gz = e.z + e.uz * c * 0.9; gap = 0.14 + Math.floor(i / 7) * 0.15 + big; } else { gx = ex[0] + Math.sin(a) * 0.58; gz = ex[1] + Math.cos(a) * 0.58; gap = 0.08 + big; } }
           const dx = gx - F.x, dz = gz - F.z, L = Math.hypot(dx, dz) || 1; wx = gx - dx / L * gap; wz = gz - dz / L * gap; if (Math.hypot(gx - st.x, gz - st.z) > 2.1) { wx = st.x + ox * cos + oz * sin; wz = st.z - ox * sin + oz * cos; } else { face = Math.atan2(dx, dz); close = L < gap + 0.12; }
         }
-        const mx = wx - F.x, mz = wz - F.z, ml = Math.hypot(mx, mz), step = moving && !melee ? ml * (1 - Math.exp(-dt * 11)) : Math.min(ml, dt * (type === 'cavalry' ? 1.9 : 1.25)), run = ml > 0.03 && !moving; if (ml > 1e-4) { F.x += mx / ml * step; F.z += mz / ml * step; } if (run && ml > 0.12) face = Math.atan2(mx, mz);
+        const mx = wx - F.x, mz = wz - F.z, ml = Math.hypot(mx, mz), step = moving && !melee ? ml * (1 - Math.exp(-dt * 11)) : Math.min(ml, dt * (type === 'cavalry' ? 1.9 : 1.25)), run = ml > 0.03 && !moving; if (ml > 1e-4) { F.x += mx / ml * step; F.z += mz / ml * step; } const sp = dt > 0 ? step / dt : 0; if (!naval && !close && sp > 0.3 && ml > 0.02) face = Math.atan2(mx, mz); if (G) stride(F, step / US, dt, G); // the legs follow the distance really covered
         let df = face - F.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; F.face += df * Math.min(1, dt * 11); wx = F.x; wz = F.z; face = F.face;
-        let fwd = 0; if (close) { const u = (this.time * (type === 'cavalry' || big ? 0.85 : 1.15) + F.ph) % 1; if (u < 0.34) { const w = Math.sin(u / 0.34 * Math.PI); fwd = w * 0.075; pitch = w * 0.38; } else if (u < 0.5) pitch = -0.12 * Math.sin((u - 0.34) / 0.16 * Math.PI); } // strike, then lean back
-        const rec = this.time - st.shot; if (rec < 0.35 && !melee) { pitch = -0.2 * Math.sin(rec / 0.35 * Math.PI); fwd = type === 'siege' ? -0.05 * Math.sin(rec / 0.35 * Math.PI) : 0; }
-        const air = type === 'scout' && age >= 2; let bob = air ? 0.28 + Math.sin(this.time * 1.6 + id) * 0.05 : (moving || run) && !naval ? Math.abs(Math.sin(this.time * 9 + i * 1.7)) * 0.02 : 0;
+        let fwd = 0; let hit = 0; if (close) { const u = (this.time * (type === 'cavalry' || big ? 0.85 : 1.15) + F.ph) % 1; if (u < 0.34) { hit = Math.sin(u / 0.34 * Math.PI); pitch = hit * 0.12; if (!G) fwd = hit * 0.075; } else if (u < 0.5) pitch = -0.1 * Math.sin((u - 0.34) / 0.16 * Math.PI); } // strike, then lean back
+        const rec = this.time - st.shot; if (rec < 0.35 && !melee) { pitch = -0.12 * Math.sin(rec / 0.35 * Math.PI); fwd = type === 'siege' ? -0.05 * Math.sin(rec / 0.35 * Math.PI) : 0; }
+        const air = type === 'scout' && age >= 2; let bob = air ? 0.28 + Math.sin(this.time * 1.6 + id) * 0.05 : !G && !naval ? Math.sin(this.time * 2.2 + i) * 0.008 : 0;
         F.y = nFig > 1 && !naval && (slope || melee || run) ? Math.max(this.floor(wx, wz), -0.05) : st.y;
-        list.push([wx + Math.sin(face) * fwd, F.y + bob + (naval ? Math.sin(this.time * 2 + i) * 0.01 : 0), wz + Math.cos(face) * fwd, face, owner, sc, pitch, 0]);
+        list.push([wx + Math.sin(face) * fwd, F.y + bob + (naval ? Math.sin(this.time * 2 + i) * 0.01 : 0), wz + Math.cos(face) * fwd, face, owner, sc, pitch, 0, F.wp || 0, F.wu || 0.6, F.wa > 0.02 ? F.wa : -hit, F.wd || 0]);
       }); });
       const D = { q, x: st.x, y: st.y, z: st.z }; this.drawnSquads.push(D); // the number floats above the men, also when they run forward
       if (melee) work.push(() => { const L = st.fig; if (!L.length) return; let x = 0, z = 0; for (const f of L) { x += f.x; z += f.z; } D.lx = x / L.length * 0.8 + st.x * 0.2; D.lz = z / L.length * 0.8 + st.z * 0.2; });
@@ -486,11 +488,11 @@ export class Renderer {
       if (!g || g.cap < list.length) {
         if (g) { this.scene.remove(g.t); this.scene.remove(g.f); g.t.dispose(); g.f.dispose(); }
         const [k, t, a] = key.split('|'); const geo = unitGeometry(k, t, +a); const cap = Math.max(32, list.length * 2);
-        g = { t: new THREE.InstancedMesh(geo.tint, this.matT, cap), f: new THREE.InstancedMesh(geo.fixed, this.matV, cap), cap };
+        const w = moveList(cap); g = { t: walkMesh(geo.tint, this.matWT, cap, w), f: walkMesh(geo.fixed, this.matWV, cap, w), cap, w };
         g.t.frustumCulled = false; g.f.frustumCulled = false; g.t.castShadow = g.f.castShadow = true; this.scene.add(g.t); this.scene.add(g.f); this.uGroups.set(key, g);
       }
-      list.forEach(([x, y, z, face, owner, sc, pitch, roll], j) => { q4.setFromAxisAngle(yAxis, face + (roll || 0)); if (pitch) q4.multiply(q5.setFromAxisAngle(xAxis, pitch)); const us = sc * this.US; m4.compose(v3.set(x, y, z), q4, s3.set(us, us, us)); g.t.setMatrixAt(j, m4); g.f.setMatrixAt(j, m4); g.t.setColorAt(j, this.pcol[owner]); });
-      g.t.count = list.length; g.f.count = list.length; g.t.instanceMatrix.needsUpdate = true; g.f.instanceMatrix.needsUpdate = true; if (g.t.instanceColor) g.t.instanceColor.needsUpdate = true;
+      list.forEach(([x, y, z, face, owner, sc, pitch, roll, wp = 0, wu = 0.6, wa = 0, wd = 0], j) => { const A = g.w.array, o = j * 4; A[o] = wp; A[o + 1] = wu; A[o + 2] = wa; A[o + 3] = wd; q4.setFromAxisAngle(yAxis, face + (roll || 0)); if (pitch) q4.multiply(q5.setFromAxisAngle(xAxis, pitch)); const us = sc * this.US; m4.compose(v3.set(x, y, z), q4, s3.set(us, us, us)); g.t.setMatrixAt(j, m4); g.f.setMatrixAt(j, m4); g.t.setColorAt(j, this.pcol[owner]); });
+      g.t.count = list.length; g.f.count = list.length; g.w.needsUpdate = g.t.instanceMatrix.needsUpdate = g.f.instanceMatrix.needsUpdate = true; if (g.t.instanceColor) g.t.instanceColor.needsUpdate = true;
     }
     // selection rings
     let k = 0;

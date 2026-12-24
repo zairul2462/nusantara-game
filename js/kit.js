@@ -9,22 +9,28 @@ export const K = {
 };
 const cache = new Map(), col = h => { let c = cache.get(h); if (!c) { c = new THREE.Color(h); cache.set(h, c); } return c; };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), ICO = new THREE.IcosahedronGeometry(1, 0).attributes.position, TAU = Math.PI * 2;
-const ROOF = {
+export const ROOF = {
   attap: { c: [0xc09c60, 0xb08a50, 0xa98048], rows: 7, seg: 0.05, drop: 0.012, th: 0.018 },
   iron: { c: [0x70513c, 0x634634, 0x7b5a42], rows: 7, seg: 0.055, drop: 0.005, th: 0.014 },
   tile: { c: [0xb95c3c, 0xa94f33, 0xc56a46], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
   gilt: { c: [0xd9a53a, 0xc58f2e, 0xe8b94e], rows: 7, seg: 0.055, drop: 0.004, th: 0.014 },
   siam: { c: [0xc8622c, 0xb9541f, 0x3f8a54], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
   slate: { c: [0x4a5260, 0x3e4552, 0x586070], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
+  clay: { c: [0xb8623a, 0xa8552f, 0xc47046], rows: 7, seg: 0.05, drop: 0.005, th: 0.014 },
+  royal: { c: [0xc4502a, 0xb5441f, 0xd2622f], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
+  kaya: { c: [0xa88e5e, 0x967c4c, 0xb89c68], rows: 6, seg: 0.045, drop: 0.014, th: 0.036 },
+  board: { c: [0x86745a, 0x75644c, 0x958266], rows: 6, seg: 0.06, drop: 0.006, th: 0.014 },
   sky: { c: [0xf6f3ea, 0xe9e6dc, 0xf6f3ea], rows: 3, seg: 0.12, drop: 0, th: 0.012 },
   solar: { c: [0x26508c, 0x2f62a6, 0x1f4478], rows: 3, seg: 0.13, drop: 0, th: 0.012 },
 };
 
 export class Kit {
-  constructor(seed = 1) { this.p = []; this.c = []; this.m = new THREE.Matrix4(); this.s = seed * 7919 + 13; }
+  constructor(seed = 1, gait = false, bob = 1) { this.gait = gait; this.bob = bob; this.r = []; this.p = []; this.c = []; this.m = new THREE.Matrix4(); this.s = seed * 7919 + 13; }
   rnd() { this.s = (Math.imul(this.s, 1103515245) + 12345) & 0x7fffffff; return (this.s >> 8) / 0x7fffff; }
   rr(a, b) { return a + (b - a) * this.rnd(); }
   at(x, y, z, ry, fn, s = 1) { const old = this.m; this.m = old.clone().multiply(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), ry), V(s, s, s))); fn(); this.m = old; }
+  // everything drawn inside fn belongs to a moving part (see walk.js). py, pz = pivot in the local space
+  limb(kind, py, pz, w, fn) { if (!this.gait || (kind === 1 || kind === 2) && !this.bob && !this.r.some(q => q.open)) return fn(); const q = { a: this.p.length / 3, open: kind === 0 && w > 0 }, v = V(0, py, kind > 2 ? pz : 0).applyMatrix4(this.m); q.v = [kind, v.y, kind > 2 ? v.z : pz, w]; this.r.push(q); fn(); q.b = this.p.length / 3; q.open = false; }
   tri(a, b, c, h, sa = 1, sb = sa, sc = sa) { const k = col(h); for (const [v, s] of [[a, sa], [b, sb], [c, sc]]) { const q = V(v.x, v.y, v.z).applyMatrix4(this.m); this.p.push(q.x, q.y, q.z); this.c.push(k.r * s, k.g * s, k.b * s); } }
   quad(a, b, c, d, h, s0 = 1, s1 = s0) { this.tri(a, b, c, h, s0, s0, s1); this.tri(a, c, d, h, s0, s1, s1); } // a,b = low edge, c,d = high edge
   // box standing on y. o: rx ry rz, tx tz = top scale, s0 s1 = shade bottom/top
@@ -119,10 +125,10 @@ export class Kit {
   cannon(x, z, ry = 0, s = 1, y = 0) { this.at(x, y, z, ry, () => { for (const a of [-1, 1]) this.tube(K.dark, [a * 0.03, 0.03, 0], [a * 0.044, 0.03, 0], 0.03, 0.03, 8, K.wood); this.box(K.wood, 0, 0.02, -0.02, 0.05, 0.022, 0.12); this.tube(0xc08a3a, [0, 0.05, -0.06], [0, 0.07, 0.11], 0.021, 0.014, 7, K.black); }, s); }
   spear(x, y, z, h, lean = 0) { this.tube(K.dark, [x, y, z], [x, y + h, z - lean], 0.005, 0.005, 4); this.tube(K.metal, [x, y + h, z - lean], [x, y + h + 0.045, z - lean * 1.2], 0.011, 0, 4); }
   shield(x, y, z, r = 0.035, c = K.red) { this.tube(c, [x, y, z], [x, y, z + 0.01], r, r * 0.92, 9); this.tube(K.gold, [x, y, z + 0.01], [x, y, z + 0.022], r * 0.36, 0, 6); }
-  horse(x, z, ry = 0, c = 0x7a4a2a, s = 1) { this.at(x, 0, z, ry, () => { for (const a of [-1, 1]) for (const b of [-1, 1]) this.box(c, a * 0.02, 0, b * 0.055, 0.016, 0.075, 0.018, { s0: 0.6 }); this.box(c, 0, 0.068, 0, 0.062, 0.055, 0.155); this.tube(c, [0, 0.1, 0.065], [0, 0.17, 0.11], 0.026, 0.018, 5); this.box(c, 0, 0.152, 0.135, 0.028, 0.03, 0.07, { rx: 0.5 }); this.beam(K.black, [0, 0.13, 0.062], [0, 0.185, 0.095], 0.014); this.tube(K.black, [0, 0.11, -0.078], [0, 0.04, -0.105], 0.012, 0.004, 4); }, s); }
+  horse(x, z, ry = 0, c = 0x7a4a2a, s = 1) { this.at(x, 0, z, ry, () => { for (const a of [-1, 1]) for (const b of [-1, 1]) this.limb(1, 0.08, a * b > 0 ? 0 : 0.5, 0.065 * s, () => this.box(c, a * 0.02, 0, b * 0.055, 0.016, 0.075, 0.018, { s0: 0.6 })); this.box(c, 0, 0.068, 0, 0.062, 0.055, 0.155); this.tube(c, [0, 0.1, 0.065], [0, 0.17, 0.11], 0.026, 0.018, 5); this.box(c, 0, 0.152, 0.135, 0.028, 0.03, 0.07, { rx: 0.5 }); this.beam(K.black, [0, 0.13, 0.062], [0, 0.185, 0.095], 0.014); this.tube(K.black, [0, 0.11, -0.078], [0, 0.04, -0.105], 0.012, 0.004, 4); }, s); }
   boat(x, y, z, L, ry = 0, o = {}) { // open wooden hull with raised ends
     this.at(x, y, z, ry, () => { const n = 6, w = L * 0.16, ht = L * 0.13, S = i => { const u = i / n * 2 - 1; return { z: u * L / 2, w: w * Math.pow(1 - Math.min(1, Math.abs(u) ** 2.4), 0.7) + 0.003, y: ht * 0.75 * Math.abs(u) ** 3 }; };
       for (let i = 0; i < n; i++) { const a = S(i), b = S(i + 1); for (const s of [-1, 1]) { this.quad(V(s * a.w * 0.35, a.y, a.z), V(s * b.w * 0.35, b.y, b.z), V(s * b.w, b.y + ht, b.z), V(s * a.w, a.y + ht, a.z), o.c || K.wood, 0.75, 1); this.beam(o.trim || K.dark, [s * a.w, a.y + ht, a.z], [s * b.w, b.y + ht, b.z], 0.012); } this.quad(V(-a.w * 0.6, a.y + ht * 0.35, a.z), V(a.w * 0.6, a.y + ht * 0.35, a.z), V(b.w * 0.6, b.y + ht * 0.35, b.z), V(-b.w * 0.6, b.y + ht * 0.35, b.z), K.plank, 0.8); } });
   }
-  geometry() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.computeVertexNormals(); g.computeBoundingSphere(); return g; }
+  geometry() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); if (this.gait) { const n = this.p.length / 3, L = new Float32Array(n * 4); for (let i = 0; i < n; i++) L[i * 4 + 3] = this.bob; for (const q of this.r) for (let i = q.a; i < q.b; i++) L.set(q.v, i * 4); g.setAttribute('aL', new THREE.BufferAttribute(L, 4)); } g.computeVertexNormals(); g.computeBoundingSphere(); return g; }
 }
