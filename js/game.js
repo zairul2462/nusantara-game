@@ -2,7 +2,7 @@
 import { Renderer } from './render.js';
 import {
   RES, resName, ageName, terrName, resLine, unitNote, AGE_UP, BUILDINGS, BUILD_ORDER, BUILD_TABS, TRAINS, RESEARCH_IDS, researchCost,
-  unitName, bldName, repairCostFor, unitCost, buildCostFor, unitStats, MAX_SQUAD, MATCH_SECONDS, WONDER_HOLD, UNITS, BOAT_CAP,
+  unitName, bldName, bldUse, bldWhere, usualPaid, refundFor, repairCostFor, unitCost, buildCostFor, unitStats, MAX_SQUAD, MATCH_SECONDS, WONDER_HOLD, UNITS, BOAT_CAP,
 } from './data.js';
 import { DT } from './sim.js';
 import { pic } from './pics.js';
@@ -394,7 +394,7 @@ export class Game {
     let bar = `<span class="hp" title="${hp}%"><u style="width:${done ? hp : built}%;background:${!done ? '#f2c230' : hp > 50 ? '#7dde6a' : '#e85a4a'}"></u></span>`; if (!done) bar += `<span class="note">${b[9] & 4 ? T('builders on the way', 'pembina dalam perjalanan') : T('building ', 'sedang dibina ') + built + '%'}</span>`; bar += this.repairRow(b);
     if (trains.length) bar += `<button data-act="flag" class="${flag ? '' : 'primary'}">🚩 ${flag ? T('Move flag', 'Alih bendera') : T('Put flag', 'Letak bendera')}</button>${flag ? `<button data-act="noflag" aria-label="${T('Remove flag', 'Buang bendera')}">🚩 ✕</button>` : ''}`;
     bar += queue.map(([u, n], i) => `<span class="q">${n} ${unitName(k, u)}${i === 0 ? ` ${Math.round(qp * 100)}%` : ''}<button data-act="cancel" data-k="${i}" aria-label="${T('Cancel', 'Batal')}">×</button></span>`).join('');
-    if (done && def.slots) bar += this.autoBox(); if (type !== 'istana') bar += `<button data-act="demolish">${T('Demolish', 'Runtuhkan')}</button>`;
+    if (done && def.slots) bar += this.autoBox();
     let c = ''; const card = (cls, key, name, text, inside, act = '') => `<div class="card ${cls}" ${act} ${this.tell(key, name, text)}>${inside}</div>`;
     if (done && def.slots) { const prod = def.prod ? Object.keys(def.prod)[0] : null; c += card('wide', 'work', T('Villagers working', 'Rakyat bekerja'), T('More villagers make more. ', 'Lebih ramai rakyat, lebih banyak hasil. ') + T('Without a job now: ', 'Tiada kerja sekarang: ') + me.idle, `<div class="t">${prod ? ICON[prod] + ' ' : ''}${T('Villagers working', 'Rakyat bekerja')}</div><div class="stepper"><button data-act="wm" aria-label="−1">−</button><b class="wnum ${workers >= def.slots ? 'full' : workers ? 'some' : 'none'}">${workers}/${def.slots}</b><button data-act="wp" aria-label="+1" ${me.idle && workers < def.slots ? '' : 'disabled'}>+</button></div><span class="men" aria-hidden="true">${'<i class="on"></i>'.repeat(workers)}${'<i></i>'.repeat(Math.max(0, def.slots - workers))}</span>`); }
     for (const u of trains) {
@@ -406,7 +406,7 @@ export class Game {
     if (type === 'wonder' && done && this.o.winMode === 'wonder') c += card('wide', 'wonder', T('Hold it to win', 'Pertahankan untuk menang'), T('Do not let it fall.', 'Jangan biarkan ia tumbang.'), `<div class="t">${T('Time left to win', 'Masa lagi untuk menang')}</div><b class="wnum some">${fmt(WONDER_HOLD - me.wonderHold)}</b>`);
     if (type === 'kubu' && done) { const g = buildCostFor(k, 'pintu', this.countMine('pintu')); c += card('mini' + (canPay(me.res, g) ? '' : ' locked'), 'gate', T('Gate', 'Pintu'), T('Your army goes through the gate. Enemies must break it.', 'Tentera anda lalu pintu ini. Musuh perlu memecahkannya.'), this.picture('pintu') + `<div class="t">${T('Make a gate', 'Jadikan pintu')}</div><div class="cost">${costHtml(g, me.res)}</div>`, 'data-act="gate" data-to="pintu"'); }
     if (type === 'pintu' && done) c += card('mini', 'wall', T('Wall', 'Tembok'), T('Change back to a wall, free', 'Tukar jadi tembok, percuma'), this.picture('kubu') + `<div class="t">${T('Make a wall', 'Jadikan tembok')}</div>`, 'data-act="gate" data-to="kubu"');
-    this.openPanel('building', this.barHtml(bldName(k, type), bar) + (c ? `<div class="cards">${c}</div>` : ''));
+    this.openPanel('building', this.barHtml(bldName(k, type), bar) + `<div class="about"><div class="use">${this.useText(type)}</div>${type !== 'istana' ? this.downBtn(b) : ''}</div>` + (c ? `<div class="cards">${c}</div>` : ''));
     this.bindPanel({
       wm: () => this.send({ type: 'workers', b: id, d: -1 }), wp: () => this.send({ type: 'workers', b: id, d: 1 }), auto: () => this.send({ type: 'autoW', on: !this.me.autoW }),
       flag: () => this.enterFlag(id), noflag: () => this.send({ type: 'rally', b: id, hex: -1 }), cancel: d => this.send({ type: 'cancel', b: id, k: +d.k }),
@@ -415,7 +415,19 @@ export class Game {
       gate: d => { const g = buildCostFor(k, 'pintu', this.countMine('pintu')); if (d.to === 'pintu' && !canPay(this.me.res, g)) this.needMore(g); else this.send({ type: 'gate', b: id, to: d.to }); }, demolish: () => this.demolish(id),
     });
   }
-  demolish(id) { if (confirm(T('Demolish this building?', 'Runtuhkan bangunan ini?'))) { this.send({ type: 'demolish', b: id }); this.closePanel(); } }
+  // take it down: all back while it is still being built, half when it is done (a second tap to be sure)
+  backFor(b) { const odd = (this.snap.pd || []).find(x => x[0] === b[0]); return refundFor(odd ? odd[1] : usualPaid(this.kingdom(), b[1]), b[5] >= 100); }
+  sureOf(id) { return this.sure && this.sure.id === id && performance.now() < this.sure.t; }
+  downBtn(b) {
+    const back = costHtml(this.backFor(b)), sure = this.sureOf(b[0]);
+    return `<button data-act="demolish" class="down ${sure ? 'sure' : ''}">${b[5] < 100 ? T('Cancel, all back', 'Batal, dapat semua') : sure ? T('Tap again to demolish', 'Tekan lagi untuk runtuhkan') : T('Demolish, half back', 'Runtuhkan, dapat separuh')}${back ? `<span class="cost">${back}</span>` : ''}</button>`;
+  }
+  demolish(id) {
+    const b = this.bld(id); if (!b) return; if (b[5] >= 100 && !this.sureOf(id)) { this.sure = { id, t: performance.now() + 3500, from: performance.now() + 300 }; this._busy = 0; this.refreshPanel(); return; }
+    if (b[5] >= 100 && performance.now() < this.sure.from) return; // a double click is not a yes
+    const back = this.backFor(b); this.sure = null; this.send({ type: 'demolish', b: id }); this.closePanel(); if (Object.keys(back).length) this.toast(T('You got back ', 'Anda dapat balik ') + Object.keys(back).map(k => back[k] + ' ' + resName(k).toLowerCase()).join(', '));
+  }
+  useText(t) { return bldUse(t) + (t === 'wonder' && this.o.winMode === 'wonder' ? T(' Hold it to win.', ' Pertahankan untuk menang.') : ''); }
   // repair button for a damaged building; the palace can also mend everything
   repairRow(b) {
     if (b[5] < 100) return ''; const k = this.kingdom(), me = this.me, broken = x => x[2] === this.me_id && x[5] >= 100 && x[4] < 100 && !(x[9] & 2); let h = '';
@@ -447,16 +459,14 @@ export class Game {
   // ---------- build mode ----------
   openBuild(refresh) {
     if (!refresh && this.panelKind === 'build') { this.closePanel(); return; }
-    const k = this.kingdom(), me = this.me; if (!refresh && this.wantHall) this.buildTab = 'town'; const tab = this.buildTab = this.buildTab || 'res', learn = this.learning(); let h = this.tabBar(tab) + `<div class="cards ${learn ? 'learn' : ''}">`;
+    const k = this.kingdom(), me = this.me; if (!refresh && this.wantHall) this.buildTab = 'town'; const tab = this.buildTab = this.buildTab || 'res'; let h = this.tabBar(tab) + '<div class="cards build">';
     for (const t of BUILD_TABS[tab]) {
       const why = this.lockWhy(t), c = buildCostFor(k, t, this.countMine(t)), poor = why && !canPay(me.res, c) && why.startsWith(T('Need ', 'Perlu ') + '<b');
-      h += `<div class="card mini ${t === 'balai' && this.wantHall ? 'call' : ''} ${why ? 'locked' : ''}" data-act="pick" data-t="${t}" ${this.tell('b-' + t, bldName(k, t), this.buildLine(t), why)}>${this.picture(t)}${why && !poor ? '<span class="lock">🔒</span>' : ''}<div class="t">${bldName(k, t)}</div>${learn ? `<div class="d ${why && !poor ? 'why' : ''}">${why && !poor ? why : this.buildLine(t)}</div>` : ''}<div class="cost">${costHtml(c, me.res)}</div></div>`;
+      h += `<div class="card mini ${t === 'balai' && this.wantHall ? 'call' : ''} ${why ? 'locked' : ''}" data-act="pick" data-t="${t}" ${this.tell('b-' + t, bldName(k, t), this.buildLine(t), why)}>${this.picture(t)}${why && !poor ? '<span class="lock">🔒</span>' : ''}<div class="t">${bldName(k, t)}</div><div class="d">${this.useText(t)}</div>${why && !poor ? `<div class="why">${why}</div>` : `<div class="cost">${costHtml(c, me.res)}</div>`}</div>`;
     }
     this.openPanel('build', h + '</div>');
     this.bindPanel({ ...this.tabActs(), pick: (d) => { const why = this.lockWhy(d.t); if (why) { const c = buildCostFor(k, d.t, this.countMine(d.t)); if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(c); else this.toast(why, true); return; } this.enterBuild(d.t); } });
   }
-  // the first minutes of the first games: words on the cards
-  learning() { return this.t < 180 && this.games <= 3; }
   // Build and Upgrade share one row of tabs
   tabBar(on) {
     const names = { town: '🏠 ' + T('Town', 'Bandar'), res: '🌾 ' + T('Resources', 'Sumber'), army: '⚔ ' + T('Army', 'Tentera'), def: '🛡 ' + T('Defence', 'Pertahanan'), up: '📜 ' + T('Upgrade', 'Naik taraf') };
@@ -466,10 +476,7 @@ export class Game {
   // the real model in the look of my kingdom and age
   picture(t, unit = false) { const u = pic(this.kingdom(), t, this.me.age, this.meta.players[this.me_id].color, unit); return u ? `<img alt="" src="${u}">` : ''; }
   buildLine(t) {
-    const d = BUILDINGS[t], pop = d.pop ? `+${d.pop} ${T('population', 'penduduk')} · ` : '', makes = d.prod ? T('makes ', 'hasil ') + resName(Object.keys(d.prod)[0]).toLowerCase() + ' · ' : '';
-    const what = { balai: T('Start here! Unlocks upgrades and new ages', 'Mula di sini! Buka naik taraf dan zaman baharu'), berek: T('trains swordsmen and spearmen', 'latih askar pedang dan tombak'), panah: T('trains archers', 'latih pemanah'), kandang: T('trains cavalry', 'latih askar berkuda'), pandai: T('trains siege, army +10% attack', 'latih jentera, tentera +10% serangan'), pasar: T('gold and trading', 'emas dan dagangan'), kota: T('more land, also far from home: a wagon goes there and builds it', 'tambah wilayah, juga jauh dari rumah: gerabak pergi dan membinanya'), jeti: T('trains transport boats', 'latih bot pengangkut'), pelabuhan: T('trains boats and warships', 'latih bot dan kapal perang'), menara: T('sees far and shoots', 'nampak jauh dan memanah'), kubu: T('on the grid lines, tap one to make a gate', 'di garisan petak, tekan untuk jadikan pintu'), wonder: T('hold it to win', 'pertahankan untuk menang') }[t];
-    const on = d.deposit ? T('on hills with ', 'di bukit ada ') + resName(d.deposit).toLowerCase() : d.coast ? T('beside water', 'tepi air') : t === 'kubu' ? '' : T('on ', 'di ') + (d.on.includes('plains') ? ['plains'] : d.on).map(terrName).join('/');
-    return pop + makes + [what, on].filter(Boolean).join(' · ');
+    const d = BUILDINGS[t]; return [this.useText(t), bldWhere(t) || T('On ', 'Di ') + (d.on.includes('plains') ? ['plains'] : d.on).map(terrName).join('/') + '.', t === 'balai' ? T('Build this first!', 'Bina ini dahulu!') : ''].filter(Boolean).join(' ');
   }
   buildText() { const t = this.buildType, ok = this.validHexes(t).length, n = bldName(this.kingdom(), t); $('buildBarText').textContent = ok ? (t === 'kubu' ? T('Tap a green line to place ', 'Tekan garisan hijau untuk ') : T('Tap a green hex to place ', 'Tekan petak hijau untuk ')) + n : T('No free place for ', 'Tiada tempat untuk ') + n; }
   enterBuild(t) {
@@ -553,7 +560,7 @@ export class Game {
       const lv = me.research[k], L = resLine(k), next = lv + 1, why = this.resWhy(k), busy = me.researching && me.researching[0] === k;
       c += `<div class="card wide ${why && !busy ? 'locked' : ''}" ${this.tell('r-' + k, L.name, (next <= 3 ? T('Next: ', 'Seterusnya: ') + L.lv[lv] + '<br>' : '') + L.fx, busy ? '' : why)}><div class="t">${EM[k] || ''} ${L.name} <span class="dots">${'●'.repeat(lv)}${'○'.repeat(3 - lv)}</span></div>${next <= 3 ? `<div class="cost">${costHtml(researchCost(next), me.res)}</div>` : ''}${busy ? `<div class="prog"><i style="width:${me.researching[1] * 100}%"></i></div>` : why ? `<div class="why">${why}</div>` : `<div class="btns"><button data-act="res" data-k="${k}" class="primary">${T('Upgrade', 'Naik taraf')}</button></div>`}</div>`;
     }
-    const mend = hall ? this.repairRow(hall) : '', own = hall && this.selB === hall[0]; if (mend || own) c += `<div class="card wide"><div class="t">${bldName(k0, 'balai')}</div>${mend}${own ? `<button data-act="demolish">${T('Demolish', 'Runtuhkan')}</button>` : ''}</div>`;
+    const mend = hall ? this.repairRow(hall) : '', own = hall && this.selB === hall[0]; if (mend || own) c += `<div class="card wide"><div class="t">${bldName(k0, 'balai')}</div><div class="d">${this.useText('balai')}</div>${mend}${own ? this.downBtn(hall) : ''}</div>`;
     this.openPanel('research', this.tabBar('up') + `<div class="cards">${c}</div>`);
     this.bindPanel({ ...this.tabActs(), res: d => this.send({ type: 'research', id: d.k }), age: () => this.send({ type: 'ageup' }), repair: () => this.send({ type: 'repair', b: hall[0] }), repairAll: () => this.send({ type: 'repair', all: true }), demolish: () => this.demolish(hall[0]), build: () => { const why = this.lockWhy('balai'); if (!why) this.enterBuild('balai'); else if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(buildCostFor(k0, 'balai', 0)); else this.toast(why, true); } });
   }

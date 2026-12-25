@@ -2,7 +2,7 @@
 import {
   RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD,
   counterMult, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
-  repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor,
+  repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor,
 } from './data.js';
 import { generateMap, findPath } from './hex.js';
 
@@ -251,7 +251,7 @@ export class Sim {
     return true;
   }
   settle(s, hex) { const m = this.map; s.goal = hex; s.tries = 0; if (m.comp[s.hex] !== m.comp[hex]) { this.embark(this.players[s.owner], [s], hex); return; } this.setMove(s, hex, 'settle'); }
-  unpack(s, hex) { const b = this.addBuilding(s.owner, 'kota', hex); b.wait = 0; this.removeSquad(s, false); this.ev('place', hex, 'kota', s.owner); this.updatePop(this.players[s.owner]); }
+  unpack(s, hex) { const b = this.addBuilding(s.owner, 'kota', hex); b.wait = 0; if (s.paid) b.paid = s.paid; this.removeSquad(s, false); this.ev('place', hex, 'kota', s.owner); this.updatePop(this.players[s.owner]); }
   c_unpack(p, c) { const s = this.mySquads(p, c.sq).find(x => x.type === 'wagon'); if (!s) return; if (this.canSettle(p, s.hex) === true) this.unpack(s, s.hex); else this.ev('nosettle', p.id, s.hex); }
   c_unload(p, c) { for (const b of this.mySquads(p, c.sq)) if (b.type === 'boat' && this.cargo(b).length) { const m = this.map; let best = -1, bd = 1e9; for (let i = 0; i < m.n; i++) if (m.passLand(i) && m.nb(i).some(j => m.comp[j] === m.comp[b.hex])) { const d = m.dist(i, b.hex); if (d < bd) { bd = d; best = i; } } if (best >= 0) this.land(b, best); } }
   // the flag of a training building: new soldiers go there
@@ -337,10 +337,10 @@ export class Sim {
     const why = this.canBuild(p, c.b, c.hex, c.n); if (why !== true) return;
     if (c.b === 'kota') { // the wagon leaves from the nearest town
       let from = null, bd = 1e9; for (const b of this.buildings.values()) if (b.owner === p.id && BUILDINGS[b.type].city && b.built >= 1) { const d = this.map.dist(b.hex, c.hex) + (this.map.comp[b.hex] === this.map.comp[c.hex] ? 0 : 30); if (d < bd) { bd = d; from = b; } }
-      const cost = this.buildCost(p, 'kota'), s = from && this.spawnSquad(p.id, 'wagon', 1, from.hex); if (!s) return; pay(p.res, cost); this.ev('wagon', p.id, s.id, c.hex); this.settle(s, c.hex); this.updatePop(p); return;
+      const cost = this.buildCost(p, 'kota'), s = from && this.spawnSquad(p.id, 'wagon', 1, from.hex); if (!s) return; pay(p.res, cost); s.paid = cost; this.ev('wagon', p.id, s.id, c.hex); this.settle(s, c.hex); this.updatePop(p); return;
     }
-    pay(p.res, this.buildCost(p, c.b));
-    this.addBuilding(p.id, c.b, c.hex, false, c.n).wait = this.walkTime(p.id, c.hex); // the builders walk there first
+    const cost = this.buildCost(p, c.b); pay(p.res, cost);
+    const b = this.addBuilding(p.id, c.b, c.hex, false, c.n); b.paid = cost; b.wait = this.walkTime(p.id, c.hex); // the builders walk there first
     this.ev('place', c.hex, c.b, p.id);
   }
   walkTime(pid, hex) { let d = 9; for (const b of this.buildings.values()) if (b.owner === pid && BUILDINGS[b.type].city && b.built >= 1) d = Math.min(d, this.map.dist(b.hex, hex)); return Math.max(1.5, Math.min(8, d * 1.7)); }
@@ -388,11 +388,13 @@ export class Sim {
   c_gate(p, c) {
     const b = this.buildings.get(c.b); if (!b || b.owner !== p.id || b.built < 1) return;
     const to = b.type === 'kubu' ? 'pintu' : b.type === 'pintu' ? 'kubu' : null; if (!to || (c.to && c.to !== to)) return;
-    if (to === 'pintu') { const cost = this.buildCost(p, 'pintu'); if (!canPay(p.res, cost)) return; pay(p.res, cost); }
+    if (to === 'pintu') { const cost = this.buildCost(p, 'pintu'); if (!canPay(p.res, cost)) return; pay(p.res, cost); b.paid = { ...this.paidFor(b) }; for (const k in cost) b.paid[k] = (b.paid[k] || 0) + cost[k]; }
     const f = b.hp / b.maxHp; b.type = to; b.maxHp = BUILDINGS[to].hp * AGE_BLD_HP[p.age]; b.hp = f * b.maxHp;
     this.ev('built', b.hex, to, p.id);
   }
-  c_demolish(p, c) { const b = this.buildings.get(c.b); if (b && b.owner === p.id && b.type !== 'istana') { p.idle += b.workers; b.workers = 0; this.removeBuilding(b, false); this.ev('bdie', b.hex, b.type, b.owner); } }
+  paidFor(b) { return b.paid || usualPaid(this.players[b.owner].kingdom, b.type); }
+  // still being built: the full price comes back. Finished: half.
+  c_demolish(p, c) { const b = this.buildings.get(c.b); if (b && b.owner === p.id && b.type !== 'istana') { refund(p.res, refundFor(this.paidFor(b), b.built >= 1)); p.idle += b.workers; b.workers = 0; this.removeBuilding(b, false); this.ev('bdie', b.hex, b.type, b.owner); } }
   c_train(p, c) {
     const b = this.buildings.get(c.b); if (!b || b.owner !== p.id || b.built < 1) return;
     if (!(TRAINS[b.type] || []).includes(c.u)) return;
@@ -787,6 +789,7 @@ export class Sim {
   }
   finish(team, how) { this.over = { team, how, t: this.t }; this.ev('over', team, how); }
 
+  oddPrice(b) { const u = usualPaid(this.players[b.owner].kingdom, b.type); return RES.some(k => (u[k] || 0) !== (b.paid[k] || 0)); }
   // ---------- snapshot ----------
   snapshot(key = 'local', withMap = false) {
     const r1 = v => Math.round(v * 10) / 10;
@@ -802,6 +805,7 @@ export class Sim {
         Math.round(100 * s.hp / (s.count * this.stats(s.owner, s.type).hp || 1)), s.cmd.k, s.form, s.fight ? (s.fhex ?? -1) : -1,
         s.path.length ? s.path[s.path.length - 1] : -1, s.path.length ? this.stats(s.owner, s.type).speed * FORM[s.form].spd : 0, ...(s.type === 'boat' ? [this.cargo(s).length] : s.type === 'scout' ? [s.auto ? 1 : 0] : s.in ? [s.in] : [0]), ...(s.path.length > 1 ? s.path.slice(1, 3) : [])]), // the last ones: where it goes after this step, so the picture never has to stop and wait
       f: [...this.buildings.values()].filter(b => b.rally >= 0).map(b => [b.id, b.rally]),
+      pd: [...this.buildings.values()].filter(b => b.paid && this.oddPrice(b)).map(b => [b.id, b.paid]),
       ev: key === 'net' ? this.netEvents : this.events,
     };
     if (withMap || this._tv[key] !== this.terrVer) { snap.o = Array.from(this.hexOwner); this._tv[key] = this.terrVer; }

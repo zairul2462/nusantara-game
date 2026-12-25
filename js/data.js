@@ -79,13 +79,38 @@ export const BUILDINGS = {
   berek:    { name: 'Berek', en: 'Barracks', hp: 400, cost: { wood: 80 }, time: 14, on: ['plains', 'hills'] },
   panah:    { name: 'Rumah Panah', en: 'Archery range', hp: 350, cost: { wood: 80, food: 20 }, time: 14, on: ['plains', 'hills'] },
   kandang:  { name: 'Kandang', en: 'Stable', hp: 400, cost: { wood: 100, gold: 40 }, time: 16, on: ['plains', 'hills'], req: { mil: 1 } },
-  pandai:   { name: 'Pandai Besi', en: 'Blacksmith', hp: 450, cost: { wood: 120, gold: 60 }, time: 18, on: ['plains', 'hills'], req: { mil: 2 } },
+  pandai:   { name: 'Bengkel Kepung', en: 'Siege workshop', hp: 450, cost: { wood: 120, gold: 60 }, time: 18, on: ['plains', 'hills'], req: { mil: 2 } },
   pelabuhan:{ name: 'Pelabuhan', en: 'Dock', hp: 450, cost: { wood: 120 }, time: 16, slots: 3, prod: { food: 0.5 }, on: ['plains', 'hills'], coast: true, req: { sci: 1 } },
   menara:   { name: 'Menara', en: 'Watchtower', hp: 400, cost: { wood: 60, gold: 20 }, time: 12, sight: 4, shoot: { range: 2, dps: 3 }, on: ['plains', 'hills'], req: { sci: 1 } },
   kubu:     { name: 'Kubu', en: 'Wall', hp: 300, cost: { wood: 10 }, time: 5, on: ['plains', 'hills', 'jungle', 'forest'], wall: true },
   pintu:    { name: 'Pintu Kota', en: 'Town gate', hp: 500, from: 'kubu', cost: { gold: 40 }, time: 8, on: ['plains', 'hills', 'jungle', 'forest'], wall: true, gate: true },
   wonder:   { name: 'Keajaiban Agung', en: 'Wonder', hp: 3000, cost: { food: 800, wood: 800, gold: 950, iron: 280 }, time: 90, pop: 20, on: ['plains'], req: { sci: 2 }, minAge: 2, max: 1 },
 };
+// what each building does: [English, Malay], and where it goes when the place is special
+const BLD_USE = {
+  istana: ['Your main base. Trains villagers. Lose it and you are out.', 'Pusat kerajaan. Latih rakyat. Jika tumbang, anda kalah.'],
+  rumah: ['Homes for 8 more people.', 'Rumah untuk 8 orang lagi.'],
+  sawah: ['Villagers grow food here.', 'Rakyat tanam makanan di sini.'],
+  jeti: ['Villagers catch fish for food. Also builds boats.', 'Rakyat tangkap ikan untuk makanan. Juga bina bot.'],
+  kayu: ['Villagers cut wood here.', 'Rakyat tebang kayu di sini.'],
+  emas: ['Villagers dig gold here.', 'Rakyat lombong emas di sini.'],
+  besi: ['Villagers dig iron here, for strong armies.', 'Rakyat lombong besi di sini, untuk tentera kuat.'],
+  pasar: ['Makes gold by itself. Trade food, wood and iron.', 'Hasilkan emas sendiri. Tukar makanan, kayu dan besi.'],
+  kota: ['A new town: more land and 5 more people.', 'Kota baharu: lebih tanah dan 5 orang lagi.'],
+  balai: ['Upgrades and new ages happen here.', 'Naik taraf dan zaman baharu dibuat di sini.'],
+  berek: ['Trains swordsmen and spearmen.', 'Latih askar pedang dan tombak.'],
+  panah: ['Trains archers. They shoot from far.', 'Latih pemanah. Mereka memanah dari jauh.'],
+  kandang: ['Trains cavalry, your fast riders.', 'Latih askar berkuda yang laju.'],
+  pandai: ['Heavy army: siege weapons and giant robot. All attack +10%.', 'Tentera berat: jentera kepung dan robot gergasi. Serangan +10%.'],
+  pelabuhan: ['Builds boats and warships. Also catches fish.', 'Bina bot dan kapal perang. Juga tangkap ikan.'],
+  menara: ['Sees far and shoots enemies.', 'Nampak jauh dan memanah musuh.'],
+  kubu: ['Keeps enemies out. Tap a wall to make a gate.', 'Halang musuh. Tekan tembok untuk jadikan pintu.'],
+  pintu: ['Your army walks through. Enemies must break it.', 'Tentera anda boleh lalu. Musuh perlu memecahkannya.'],
+  wonder: ['The great wonder. Homes for 20 more people.', 'Keajaiban agung. Rumah untuk 20 orang lagi.'],
+};
+const BLD_WHERE = { jeti: ['Beside water.', 'Di tepi air.'], pelabuhan: ['Beside water.', 'Di tepi air.'], kayu: ['In a forest.', 'Di hutan.'], emas: ['On a gold hill.', 'Di bukit emas.'], besi: ['On an iron hill.', 'Di bukit besi.'], kota: ['A wagon drives there.', 'Gerabak pergi ke sana.'], kubu: ['On the grid lines.', 'Di garisan petak.'] };
+export const bldUse = t => P(BLD_USE[t]);
+export const bldWhere = t => BLD_WHERE[t] ? P(BLD_WHERE[t]) : '';
 // tabs of the build menu
 export const BUILD_TABS = { town: ['balai', 'rumah', 'kota', 'wonder'], res: ['sawah', 'kayu', 'jeti', 'emas', 'besi', 'pasar'], army: ['berek', 'panah', 'kandang', 'pandai', 'pelabuhan'], def: ['kubu', 'menara'] };
 export const BUILD_ORDER = ['rumah', 'sawah', 'kayu', 'emas', 'jeti', 'balai', 'berek', 'panah', 'kandang', 'pasar', 'besi', 'kota', 'menara', 'pelabuhan', 'pandai', 'kubu', 'wonder'];
@@ -99,7 +124,7 @@ export const RAKYAT = { cost: { food: 30 }, time: 2.5, pop: 1 };
 
 // ---------- research ----------
 const RESEARCH_N = {
-  mil:   [['Military', 'Ketenteraan'], [['Stable', 'Kandang'], ['Blacksmith and hero', 'Pandai Besi dan wira'], ['Giant robot (Sun Age)', 'Robot gergasi (Zaman Suria)']], ['+10% soldier health per level', '+10% nyawa askar setiap tahap']],
+  mil:   [['Military', 'Ketenteraan'], [['Stable', 'Kandang'], ['Siege workshop and hero', 'Bengkel Kepung dan wira'], ['Giant robot (Sun Age)', 'Robot gergasi (Zaman Suria)']], ['+10% soldier health per level', '+10% nyawa askar setiap tahap']],
   civic: [['Civic', 'Pentadbiran'], [['New towns', 'Kota baharu'], ['Wider borders', 'Sempadan lebih luas'], ['Wider borders', 'Sempadan lebih luas']], ['+1 town and +10 population per level', '+1 kota dan +10 penduduk setiap tahap']],
   trade: [['Commerce', 'Perdagangan'], [['Market and iron mine', 'Pasar dan lombong besi'], ['Better trade', 'Dagangan lebih baik'], ['Best trade', 'Dagangan terbaik']], ['+10% resources per level', '+10% hasil setiap tahap']],
   sci:   [['Science', 'Sains'], [['Watchtower and dock', 'Menara dan pelabuhan'], ['Wonder (Gunpowder Age)', 'Keajaiban (Zaman Mesiu)'], ['+1 sight', '+1 jarak penglihatan']], ['-15% research and age-up time per level', '-15% masa kajian dan naik zaman setiap tahap']],
@@ -205,6 +230,12 @@ export function buildCostFor(kingdom, type, countSame) {
   if (type === 'rumah' || type === 'sawah' || type === 'kayu') { const m = 1 + Math.max(0, countSame - 4) * 0.1; for (const k in c) c[k] = Math.ceil(c[k] * m); }
   return c;
 }
+// the usual price of a building that stands there (a gate was a wall first). Only other prices travel in the snapshot.
+export function usualPaid(kingdom, type) {
+  const c = buildCostFor(kingdom, type, 0), from = BUILDINGS[type].from; if (from) { const f = buildCostFor(kingdom, from, 0); for (const k in f) c[k] = (c[k] || 0) + f[k]; } return c;
+}
+// taking a building down: everything back while it is still being built, half once it is done
+export function refundFor(paid, done) { const out = {}; for (const k in paid) { const n = done ? Math.floor(paid[k] / 2) : paid[k]; if (n > 0) out[k] = n; } return out; }
 export function unitTimeFor(kingdom, u) {
   if (u === 'rakyat') return RAKYAT.time;
   let t = unitStats(kingdom, u).time; if (kingdom === 'ayutthaya' && u === 'cavalry') t *= 0.7; return t;

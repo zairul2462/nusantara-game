@@ -12,7 +12,7 @@ const INFO = {
   istana: ['Istana', 'Palace. The heart of the kingdom.'], rumah: ['Rumah', 'House for the villagers.'], sawah: ['Sawah', 'Rice fields. Makes food.'], jeti: ['Jeti Nelayan', 'Fishing pier. Makes food and boats.'],
   kayu: ['Kem Kayu', 'Lumber camp. Makes wood.'], emas: ['Lombong Emas', 'Gold mine.'], besi: ['Lombong Besi', 'Iron mine with a glowing furnace.'],
   pasar: ['Pasar', 'Market. Trade one thing for another.'], kota: ['Kota', 'New town inside its own wall.'], balai: ['Balai Ilmu', 'Hall of learning. Upgrades and new ages.'], berek: ['Berek', 'Barracks. Trains foot soldiers.'],
-  panah: ['Rumah Panah', 'Archery range.'], kandang: ['Kandang', 'Stable for riders.'], pandai: ['Pandai Besi', 'Blacksmith with a giant weapon outside.'], pelabuhan: ['Pelabuhan', 'Harbour. Builds warships.'],
+  panah: ['Rumah Panah', 'Archery range.'], kandang: ['Kandang', 'Stable for riders.'], pandai: ['Bengkel Kepung', 'Siege workshop. Heavy army: siege weapons and the giant robot.'], pelabuhan: ['Pelabuhan', 'Harbour. Builds warships.'],
   menara: ['Menara', 'Watchtower. Sees far.'], pintu: ['Pintu Kota', 'Town gate.'], kubu: ['Kubu', 'Wall. Pieces join up by themselves.'], wonder: ['Istana Besar', 'The wonder of the kingdom.'],
 };
 const q = new URLSearchParams(location.search), $ = i => document.getElementById(i), S3 = Math.sqrt(3);
