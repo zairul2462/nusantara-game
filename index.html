@@ -58,7 +58,9 @@
       <aside class="settings">
         <h3 data-bm="Peraturan">Rules</h3>
         <label class="field"><span data-bm="Pasukan">Teams</span> <select id="setTeams"><option value="ffa" data-bm="Semua lawan semua">Free-for-all</option><option value="2" data-bm="2 pasukan">2 teams</option><option value="custom" data-bm="Pilih sendiri">Custom (pick per slot)</option></select></label>
-        <label class="field"><span data-bm="Cara menang">Win by</span> <select id="setWin"><option value="conquest" data-bm="Penaklukan (musnahkan semua istana musuh)">Conquest (destroy every enemy palace)</option><option value="score" data-bm="Markah pada 20:00">Score at 20:00</option><option value="wonder" data-bm="Keajaiban (pertahankan 3 minit)">Wonder (hold 3 min)</option></select></label>
+        <label class="field"><span data-bm="Cara menang">Win by</span> <select id="setWin"><option value="conquest" data-bm="Penaklukan (semua istana musuh)">Conquest (destroy every enemy palace)</option><option value="score" data-bm="Markah pada 20:00">Score at 20:00</option><option value="wonder" data-bm="Keajaiban (pertahankan 3 minit)">Wonder (hold 3 min)</option></select></label>
+        <label class="field"><span data-bm="Raja makhluk bangun">Bosses wake up</span> <select id="setBoss"><option value="5" data-bm="Selepas 5 minit">After 5 minutes</option><option value="10" data-bm="Selepas 10 minit">After 10 minutes</option><option value="15" data-bm="Selepas 15 minit">After 15 minutes</option><option value="0" data-bm="Tiada">No bosses</option></select></label>
+        <label class="field"><span data-bm="Siang dan malam">Day and night</span> <select id="setNight"><option value="1" data-bm="Hidup">On</option><option value="0" data-bm="Siang sahaja">Always day</option></select></label>
         <h3 data-bm="Pertempuran anda">Your battle</h3>
         <ul class="facts" id="mapInfo"></ul>
         <div id="myOnlyBox"><h4 data-bm="Kelebihan negara anda">Your nation's bonus</h4><ul class="dash" id="myOnly"></ul></div>
@@ -91,6 +93,7 @@
       <div data-bm="<h3>Naik taraf</h3><p>Bina <b>Balai Ilmu</b> dan tekan bangunan itu untuk naik taraf 4 bidang. Bila 2 bidang siap dan sumber cukup, <b>Naik zaman</b>: semua bangunan dan askar berubah. Ada 4 zaman, hingga robot Zaman Suria.</p>"><h3>Upgrade</h3><p>Build a <b>Hall of learning</b> and tap it to upgrade 4 lines. With 2 lines done and enough resources, <b>Age up</b>: every building and soldier changes. 4 ages, up to the Sun Age robots.</p></div>
       <div data-bm="<h3>Bertempur</h3><p>Latih pasukan hingga 25 orang. Tekan pasukan, kemudian tekan petak untuk bergerak atau tekan musuh untuk menyerang. Seret pasukan untuk pecahkan, atau seret ke pasukan jenis sama untuk gabung. Tombak kalahkan berkuda, berkuda kalahkan pemanah, pemanah kalahkan tombak. Tentera yang terus bergerak susah kena. Tekan Berek dan letak <b>bendera</b> di tempat askar baharu perlu pergi.</p>"><h3>Fight</h3><p>Train squads of up to 25. Tap a squad, then tap a hex to move or an enemy to attack. Drag from a squad to split it; drag onto a friend of the same type to merge. Spear beats cavalry, cavalry beats archers, archers beat spears. An army that keeps moving is hard to hit. Tap your Barracks and put the <b>flag</b> down where new soldiers should go.</p></div>
       <div data-bm="<h3>Bomoh dan hantu</h3><p>Dari zaman kedua, tekan <b>👻</b>. Latih <b>bomoh</b> negara anda: dia mengumpul Semangat, ada satu kuasa istimewa, dan boleh memanggil hantu di mana-mana tanah yang sudah diterokai. Hantu mencuri hasil musuh dan membawanya pulang: bunuh pencuri untuk dapatkan semula. Istana, Kota dan <b>Tiang Penangkal</b> menghalang hantu.</p>"><h3>Shamans and ghosts</h3><p>From the second age, tap <b>👻</b>. Train the <b>shaman</b> of your nation, who gathers Spirit, has one special power, and can call ghosts on any land you have explored. Ghosts steal from enemies and carry it home: beat the thief to get it back. Palaces, towns and <b>Ward posts</b> keep ghosts away.</p></div>
+      <div data-bm="<h3>Raja makhluk</h3><p>Pada minit ke-10, tiga raja makhluk bangun serentak: <b>Garuda</b> di gunung tinggi, <b>Raja Gergasi</b> di lubang besar dan <b>Raksasa Laut</b> di pulau tengah laut. Mereka tidak meninggalkan tempat mereka. Bawa 70 askar atau lebih. Pukulan terakhir dapat satu kuasa besar (hujan meteor, gempa bumi atau taufan) yang memusnahkan <b>separuh</b> istana musuh. Kuasa kedua boleh menumbangkannya, jadi baiki istana anda.</p>"><h3>Bosses</h3><p>At minute 10 three bosses wake up together: <b>Garuda</b> on the high mountain, the <b>Ogre king</b> in the deep pit and the <b>Sea monster</b> on the ocean island. They never leave their place. Bring 70 soldiers or more. The last blow wins one great power (meteor strike, earthquake or hurricane) that takes <b>half</b> of an enemy palace. A second one can bring it down, so repair your palace.</p></div>
       <div data-bm="<h3>Laut dan tanah baharu</h3><p>Askar tidak boleh lintas air. Latih <b>Bot pengangkut</b> di jeti, pilih askar dan tekan daratan di seberang: bot ambil dan hantar mereka. <b>Kota</b> baharu boleh dibina di tanah kosong mana-mana: gerabak pergi ke sana. Peninjau meneroka sendiri.</p>"><h3>Sea and new land</h3><p>Soldiers cannot cross water. Train a <b>Transport boat</b> at a pier, choose soldiers and tap the land across: the boat fetches them and brings them there. A new <b>Town</b> can stand on any free land: a wagon drives there. Scouts explore by themselves.</p></div>
       <div data-bm="<h3>Panji</h3><p>10 panji di atas ialah kumpulan anda. Tekan satu untuk pilih. Bila pasukan sudah dipilih, tekan panji kosong (atau tekan lama) untuk simpan. Cubit untuk zum, seret tanah untuk lihat sekeliling.</p>"><h3>Banners</h3><p>The 10 banners at the top are your groups. Tap one to select it. With squads selected, tap an empty banner (or hold one) to save them there. Pinch to zoom, drag the ground to look around.</p></div>
     </div>
@@ -135,6 +138,7 @@
 
   <div id="actions" class="bottom-right">
     <div class="act-row">
+      <button id="aBoss" class="act hidden" aria-label="Bosses and great powers" data-bm-label="Raja makhluk dan kuasa besar">👹</button>
       <button id="aMagic" class="act hidden" aria-label="Folklore power" data-bm-label="Kuasa mistik">👻</button>
       <button id="aBuild" class="act primary">Build</button>
       <button id="aLearn" class="act">Upgrade</button>
@@ -142,6 +146,7 @@
     </div>
   </div>
 
+  <div id="danger" class="hidden" aria-hidden="true"></div>
   <div id="cardInfo" class="hidden"></div>
   <div id="panel" class="hidden"><button id="panelClose" class="close" aria-label="Close">✕</button><div id="panelBody"></div></div>
   <div id="buildBar" class="hidden"><span id="buildBarText">Tap a green hex</span><button id="buildBarCancel" class="small" data-bm="Batal">Cancel</button></div>

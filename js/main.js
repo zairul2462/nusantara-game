@@ -1,5 +1,5 @@
 // Menus, lobby, online rooms and match start.
-import { KINGDOM_IDS, PLAYER_COLORS, mapSizeFor, SIZES, sizeName, MAP_IDS, mapName, mapLine } from './data.js';
+import { KINGDOM_IDS, PLAYER_COLORS, mapSizeFor, SIZES, sizeName, MAP_IDS, mapName, mapLine, BOSSES } from './data.js';
 import { T, setLang, applyPage } from './lang.js';
 import { generateMap } from './hex.js';
 import { Sim } from './sim.js';
@@ -61,6 +61,7 @@ function mapPic(kind, seed, hexes, n) {
     if (t === 'forest' || t === 'jungle') for (let k = 0; k < 3; k++) tree(x + (rnd(i, k + 3) - 0.5) * s * 1.1, y + (k - 1) * s * 0.42, s * (0.4 + rnd(i, k + 7) * 0.16)); else if (t === 'mountain') { rock(x + s * 0.4, y + s * 0.2, s * 0.6, s * 1.1); rock(x - s * 0.15, y + s * 0.6, s * 0.85, s * 1.7, true); } else if (t === 'hills' && rnd(i, 5) > 0.45) rock(x + (rnd(i, 6) - 0.5) * s * 0.6, y + s * 0.35, s * 0.5, s * 0.65);
   }
   c.setTransform(1, 0, 0, 1, 0, 0); const act = lobby.slots.map((q, i) => [q, i]).filter(([q]) => q.kind === 'human' || q.kind === 'ai'); starts.forEach((h, i) => { const [x, z] = m.world(h); c.beginPath(); c.arc(ox + (x + 0.9) * s, (oz + (z + 1) * s) * tilt, 14, 0, 7); c.fillStyle = act[i] ? slotColor(act[i][1]) : '#fff'; c.fill(); c.lineWidth = 5; c.strokeStyle = '#1a120a'; c.stroke(); });
+  c.font = '25px system-ui, "Segoe UI Emoji", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; for (const k in m.sites) { const [x, z] = m.world(m.sites[k]), X = ox + (x + 0.9) * s, Y = (oz + (z + 1) * s) * tilt; c.fillStyle = 'rgba(30,18,12,.72)'; c.beginPath(); c.arc(X, Y, 18, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillText(BOSSES[k].icon, X, Y + 2); } // where the bosses live
   const url = cv.toDataURL('image/jpeg', 0.85); pics.set(key, url); return url;
 }
 function renderMaps() {
@@ -72,10 +73,10 @@ function renderMaps() {
   $('sizes').querySelectorAll('button').forEach(b => b.onclick = () => { lobby.size = b.dataset.size; play('click'); renderLobby(); broadcastLobby(); }); $('btnNewMap').classList.toggle('hidden', !isHost);
 }
 function openLobby(asHost, code) {
-  isHost = true; online = !!asHost; lobby = { code: code || null, slots: defaultSlots(online), teams: 'ffa', win: 'conquest', seed: newSeed(), map: MAP_IDS.includes(Q.get('map')) ? Q.get('map') : 'padang', size: SIZES[Q.get('size')] ? Q.get('size') : '' };
+  isHost = true; online = !!asHost; lobby = { code: code || null, slots: defaultSlots(online), teams: 'ffa', win: 'conquest', boss: +(Q.get('boss') ?? 10), night: +(Q.get('night') ?? 1), seed: newSeed(), map: MAP_IDS.includes(Q.get('map')) ? Q.get('map') : 'padang', size: SIZES[Q.get('size')] ? Q.get('size') : '' };
   lobbyText();
   $('codeBox').classList.toggle('hidden', !online); $('roomCode').textContent = code || '';
-  $('btnStart').classList.remove('hidden'); $('setTeams').disabled = false; $('setWin').disabled = false;
+  $('btnStart').classList.remove('hidden'); for (const x of ['setTeams', 'setWin', 'setBoss', 'setNight']) $(x).disabled = false;
   show('lobby'); renderLobby();
   if (online) startRoom(code, true);
 }
@@ -83,7 +84,7 @@ async function joinRoom(code) {
   const N = await net(); isHost = false; online = true; lobby = null;
   lobbyText();
   $('codeBox').classList.remove('hidden'); $('roomCode').textContent = N.cleanCode(code);
-  $('btnStart').classList.add('hidden'); $('setTeams').disabled = true; $('setWin').disabled = true;
+  $('btnStart').classList.add('hidden'); for (const x of ['setTeams', 'setWin', 'setBoss', 'setNight']) $(x).disabled = true;
   $('slots').innerHTML = '<p class="tiny">' + T('Connecting to the room…', 'Menyambung ke bilik…') + '</p>';
   show('lobby'); startRoom(code, false);
 }
@@ -159,7 +160,7 @@ function pickNation(i) { const who = lobby.slots[i].uid; openNations({ now: lobb
 function renderLobby() {
   const box = $('slots'); if (!lobby) return;
   const canEdit = isHost; const teams = lobby.teams;
-  $('setTeams').value = lobby.teams; $('setWin').value = lobby.win;
+  $('setTeams').value = lobby.teams; $('setWin').value = lobby.win; $('setBoss').value = String(lobby.boss ?? 10); $('setNight').value = String(lobby.night ?? 1);
   const off = [], rows = lobby.slots.map((s, i) => {
     const kindSel = canEdit && s.kind !== 'human' ? `<select data-i="${i}" data-f="kind">${[['open', online ? T('Open (for a player)', 'Terbuka (untuk pemain)') : null], ...['easy', 'normal', 'hard'].map(l => ['ai:' + l, 'AI · ' + LEVEL()[l]]), ['closed', T('Closed', 'Tutup')]].filter(o => o[1]).map(([v, l]) => `<option value="${v}" ${(s.kind === 'ai' ? 'ai:' + s.ai : s.kind) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
       : `<span class="nm">${s.kind === 'human' ? (s.uid === uid ? '★ ' : '') + esc(s.name) : s.kind === 'ai' ? 'AI · ' + LEVEL()[s.ai] : s.kind === 'open' ? T('Open', 'Terbuka') : T('Closed', 'Tutup')}</span>`;
@@ -193,6 +194,8 @@ function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 $('btnNewMap').onclick = () => { lobby.seed = Math.floor(Math.random() * 1e9); play('click'); renderLobby(); broadcastLobby(); };
 $('setTeams').onchange = () => { lobby.teams = $('setTeams').value; renderLobby(); broadcastLobby(); };
 $('setWin').onchange = () => { lobby.win = $('setWin').value; broadcastLobby(); };
+$('setBoss').onchange = () => { lobby.boss = +$('setBoss').value; broadcastLobby(); };
+$('setNight').onchange = () => { lobby.night = +$('setNight').value; broadcastLobby(); };
 $('btnLeaveLobby').onclick = () => quitToMenu();
 $('btnCopyCode').onclick = async () => { const link = location.origin + location.pathname + '?room=' + encodeURIComponent($('roomCode').textContent); try { await navigator.clipboard.writeText(link); status(T('Link copied: ', 'Pautan disalin: ') + link); } catch (e) { status(link); } };
 
@@ -204,7 +207,7 @@ $('btnStart').onclick = () => {
   if (act.length < 2) return;
   const players = act.map((s, i) => ({ name: s.kind === 'ai' ? aiName(s.kingdom) : s.name, kingdom: s.kingdom, color: s.color, uid: s.uid, ai: s.kind === 'ai' ? s.ai : null, human: s.kind === 'human',
     team: lobby.teams === 'ffa' ? i : lobby.teams === '2' ? (s.idx % 2) : s.team }));
-  startInfo = { seed: lobby.seed, map: lobby.map, size: lobby.size, players, win: lobby.win };
+  startInfo = { seed: lobby.seed, map: lobby.map, size: lobby.size, players, win: lobby.win, boss: lobby.boss, night: lobby.night };
   if (online && room) room.send('start', startInfo);
   beginMatch(startInfo, true);
 };
@@ -220,12 +223,12 @@ function beginMatch(info, host) {
   const meta = { players: info.players.map((p, i) => ({ id: i, ai: !!p.ai, name: p.ai ? aiName(p.kingdom) : p.name, kingdom: p.kingdom, color: p.color, team: p.team })), me: meIdx };
   let sim = null, map;
   if (host) {
-    sim = new Sim({ seed: info.seed, map: info.map, size: info.size, slots: info.players, winMode: info.win, aiFactory: makeAI });
+    sim = new Sim({ seed: info.seed, map: info.map, size: info.size, slots: info.players, winMode: info.win, boss: info.boss ?? 10, night: info.night ?? 1, aiFactory: makeAI });
     sim.players.forEach((p, i) => { if (!p.wild) p.uid = info.players[i].uid; });
     sim.netOn = online; map = sim.map;
   } else map = generateMap(info.seed, mapSizeFor(info.players.length, info.size), info.players.length, info.map).map;
   game = new Game({
-    map, meta, sim, winMode: info.win,
+    map, meta, sim, winMode: info.win, night: info.night ?? 1,
     send: host ? (c) => sim.command(meIdx, c) : (c) => room && room.send('cmd', { uid, cmd: c }),
     net: host && online ? (snap) => room.send('snap', snap) : null,
     onQuit: () => quitToMenu(),

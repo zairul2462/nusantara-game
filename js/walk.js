@@ -1,6 +1,6 @@
 // Walking. Legs, arms and wheels move on the graphics card, and always by the distance really covered, so no foot ever slides.
 // Every vertex knows what it belongs to (aL, made by Kit.limb): kind, pivot height, offset, reach.
-//   kind 0 body (w = how much it bobs), 1 leg (hip height, step offset, reach), 2 arm (elbow height, step offset, swing), 3 wheel (axle y, axle z, radius), 4 track plate (w = gap)
+//   kind 0 body (w = how much it bobs), 1 leg (hip height, step offset, reach), 2 arm (elbow height, step offset, swing), 3 wheel (axle y, axle z, radius), 4 track plate (w = gap), 5 wing (where it starts beside the body, how far it beats)
 // Every figure says how it moves (aW): step phase, share of the step with the foot down, walking 0..1 or strike 0..-1, distance rolled.
 import * as THREE from 'three';
 
@@ -15,7 +15,8 @@ const BODY = `
   else if(aL.x<2.5){ float hit=aL.z<.25?st:0., a=am*aL.w*cos(6.28319*(aW.x+aL.z))+(aL.w>0.?hit*1.15:0.), c=cos(a), q=sin(a), y=y0-aL.y, z=transformed.z;
     transformed.y=aL.y+y*c-z*q+bob; transformed.z=y*q+z*c+lean*y0+push+st*.02+(aL.w>0.?0.:hit*.05); }
   else if(aL.x<3.5){ float a=aW.w/aL.w, c=cos(a), q=sin(a), y=y0-aL.y, z=transformed.z-aL.z; transformed.y=aL.y+y*c-z*q; transformed.z=aL.z+y*q+z*c; }
-  else transformed.z-=mod(aW.w,aL.w);
+  else if(aL.x<4.5) transformed.z-=mod(aW.w,aL.w);
+  else { float o=max(abs(transformed.x)-aL.y,0.); transformed.y+=(am*sin(6.28319*aW.x)-st*.9)*aL.w*o; transformed.x*=1.-abs(am*sin(6.28319*aW.x))*.12*min(o*3.,1.); transformed.z+=st*o*.5; }
 }`;
 const patch = m => { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', HEAD + '#include <common>').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BODY); }; m.customProgramCacheKey = () => 'walk'; return m; };
 export const walkMaterial = () => patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
@@ -30,7 +31,7 @@ export function walkMesh(geo, mat, cap, list) { const g = new THREE.BufferGeomet
 export const FOOT = { L: 0.116, f: 3 }, OX = { L: 0.05, f: 2.6 }, ROLL = { L: 0.1, f: 2, roll: true }, PET = { L: 0.036, f: 3.2 };
 const HERO = { L: 0.165, f: 2.5 }, HORSE = { L: 0.16, f: 2.9 }, ELEPHANT = { L: 0.17, f: 2.3 }, WALKER = { L: 0.12, f: 2.4 }, MECHA = { L: 0.2, f: 1.6 }, CART = { L: 0.12, f: 2.8 }, PIXIE = { L: 0.085, f: 4 }, TIGER = { L: 0.13, f: 3.2 };
 export function gaitOf(k, type, age) {
-  if (type === 'ship' || type === 'boat' || type === 'dragon' || type === 'ponti' || type === 'ghost' && k === 'ayutthaya') return null; if (type === 'ghost') return k === 'japan' ? HERO : PIXIE; if (type === 'scout') return age < 2 ? HORSE : null; if (type === 'cavalry') return age === 2 ? ROLL : k === 'ayutthaya' ? ELEPHANT : age < 3 ? HORSE : null; if (type === 'golem') return MECHA; if (type === 'ogre') return HERO; if (type === 'tiger') return TIGER;
+  if (type.startsWith('b_')) return null; if (type === 'ship' || type === 'boat' || type === 'dragon' || type === 'ponti' || type === 'ghost' && k === 'ayutthaya') return null; if (type === 'ghost') return k === 'japan' ? HERO : PIXIE; if (type === 'scout') return age < 2 ? HORSE : null; if (type === 'cavalry') return age === 2 ? ROLL : k === 'ayutthaya' ? ELEPHANT : age < 3 ? HORSE : null; if (type === 'golem') return MECHA; if (type === 'ogre') return HERO; if (type === 'tiger') return TIGER;
   if (type === 'hero') return k === 'ayutthaya' ? ELEPHANT : HERO; if (type === 'mecha') return MECHA; if (type === 'siege') return age === 3 ? WALKER : ROLL; if (type === 'wagon') return age < 2 ? CART : age === 2 ? ROLL : null; return FOOT;
 }
 // S remembers the steps of one figure; d = distance covered since the last picture, in model size

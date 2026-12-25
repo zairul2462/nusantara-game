@@ -17,10 +17,11 @@ export function groundMaterial() {
   return m;
 }
 export function waterMaterial() {
-  const m = new THREE.MeshPhongMaterial({ color: 0x2f9ab4, transparent: true, opacity: 0.74, shininess: 90 }); m.userData.t = { value: 0 };
+  const m = new THREE.MeshPhongMaterial({ color: 0x2f9ab4, transparent: true, opacity: 0.74, shininess: 90 }); m.userData.t = { value: 0 }; m.userData.hole = { value: new THREE.Vector3(0, 0, 0) };
   m.onBeforeCompile = s => {
-    s.uniforms.t = m.userData.t; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float t;\n' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
+    s.uniforms.t = m.userData.t; s.uniforms.hole = m.userData.hole; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float t; uniform vec3 hole;\n' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
+      if(hole.z>0.&&distance(vW.xz,hole.xy)<hole.z) discard; // the pit of the ogre king stays dry
       { float w=fb(vW.xz*1.1+vec2(t*.08,t*.05)), q=vn(vW.xz*3.4+vec2(-t*.35,t*.22)+w*2.); diffuseColor.rgb*=.86+.34*w; diffuseColor.rgb+=vec3(.5,.6,.6)*smoothstep(.80,.93,q)*.55; }`);
   };
   return m;

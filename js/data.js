@@ -58,6 +58,10 @@ export const UNITS = {
   tiger:   { cls: 'tiger', hp: 24, atk: 2.4, range: 1, speed: 1.4, sight: 3, pop: 2, cost: { food: 45, gold: 10 }, time: 3, at: 'l_rimau', maxSquad: 10 },
   ogre:    { cls: 'ogre', hp: 320, atk: 9, range: 1, speed: 0.8, sight: 2, pop: 0, cost: {}, time: 0, maxSquad: 1 },
   elf:     { cls: 'archer', hp: 9, atk: 1, range: 2, speed: 0.9, sight: 3, pop: 0, cost: {}, time: 0 },
+  // the three bosses, see BOSSES. They never leave their place
+  b_garuda: { cls: 'b_garuda', hp: 2300, atk: 16, range: 3, speed: 0, sight: 3, pop: 0, cost: {}, time: 0, maxSquad: 1, boss: 'garuda' },
+  b_laut:   { cls: 'b_laut', hp: 2000, atk: 15, range: 3, speed: 0, sight: 3, pop: 0, cost: {}, time: 0, maxSquad: 1, boss: 'laut' },
+  b_ogre:   { cls: 'b_ogre', hp: 2400, atk: 17, range: 2, speed: 0, sight: 3, pop: 0, cost: {}, time: 0, maxSquad: 1, boss: 'ogre' },
   mecha:   { cls: 'mecha', hp: 500, atk: 16, range: 2, speed: 0.6, sight: 3, pop: 8, cost: { iron: 340, gold: 380 }, time: 30, at: 'pandai', max: 1, maxSquad: 1 },
 };
 export const MAX_SQUAD = 25;
@@ -65,13 +69,13 @@ export const BOAT_CAP = 4;
 export const SQUAD_TYPES = ['sword', 'spear', 'archer', 'cavalry', 'siege', 'ship', 'scout', 'hero', 'mecha', 'boat', 'wagon', 'shaman', 'ghost', 'pirate', 'ponti', 'dragon', 'golem', 'tiger'];
 
 // attacker cls -> defender cls -> multiplier
-export function counterMult(a, d) {
+export function counterMult(a, d = '') {
   if (a === 'spear' && d === 'cavalry') return 2;
   if (a === 'cavalry' && d === 'archer') return 2;
   if (a === 'archer' && d === 'spear') return 2;
   if (a === 'shaman' && d === 'ghost') return 3;
   if (a === 'tiger' && d === 'archer') return 1.6;
-  if (a === 'siege') return 0.4; // vs units
+  if (a === 'siege') return d.startsWith('b_') ? 1 : 0.4; // vs units
   return 1;
 }
 
@@ -171,7 +175,7 @@ export function researchCost(level) { // level being researched: 1..3
 export function researchTime(level) { return 15 + 10 * level; }
 
 // ---------- kingdoms ----------
-const UNIT_N = { sword: ['Swordsmen', 'Askar pedang'], spear: ['Spearmen', 'Askar tombak'], archer: ['Archers', 'Pemanah'], cavalry: ['Cavalry', 'Askar berkuda'], siege: ['Siege', 'Jentera kepung'], ship: ['Warship', 'Kapal perang'], scout: ['Scout', 'Peninjau'], boat: ['Transport boat', 'Bot pengangkut'], wagon: ['Town wagon', 'Gerabak kota'], hero: ['Hero', 'Wira'], mecha: ['Giant robot', 'Robot gergasi'], shaman: ['Shaman', 'Bomoh'], ghost: ['Ghost', 'Hantu'], rakyat: ['Villager', 'Rakyat'], pirate: ['Pirates', 'Lanun'], ponti: ['Pontianak', 'Pontianak'], dragon: ['Dragon', 'Naga'], golem: ['Stone giant', 'Gergasi batu'], tiger: ['Weretigers', 'Harimau jadian'], ogre: ['Giant', 'Gergasi'], elf: ['Bunian archers', 'Pemanah bunian'] };
+const UNIT_N = { sword: ['Swordsmen', 'Askar pedang'], spear: ['Spearmen', 'Askar tombak'], archer: ['Archers', 'Pemanah'], cavalry: ['Cavalry', 'Askar berkuda'], siege: ['Siege', 'Jentera kepung'], ship: ['Warship', 'Kapal perang'], scout: ['Scout', 'Peninjau'], boat: ['Transport boat', 'Bot pengangkut'], wagon: ['Town wagon', 'Gerabak kota'], hero: ['Hero', 'Wira'], mecha: ['Giant robot', 'Robot gergasi'], shaman: ['Shaman', 'Bomoh'], ghost: ['Ghost', 'Hantu'], rakyat: ['Villager', 'Rakyat'], pirate: ['Pirates', 'Lanun'], ponti: ['Pontianak', 'Pontianak'], dragon: ['Dragon', 'Naga'], golem: ['Stone giant', 'Gergasi batu'], tiger: ['Weretigers', 'Harimau jadian'], ogre: ['Giant', 'Gergasi'], elf: ['Bunian archers', 'Pemanah bunian'], b_garuda: ['Garuda', 'Garuda'], b_laut: ['Sea monster', 'Raksasa Laut'], b_ogre: ['Ogre king', 'Raja Gergasi'] };
 // the army changes its name (and its look, see units.js) in every age
 const ERA = {
   melaka: { sword: [['Silat warriors', 'Pendekar silat'], ['Keris guard', 'Pengawal keris'], ['Keris riflemen', 'Askar senapang keris'], ['Sun keris troopers', 'Pendekar keris suria']], cavalry: [['Keris riders', 'Penunggang keris'], ['Royal keris riders', 'Penunggang diraja'], ['Harimau tank', 'Kereta kebal Harimau'], ['Garuda hover tank', 'Kereta kebal Garuda']], archer: [['Archers', 'Pemanah'], ['Royal archers', 'Pemanah diraja'], ['Sharpshooters', 'Penembak tepat'], ['Ray snipers', 'Penembak sinar']], spear: [['Spearmen', 'Askar tombak'], ['Royal spearmen', 'Tombak diraja'], ['Bayonet line', 'Askar bayonet'], ['Light spears', 'Tombak cahaya']], siege: [['Stone thrower', 'Pelontar batu'], ['Swivel cannon', 'Lela rentaka'], ['Steam cannon', 'Meriam wap'], ['Solar walker', 'Jentera suria']] },
@@ -238,6 +242,22 @@ export const LAIRS = {
   l_emas: { icon: '💎', guard: ['ogre', 1], prize: { gold: 250 } },
   l_bunian: { icon: '🌸', guard: ['elf', 10], prize: { food: 100, wood: 150 } },
 };
+// ---------- bosses ----------
+// All three wake at the same time. Whoever lands the last blow gets the power (one use): it takes half of an enemy palace.
+export const BOSSES = {
+  garuda: { unit: 'b_garuda', icon: '🦅', power: '☄️', place: ['on the high mountain', 'di gunung tinggi'], strike: ['Meteor strike', 'Hujan Meteor'], line: ['Takes half of an enemy palace. Burns soldiers and buildings beside it.', 'Musnahkan separuh istana musuh. Membakar askar dan bangunan di sebelahnya.'] },
+  laut: { unit: 'b_laut', icon: '🐙', power: '🌀', place: ['on the island in the ocean', 'di pulau tengah laut'], strike: ['Hurricane', 'Taufan'], line: ['Takes half of an enemy palace. Destroys up to 5 buildings around it.', 'Musnahkan separuh istana musuh. Memusnahkan hingga 5 bangunan di sekelilingnya.'] },
+  ogre: { unit: 'b_ogre', icon: '👹', power: '💥', place: ['in the deep pit', 'di dalam lubang besar'], strike: ['Earthquake', 'Gempa Bumi'], line: ['Takes half of an enemy palace. Breaks all walls and towers around it, and work stops for 30 seconds.', 'Musnahkan separuh istana musuh. Tembok dan menara roboh, kerja henti 30 saat.'] },
+};
+export const BOSS_IDS = Object.keys(BOSSES), BOSS = { at: 10, again: 360, warn: 5, prize: { gold: 500, food: 300, iron: 300 }, half: 0.5 }; // at: minutes. again: seconds until a beaten boss comes back
+export const bossOf = k => { const b = BOSSES[k]; return { ...b, name: P(UNIT_N[b.unit]), place: P(b.place), strike: P(b.strike), line: P(b.line) }; };
+export const isBoss = u => !!(UNITS[u] && UNITS[u].boss);
+// ---------- night, hidden weapon, trader ----------
+const DAY = 200, NIGHT = 100;
+export function nightAt(t) { const u = t % (DAY + NIGHT); return u < DAY ? 0 : Math.max(0, Math.min(1, (u - DAY) / 10, (DAY + NIGHT - u) / 10)); } // 0 day .. 1 night
+const RELIC = { melaka: ['Taming Sari keris', 'Keris Taming Sari'], ayutthaya: ['Sword of Naresuan', 'Pedang Naresuan'], japan: ['Muramasa blade', 'Pedang Muramasa'] };
+export const relicName = k => P(RELIC[k] || RELIC.melaka), RELIC_FX = { atk: 1.6, def: 0.6 };
+export const TRADER = { first: 240, stay: 90, again: 210, offers: [['tiger', 6, 260], ['ponti', 3, 280], ['pirate', 14, 240], ['golem', 1, 420], ['dragon', 1, 600]] };
 export const LAIR_IDS = Object.keys(LAIRS), LAIR_TAKE = 5; // seconds to stand beside it
 export const isLair = t => !!LAIRS[t];
 // how far a soldier reaches: guns from the third age on

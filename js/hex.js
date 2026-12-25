@@ -19,6 +19,7 @@ export class HexMap {
     this.deposit = new Array(this.n).fill(null);
     this.height = new Float32Array(this.n);
     this.ramps = new Map(); this.rampEdge = new Set(); // ramp tile -> hills it leads up to
+    this.sites = {}; this.climbs = new Map(); this.arena = new Map(); this.block = new Set(); // places of the three bosses; water nobody can enter
     this.nbCache = [];
     for (let i = 0; i < this.n; i++) this.nbCache.push(this._nb(i));
   }
@@ -59,21 +60,26 @@ export class HexMap {
     return this.fromAxial(rx, rz);
   }
   high(i) { return this.terrain[i] === 'hills'; }
+  sloped(i) { return this.ramps.has(i) || this.climbs.has(i) || this.arena.has(i); }
   // up or down a hill only over a ramp
-  step(a, b) { return this.high(a) === this.high(b) || this.rampEdge.has(this.edge(a, b)); }
+  step(a, b) { const A = this.arena, p = A.has(a), q = A.has(b); if (p || q) return p && q || (p ? this.climbs.get(b) === a : this.climbs.get(a) === b); return this.high(a) === this.high(b) || this.rampEdge.has(this.edge(a, b)); }
   // shape of a ramp, 0 at the foot to 1 at the top. t = steps from the middle of the low tile to the hill, o = sideways
   rise(t, o) { const u = t <= -0.2 ? 0 : t < 0.2 ? (t + 0.2) * (t + 0.2) / 0.8 : t, k = Math.max(0, Math.min(1, (Math.abs(o) - 0.27) / 0.38)); return Math.min(1, u / 0.84) * (1 - k * k * (3 - 2 * k)); }
   // height of the ground at a point, with the ramps
   groundY(x, z) {
-    const i = this.pick(x, z); if (i < 0) return 0; const L = this.ramps.get(i); let y = this.height[i]; if (!L) return y; const [cx, cz] = this.world(i), y0 = y;
+    const i = this.pick(x, z); if (i < 0) return 0; const L = this.ramps.get(i), to = this.climbs.get(i); let y = this.height[i]; if (!L && to === undefined) return y; const [cx, cz] = this.world(i), y0 = y;
+    if (to !== undefined) { const [u, w] = this.world(to), dx = (u - cx) / SQ3, dz = (w - cz) / SQ3; y += (this.height[to] - y0) * climb((x - cx) * dx + (z - cz) * dz, (x - cx) * dz - (z - cz) * dx); if (!L) return y; }
     for (const h of L) { const [u, w] = this.world(h), dx = (u - cx) / SQ3, dz = (w - cz) / SQ3; y = Math.max(y, y0 + (this.height[h] - y0) * this.rise((x - cx) * dx + (z - cz) * dz, (x - cx) * dz - (z - cz) * dx)); }
     return y;
   }
   isWater(i) { return !!TERRAIN[this.terrain[i]].water; }
   passLand(i) { return TERRAIN[this.terrain[i]].pass; }
-  passWater(i) { return this.isWater(i); }
+  passWater(i) { return this.isWater(i) && !this.block.has(i); }
   coastal(i) { return !this.isWater(i) && this.nb(i).some(j => this.terrain[j] === 'sea' || this.terrain[j] === 'shallow'); }
 }
+
+// the way up to the nest or down into the pit: 0 at the foot, 1 at the boss. t = steps from the middle of the tile to the boss, o = sideways
+export function climb(t, o) { const u = Math.max(0, Math.min(1, (t + 0.42) / 0.9)), k = Math.max(0, Math.min(1, (Math.abs(o) - 0.19) / 0.1)); return u * (1 - k * k * (3 - 2 * k)); }
 
 // value noise
 function makeNoise(rand, W, H, cell) {
@@ -104,18 +110,18 @@ export function generateMap(seed, targetHexes, players, kind = 'padang') {
   const inner = Math.max(targetHexes, 64);
   // as wide as it is high on the screen: a hex is 1.73 wide and a row is 1.5 high
   const iw = Math.round(Math.sqrt(inner * 1.5 / SQ3)), ih = Math.round(inner / iw);
-  const W = iw + 4, H = ih + 4;
+  const W0 = iw + 4, H = ih + 4, OCEAN = 6, W = W0 + OCEAN, off = rand() < 0.5 ? OCEAN : 0; // one side has open ocean with the island of the sea monster
   const m = new HexMap(W, H);
-  const n1 = makeNoise(rand, W, H, 4), n2 = makeNoise(rand, W, H, 2), nm = makeNoise(rand, W, H, 3);
-  const cx = (W - 1) / 2, cy = (H - 1) / 2, a0 = rand() * Math.PI * 2;
+  const n1 = makeNoise(rand, W0, H, 4), n2 = makeNoise(rand, W0, H, 2), nm = makeNoise(rand, W0, H, 3);
+  const cx0 = (W0 - 1) / 2, cx = cx0 + off, cy = (H - 1) / 2, a0 = rand() * Math.PI * 2;
   const elev = new Float32Array(m.n), moist = new Float32Array(m.n);
   for (let i = 0; i < m.n; i++) {
-    const c = m.col(i), r = m.row(i);
-    const ex = Math.abs(c - cx) / (cx), ey = Math.abs(r - cy) / (cy);
+    const c = m.col(i) - off, r = m.row(i); if (c < 0 || c >= W0) { elev[i] = -1; continue; }
+    const ex = Math.abs(c - cx0) / (cx0), ey = Math.abs(r - cy) / (cy);
     const edge = Math.max(ex, ey, Math.hypot(ex, ey) * 0.82);
     let e = 0.65 * n1(c, r) + 0.35 * n2(c, r);
     e = e * 0.9 + 0.35 + K.lift - Math.pow(Math.max(0, edge - 0.62) / 0.38, 2) * 0.9;
-    if (c < 2 || r < 2 || c >= W - 2 || r >= H - 2) e = -1;
+    if (c < 2 || r < 2 || c >= W0 - 2 || r >= H - 2) e = -1;
     elev[i] = e; moist[i] = nm(c, r);
   }
   // classify by rank so every map has similar amounts
@@ -130,7 +136,7 @@ export function generateMap(seed, targetHexes, players, kind = 'padang') {
     else if (moist[i] > K.forest) m.terrain[i] = 'forest';
   });
   // rivers, mountain walls or sea run from the middle out between the kingdoms
-  const [ox, oz] = [SQ3 * (cx + 0.25), 1.5 * cy], R = Math.min(SQ3 * cx, 1.5 * cy);
+  const [ox, oz] = [SQ3 * (cx + 0.25), 1.5 * cy], R = Math.min(SQ3 * cx0, 1.5 * cy);
   if (K.ray) for (let p = 0; p < players; p++) {
     const a = a0 + (p + 0.5) / players * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a), wav = rand() * 6, amp = K.isle ? 0.3 : 0.9, len = 9 + rand() * 4;
     const gaps = K.gap ? [R * (0.34 + rand() * 0.12), R * (0.72 + rand() * 0.12)] : [];
@@ -141,7 +147,7 @@ export function generateMap(seed, targetHexes, players, kind = 'padang') {
     }
   }
   if (K.isle || K.lake) for (let i = 0; i < m.n; i++) { // an island or a lake in the middle
-    const [x, z] = m.world(i), d = Math.hypot(x - ox, z - oz) + (n2(m.col(i), m.row(i)) - 0.5) * 1.6, rc = K.isle ? R * 0.2 + 0.6 : R * 0.23;
+    const [x, z] = m.world(i), d = Math.hypot(x - ox, z - oz) + (n2(Math.max(0, Math.min(W0 - 1, m.col(i) - off)), m.row(i)) - 0.5) * 1.6, rc = K.isle ? R * 0.2 + 0.6 : R * 0.23;
     if (K.lake) { if (d < rc) m.terrain[i] = 'sea'; } else if (d < rc) { if (m.terrain[i] === 'sea' || m.terrain[i] === 'mountain') m.terrain[i] = d < rc * 0.5 ? 'hills' : 'plains'; } else if (d < rc + 2.6) m.terrain[i] = 'sea';
   }
   for (let i = 0; i < m.n; i++) if (m.terrain[i] === 'hills') m.deposit[i] = rand() < 0.5 ? 'gold' : 'iron';
@@ -153,7 +159,7 @@ export function generateMap(seed, targetHexes, players, kind = 'padang') {
     const tx = ox + Math.cos(a) * R * far, tz = oz + Math.sin(a) * R * far;
     let best = -1, bd = 1e9;
     for (let i = 0; i < m.n; i++) {
-      if (m.terrain[i] === 'sea' && !K.isle || m.col(i) < 4 || m.row(i) < 4 || m.col(i) >= W - 4 || m.row(i) >= H - 4) continue;
+      if (m.terrain[i] === 'sea' && !K.isle || m.col(i) - off < 4 || m.row(i) < 4 || m.col(i) - off >= W0 - 4 || m.row(i) >= H - 4) continue;
       const [x, z] = m.world(i), d = (x - tx) ** 2 + (z - tz) ** 2;
       if (d < bd && starts.every(s => m.dist(s, i) >= 5)) { bd = d; best = i; }
     }
@@ -164,16 +170,40 @@ export function generateMap(seed, targetHexes, players, kind = 'padang') {
   for (const s of starts) inlet(m, s, K.isle ? 99 : 5, starts);
   // every kingdom can walk to the others, except on the islands
   if (!K.isle) for (let k = 1; k < starts.length; k++) { const id = regions(m, i => m.passLand(i), () => true); if (id[starts[k]] !== id[starts[0]]) { let near = 0; for (let q = 0; q < starts.length; q++) if (id[starts[q]] === id[starts[0]] && m.dist(starts[q], starts[k]) < m.dist(starts[near], starts[k])) near = q; carve(m, starts[near], starts[k]); } }
+  const tall = placeSites(m, starts, rand, off ? 3 : W - 4, K.isle);
   for (let i = 0; i < m.n; i++) {
     const t = m.terrain[i]; if (t !== 'hills') m.deposit[i] = null; else if (!m.deposit[i]) m.deposit[i] = 'gold';
     m.height[i] = t === 'sea' ? -0.45 : t === 'shallow' ? -0.25 : t === 'hills' ? 0.22 : t === 'mountain' ? 0.35 : 0;
   }
+  for (const [i, h] of tall) m.height[i] = h;
   makeRamps(m, starts);
   // comp: hexes with the same number can be reached on foot (land) or by ship (water) from each other
   const A = regions(m, i => m.passLand(i), (a, b) => m.step(a, b)), B = regions(m, i => m.passWater(i), () => true); m.comp = A.map((v, i) => v >= 0 ? v : B[i] >= 0 ? 100000 + B[i] : -1);
   return { map: m, starts };
 }
 function regions(m, ok, step) { const id = new Int32Array(m.n).fill(-1); let k = 0; for (let i = 0; i < m.n; i++) { if (id[i] >= 0 || !ok(i)) continue; const q = [i]; id[i] = k; for (let n = 0; n < q.length; n++) for (const j of m.nb(q[n])) if (id[j] < 0 && ok(j) && step(q[n], j)) { id[j] = k; q.push(j); } k++; } return id; }
+// Four flat tiles around a land boss are the fighting ground (arena), with a way to it on each side (climbs).
+// The homes of the three bosses, far from every palace: a peak 5 steps high, a deep pit and a ring island in the ocean.
+function placeSites(m, starts, rand, col, isle) {
+  const tall = [], near = i => Math.min(...starts.map(s => m.dist(s, i))), dirs = i => { const [q, r] = m.axial(i); return [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]].map(([a, b]) => m.fromAxial(q + a, r + b)); };
+  let c = -1, bs = -1; for (let r = 3; r < m.H - 3; r++) { const i = m.idx(col, r), d = Math.min(12, near(i)) + rand() * 1.5; if (d > bs) { bs = d; c = i; } }
+  for (const i of m.within(c, 2)) { m.terrain[i] = 'sea'; m.deposit[i] = null; } const ring = dirs(c); ring.forEach((i, k) => { m.terrain[i] = k > 3 ? 'shallow' : k === 1 ? 'jungle' : 'plains'; }); m.sites.laut = c; m.block.add(c);
+  const joined = (foot, shut) => { if (isle) return true; const id = regions(m, i => m.passLand(i) && !shut.includes(i), () => true); return starts.every(s => id[s] === id[starts[0]]) && foot.filter(j => id[j] === id[starts[0]]).length >= 3; };
+  for (const [k, depth, back] of [['garuda', 1.25, [0.9, 0.68]], ['ogre', -0.62, [0.5, 0.42]]]) {
+    let best = null;
+    for (const far of [9, 8, 7, 6, 5]) {
+      const L = []; for (let i = 0; i < m.n; i++) { if (!m.passLand(i) && !isle || near(i) < far || m.dist(i, m.sites.laut) < 5 || m.sites.garuda !== undefined && m.dist(i, m.sites.garuda) < 5) continue; const N = dirs(i); if (N.some(j => j < 0 || dirs(j).some(q => q < 0))) continue; const wet = m.within(i, 2).filter(j => m.isWater(j)).length; if (wet > 5 && !isle) continue; const d = starts.map(s => m.dist(s, i)).sort((a, b) => a - b); L.push([i, Math.min(d[0], 10) - Math.abs((d[1] ?? d[0]) - d[0]) * 0.8 - wet * 0.5 + rand() * 2.5]); }
+      L.sort((a, b) => b[1] - a[1]);
+      for (const [i] of L.slice(0, 40)) {
+        const N = dirs(i), F = [0, 3, 4, 5].map(q => dirs(N[q])[q]), all = m.within(i, 2), old = all.map(j => [j, m.terrain[j], m.deposit[j]]); m.terrain[i] = 'mountain'; N.forEach((j, q) => { m.terrain[j] = q === 1 || q === 2 ? 'mountain' : 'plains'; }); for (const j of all) if (F.includes(j) || m.isWater(j)) m.terrain[j] = 'plains'; for (const j of all) m.deposit[j] = null;
+        if (joined(F, N)) { best = i; break; } for (const [j, t, d] of old) { m.terrain[j] = t; m.deposit[j] = d; }
+      }
+      if (best !== null) break;
+    }
+    if (best === null) continue; const N = dirs(best); m.sites[k] = best; for (const q of [0, 3, 4, 5]) { m.arena.set(N[q], best); m.climbs.set(dirs(N[q])[q], N[q]); tall.push([N[q], depth]); } tall.push([best, depth], [N[1], back[0]], [N[2], back[1]]);
+  }
+  return tall;
+}
 // a small bay or river so that every palace has water for fishing and boats inside its borders
 function inlet(m, s, far, starts) {
   if (m.within(s, 3).filter(i => m.terrain[i] === 'plains' && m.coastal(i)).length >= 2) return; let to = -1, bd = far + 1; for (let i = 0; i < m.n; i++) if (m.terrain[i] === 'sea') { const d = m.dist(i, s); if (d < bd) { bd = d; to = i; } } if (to < 0) { // too far from the sea: a small lake
@@ -188,7 +218,7 @@ function makeRamps(m, starts) {
   const group = (ok) => { const id = new Int32Array(m.n).fill(-1), L = []; for (let i = 0; i < m.n; i++) if (ok(i) && id[i] < 0) { const q = [i]; id[i] = L.length; for (let k = 0; k < q.length; k++) for (const j of m.nb(q[k])) if (ok(j) && id[j] < 0) { id[j] = L.length; q.push(j); } L.push(q); } return [id, L]; };
   const [, hills] = group(i => m.high(i)), [low] = group(i => !m.high(i) && m.passLand(i));
   for (const H of hills) {
-    const cand = []; for (const h of H) for (const l of m.nb(h)) if (low[l] >= 0) { const d = Math.min(...starts.map(s => m.dist(s, l))); cand.push([l, h, (m.isWater(l) ? 20 : 0) + (m.terrain[l] === 'plains' ? 0 : 1) + (m.ramps.has(l) ? 6 : 0) + (d < 2 ? 5 : 0) + Math.min(d, 8) * 0.3]); }
+    const cand = []; for (const h of H) for (const l of m.nb(h)) if (low[l] >= 0 && !m.arena.has(l)) { const d = Math.min(...starts.map(s => m.dist(s, l))); cand.push([l, h, (m.isWater(l) ? 20 : 0) + (m.terrain[l] === 'plains' ? 0 : 1) + (m.ramps.has(l) ? 6 : 0) + (m.climbs.has(l) ? 30 : 0) + (d < 2 ? 5 : 0) + Math.min(d, 8) * 0.3]); }
     const mine = [], put = (list) => { let b = null, bs = 1e9; for (const c of list) { const near = mine.length ? Math.min(...mine.map(q => m.dist(q[0], c[0]))) : 9, sc = c[2] - Math.min(near, 5) * 1.5; if (sc < bs) { bs = sc; b = c; } } if (!b) return; mine.push(b); if (!m.ramps.has(b[0])) m.ramps.set(b[0], []); if (!m.ramps.get(b[0]).includes(b[1])) m.ramps.get(b[0]).push(b[1]); m.rampEdge.add(m.edge(b[0], b[1])); };
     for (const g of new Set(cand.map(c => low[c[0]]))) put(cand.filter(c => low[c[0]] === g));
     for (const h of H) if (starts.some(s => m.dist(s, h) <= 3) && !mine.some(q => q[1] === h)) put(cand.filter(c => c[1] === h && c[2] < 20)); // mines beside a palace get their own

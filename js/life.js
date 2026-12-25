@@ -88,7 +88,7 @@ export class Life {
     // lamps along the bigger streets
     if (age >= 2) { let i = 0; for (const e of E.values()) if (i++ % 3 === 0) { const A = this.N[e.a], B = this.N[e.b], nx = B.z - A.z, nz = -(B.x - A.x); T.statics.push({ n: 'yard' + age + (age === 2 ? 'a' : 'b'), x: (A.x + B.x) / 2 + nx * 0.185, y: (A.y + B.y) / 2, z: (A.z + B.z) / 2 + nz * 0.185, r: 0, s: 1.15 }); } }
     // a little of the empty land beside buildings: goats and chickens at first, small parks in the last two ages
-    const occ = new Set(bs.map(b => b[3])), seen = new Set(), room = []; for (const b of bs) for (const h of m.nb(b[3])) if (!occ.has(h) && !seen.has(h) && !m.ramps.has(h) && m.terrain[h] === 'plains' && this.R.owner[h] === o && !m.coastal(h)) { seen.add(h); room.push(h); }
+    const occ = new Set(bs.map(b => b[3])), seen = new Set(), room = []; for (const b of bs) for (const h of m.nb(b[3])) if (!occ.has(h) && !seen.has(h) && !m.sloped(h) && m.terrain[h] === 'plains' && this.R.owner[h] === o && !m.coastal(h)) { seen.add(h); room.push(h); }
     const rk = h => hash(h) + (m.terrain[h] === 'plains' ? 0 : m.terrain[h] === 'jungle' ? 1 : 2); room.sort((a, b) => rk(a) - rk(b)); let k = 0; const kinds = [age < 2 ? 'farm' : 'park', 'none', 'none']; const lim = Math.min(room.length, Math.ceil(bs.length * 0.6));
     for (const h of room.slice(0, lim)) { const kind = kinds[k++ % kinds.length]; if (kind === 'none') continue; const [x, z] = m.world(h); T.scenes.push({ kind, h, x, y: m.height[h], z, ry: Math.floor(hash(h) * 3) * Math.PI / 3, seed: h }); }
   }

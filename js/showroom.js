@@ -4,11 +4,13 @@ import { MELAKA_TYPES as BUILD } from './melaka.js';
 import { buildingGeometry } from './models.js';
 import { unitModel, traffic } from './units.js';
 import { LAIRS, BUILDINGS, bldUse } from './data.js';
+import { homeModel, trophyModel, traderModel, relicModel } from './bosses.js';
 import { groundMaterial } from './ground.js';
 import { walkMaterial, walkMesh, moveList, gaitOf, stride, FOOT } from './walk.js';
 const KS = { melaka: 'Melaka', ayutthaya: 'Ayutthaya', japan: 'Japan' }, TINT = { melaka: 0xf2c230, ayutthaya: 0xc23a3a, japan: 0x3a5fc8 }; let march = false, walkers = [];
-const LAIR = Object.keys(LAIRS), MELAKA_TYPES = [...BUILD, 'mistik', 'tiang', ...LAIR, 'beasts', 'army', 'spirits', 'street'];
+const LAIR = Object.keys(LAIRS), MELAKA_TYPES = [...BUILD, 'mistik', 'tiang', ...LAIR, 'bosses', 'homes', 'prizes', 'beasts', 'army', 'spirits', 'street'];
 const INFO = {
+  bosses: ['Raja makhluk', 'The three bosses: Garuda, the ogre king and the sea monster.'], homes: ['Sarang raja makhluk', 'Where the bosses live: high mountain, deep pit and ocean island.'], prizes: ['Hadiah', 'Trophies of the bosses, the trader ship and the hidden weapon.'],
   army: ['Tentera', 'The army: villager, foot soldiers, rider, siege, scout, hero and the giant.'], street: ['Jalan', 'What drives on the road in this age.'],
   mistik: ['Rumah Mistik', 'Folklore house. Home of the shaman and the hero.'], beasts: ['Makhluk liar', 'Creatures of the wild places.'],
   tiang: ['Tiang Penangkal', 'Ward post. Ghosts cannot appear near it.'], spirits: ['Bomoh dan hantu', 'The shaman and the ghost thief of this kingdom.'],
@@ -45,6 +47,12 @@ function show() {
       L.forEach((u, j) => { const g = unitModel(kk, u, age), G = u === 'rakyat' ? FOOT : gaitOf(kk, u, age), list = moveList(1), id = new THREE.Matrix4(), w = { a: j / nn * Math.PI * 2, G, list, m: [], s: u === 'mecha' ? 1.3 : 1.5, fly: u === 'scout' && age > 1 || u === 'dragon' }; for (const [ge, ma] of [[g.tint, mt], [g.fixed, mf]]) { const m = walkMesh(ge, ma, 1, list); m.setMatrixAt(0, id); m.frustumCulled = false; m.scale.setScalar(w.s); m.castShadow = m.receiveShadow = true; grp.add(m); w.m.push(m); } walkers.push(w); });
     } else L.forEach((u, j) => { const g = men ? unitModel(kk, u, age) : traffic(u), many = t === 'army' || t === 'beasts', back = many && j >= top, x = many ? ((back ? j - top : j) - ((back ? nn - top : top) - 1) / 2) * 0.62 : (j - (nn - 1) / 2) * 0.55, z = many ? (back ? -0.42 : 0.4) : 0; for (const [ge, mt] of [[g.tint, gold], [g.fixed, mat]]) { const m = new THREE.Mesh(ge, mt); m.scale.setScalar(t === 'spirits' ? 3.4 : many ? (u === 'mecha' || u === 'golem' || u === 'dragon' ? 1.6 : 1.75) : 2); m.position.set(x, 0, z); m.rotation.y = men ? 0.25 : 0.9; m.castShadow = m.receiveShadow = true; grp.add(m); } });
     window.__tris = 0; sc.add(grp); $('n').textContent = INFO[t][0]; $('d').textContent = INFO[t][1]; document.querySelectorAll('[data-a]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.a === age)); return;
+  }
+  if (t === 'bosses' || t === 'homes' || t === 'prizes') {
+    const put = (ge, x, y, z, s, m = mat, ry = 0) => { const q = new THREE.Mesh(ge, m); q.scale.setScalar(s); q.position.set(x, y, z); q.rotation.y = ry; q.castShadow = q.receiveShadow = true; grp.add(q); }, gold = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, color: 0x7a4fa8 });
+    if (t === 'bosses') [['b_garuda', -0.95], ['b_ogre', 0], ['b_laut', 0.95]].forEach(([u, x]) => { const g = unitModel(kd, u, 0); put(g.tint, x, 0, 0, 1.25, gold); put(g.fixed, x, 0, 0, 1.25); });
+    else if (t === 'homes') ['garuda', 'ogre', 'laut'].forEach((k, j) => put(homeModel(k), (j - 1) * 1.15, k === 'garuda' ? 0.75 : 0, 0, 0.52)); else { ['garuda', 'laut', 'ogre'].forEach((k, j) => put(trophyModel(k), -1.05 + j * 0.42, 0, 0.35, 1.2)); put(traderModel(), 0.4, 0, 0, 1, mat, 0.9); put(relicModel(), 1.1, 0, 0.35, 1.2); }
+    window.__tris = 0; sc.add(grp); $('n').textContent = INFO[t][0]; $('d').textContent = INFO[t][1]; return;
   }
   const add = (type, x = 0, ry = 0) => { const g = buildingGeometry(kd, type, age), m = new THREE.Mesh(g, mat); m.userData.own = true; m.scale.set(1.45, 1.45 * 1.15, 1.45); m.position.set(x, 0, 0); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; grp.add(m); return g.attributes.position.count / 3; };
   window.__tris = add(t);
