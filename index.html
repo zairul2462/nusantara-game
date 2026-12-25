@@ -8,7 +8,17 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Nusantara: Age of Kingdoms</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg">
+<link rel="icon" type="image/png" href="assets/icon-64.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<meta name="description" content="Build your kingdom, lead your army and beat your friends. A strategy game about the kingdoms of Asia.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nusantara: Age of Kingdoms">
+<meta property="og:description" content="Build your kingdom, lead your army and beat your friends. Play free in the browser.">
+<meta property="og:url" content="https://zairul2462.github.io/nusantara-game/">
+<meta property="og:image" content="https://zairul2462.github.io/nusantara-game/assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="start.css">
 <script type="importmap">
@@ -88,6 +98,7 @@
 <section id="how" class="screen hidden">
   <div class="lobby-card how">
     <h2 data-bm="Cara bermain">How to play</h2>
+    <img class="howArt" src="assets/art/hero.webp" loading="lazy" alt="">
     <div class="how-grid">
       <div data-bm="<h3>Bangun</h3><p>Tekan <b>Istana</b> untuk latih <b>Rakyat</b>. Tekan <b>Bina</b> dan pilih petak: Sawah di padang (makanan), Kem Kayu di hutan (kayu), Lombong di bukit (emas dan besi), Jeti di tepi air (ikan). Rakyat cari kerja sendiri.</p>"><h3>Grow</h3><p>Tap your <b>Palace</b> to train <b>villagers</b>. Tap <b>Build</b> and pick a hex: rice fields on plains (food), lumber camps on trees (wood), mines on hills (gold and iron), piers beside water (fish). Villagers find work by themselves.</p></div>
       <div data-bm="<h3>Naik taraf</h3><p>Bina <b>Balai Ilmu</b> dan tekan bangunan itu untuk naik taraf 4 bidang. Bila 2 bidang siap dan sumber cukup, <b>Naik zaman</b>: semua bangunan dan askar berubah. Ada 4 zaman, hingga robot Zaman Suria.</p>"><h3>Upgrade</h3><p>Build a <b>Hall of learning</b> and tap it to upgrade 4 lines. With 2 lines done and enough resources, <b>Age up</b>: every building and soldier changes. 4 ages, up to the Sun Age robots.</p></div>
@@ -176,7 +187,7 @@
   <button id="gmQuit" class="small ghost" data-bm="Keluar ke menu">Quit to menu</button>
   <button id="gmClose" class="small primary" data-bm="Sambung bertempur">Back to battle</button>
 </div>
-<div id="endDlg" class="dialog hidden"><h2 id="endTitle">Victory</h2><div id="endStats"></div><div class="tip-btns"><button id="endWatch" class="small ghost" data-bm="Terus menonton">Keep watching</button><button id="endMenu" class="small primary" data-bm="Menu utama">Main menu</button></div></div>
+<div id="endDlg" class="dialog hidden"><div class="endTop"><img id="endArt" alt=""><h2 id="endTitle">Victory</h2></div><div id="endStats"></div><div class="tip-btns"><button id="endWatch" class="small ghost" data-bm="Terus menonton">Keep watching</button><button id="endMenu" class="small primary" data-bm="Menu utama">Main menu</button></div></div>
 <div id="rotate" class="rotate hidden"><p data-bm="Pusingkan telefon melintang untuk paparan terbaik.">Turn your phone sideways for the best view.</p><button id="rotateOk" class="small ghost">OK</button></div>
 <div id="boot" class="boot"><p data-bm="Memuatkan Nusantara…">Loading Nusantara…</p></div>
 

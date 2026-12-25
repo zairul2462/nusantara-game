@@ -2,7 +2,7 @@
 import { MIX, MIX_ICON, TEAM, LEAD } from './data.js';
 import { Renderer } from './render.js';
 import {
-  RES, resName, ageName, terrName, resLine, unitNote, AGE_UP, BUILDINGS, BUILD_ORDER, BUILD_TABS, TRAINS, RESEARCH_IDS, researchCost,
+  RES, resName, ageName, terrName, resLine, unitNote, AGE_UP, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, BUILD_ORDER, BUILD_TABS, TRAINS, RESEARCH_IDS, researchCost,
   unitName, bldName, bldUse, bldWhere, usualPaid, refundFor, repairCostFor, unitCost, buildCostFor, unitStats, MAX_SQUAD, MATCH_SECONDS, WONDER_HOLD, UNITS, BOAT_CAP, SEM, MAGIC, magicOf, shieldOf, LAIRS, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, bossOf, isBoss, nightAt, relicName,
 } from './data.js';
 import { DT } from './sim.js';
@@ -22,6 +22,7 @@ const missing = (res, c, n = 1) => Object.keys(c).filter(k => res[k] < Math.ceil
 const noRes = (res, c, n = 1) => T('Need ', 'Perlu ') + missing(res, c, n).map(k => `<b class="low">${Math.ceil(c[k]) * n - res[k]} ${resName(k).toLowerCase()}</b>`).join(', ') + T(' more', ' lagi');
 const costHtml = (c, res) => Object.keys(c).filter(k => c[k] > 0).map(k => `<span class="${res && res[k] < Math.ceil(c[k]) ? 'low' : ''}">${ICON[k]}${Math.ceil(c[k])}</span>`).join('');
 const canPay = (res, c, n = 1) => Object.keys(c).every(k => res[k] >= Math.ceil(c[k]) * n);
+const art = (n) => `<img alt="" class="art" src="assets/art/${n}.webp">`; // painted pictures
 const fmt = (t) => { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 
 const TIPS = [
@@ -239,7 +240,7 @@ export class Game {
   roomIn(s) { return this.mixOf(s).reduce((a, [t, n]) => a + n * (MIX[t] || 1), 0); }
   joins(a, b) { return a[0] !== b[0] && a[1] === b[1] && (MIX[a[2]] && MIX[b[2]] ? true : a[2] === b[2] && (unitStats(this.kingdom(), a[2]).maxSquad || 9) > 1); }
   capOf(s) { return MIX[s[2]] ? MAX_SQUAD : unitStats(this.kingdom(), s[2]).maxSquad || MAX_SQUAD; }
-  toast(text, bad = false) { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.innerHTML = text; const t = $('toasts'); t.appendChild(d); while (t.children.length > 3) t.firstChild.remove(); setTimeout(() => d.remove(), 3300); }
+  toast(text, bad = false, pic = '') { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : '') + (pic ? ' pic' : ''); d.innerHTML = pic ? art(pic) + `<span>${text}</span>` : text; const t = $('toasts'); t.appendChild(d); while (t.children.length > 3) t.firstChild.remove(); setTimeout(() => d.remove(), pic ? 4800 : 3300); if (pic) d.style.animationDuration = '4.8s'; }
   nextTip() {
     for (const tip of TIPS) {
       if (this.tipsDone.has(tip.id)) continue;
@@ -414,7 +415,7 @@ export class Game {
     const b = this.bld(this.lairB); if (!b) { this.closePanel(); return; } if (b[2] === this.me_id) { this.selectBuilding(b[0]); return; }
     const L = LAIRS[b[1]], k = this.kingdom(), who = this.meta.players[b[2]], g = this.on.find(s => s[1] === b[2] && who.wild && this.R.seen(s[3]) && s[2] === L.guard[0] && this.map.dist(s[3], b[3]) <= 4), u = (TRAINS[b[1]] || [])[0], card = (img, name, text) => `<div class="card magic">${img}<div class="t">${name}</div><div class="d">${text}</div></div>`;
     const how = this.foe(b[2]) ? (who.wild ? T('Beat the guards: ', 'Tewaskan pengawal: ') + (g && g[6] > 1 ? g[6] + ' ' : '') + unitName('wild', L.guard[0]) + '. ' : T('Beat the soldiers of ', 'Tewaskan askar ') + who.name + '. ') + T(`Then keep soldiers beside it for ${LAIR_TAKE} seconds.`, `Kemudian letak askar di sebelahnya ${LAIR_TAKE} saat.`) : T('Your friend holds this place.', 'Kawan anda memegang tempat ini.');
-    let c = card(this.picture(b[1]), T('How to take it', 'Cara menawan'), how); c += card(`<div class="big">${L.icon}</div>`, T('While you hold it', 'Bila anda pegang'), bldUse(b[1]));
+    let c = card(art(b[1]), T('How to take it', 'Cara menawan'), how); c += card(`<div class="big">${L.icon}</div>`, T('While you hold it', 'Bila anda pegang'), bldUse(b[1]));
     if (u) c += card(this.picture(u, true), unitName(k, u), T('You can train it here.', 'Anda boleh melatihnya di sini.') + ' ' + this.unitLine(u));
     if (who.wild) c += card(`<div class="big">🎁</div>`, T('First to take it', 'Ganjaran pertama'), Object.keys(L.prize).map(r => '+' + L.prize[r] + ' ' + (r === 'sem' ? T('Spirit', 'Semangat') : resName(r).toLowerCase())).join(', '));
     this.openPanel('lair', this.barHtml(L.icon + ' ' + bldName(k, b[1]), `<span class="note">${who.wild ? T('wild place', 'tempat liar') : T('held by ', 'dipegang oleh ') + who.name}</span>`) + `<div class="cards">${c}</div>`);
@@ -516,7 +517,7 @@ export class Game {
       if (mine(e[1])) { play('alert'); this.toast(`👻 ${gName(e[2])}${T(' is stealing your ', ' sedang mencuri ')}${resName(e[3]).toLowerCase()}${T('! Send soldiers to kill it', ' anda! Hantar askar untuk membunuhnya')}`, true); this.lastAttackHex = e[5]; } else if (mine(e[2])) { play('done'); this.toast(`👻 ${gName(e[2])}: +${stuff(e[3], o.n)}`); } }
     else if (k === 'beaten') { if (mine(e[1])) { play('done'); this.toast(T('Ghost beaten!', 'Hantu ditewaskan!')); } else if (mine(e[2])) this.toast(T('Your ', '') + gName(e[2]) + T(' was beaten', ' anda telah ditewaskan'), true); }
     else if (k === 'taken') {
-      const L = LAIRS[e[2]], n = L.icon + ' ' + bldName(this.kingdom(), e[2]); if (mine(e[3])) { play('gong'); const pr = Object.keys(L.prize).map(r => '+' + L.prize[r] + ' ' + (r === 'sem' ? T('Spirit', 'Semangat') : resName(r).toLowerCase())).join(', '); this.toast(n + T(' is yours!', ' milik anda!') + (e[5] ? ' ' + pr : '')); if (this.sel.length === 0 && this.panelKind === 'lair') this.closePanel(); }
+      const L = LAIRS[e[2]], n = L.icon + ' ' + bldName(this.kingdom(), e[2]); if (mine(e[3])) { play('gong'); const pr = Object.keys(L.prize).map(r => '+' + L.prize[r] + ' ' + (r === 'sem' ? T('Spirit', 'Semangat') : resName(r).toLowerCase())).join(', '); this.toast(n + T(' is yours!', ' milik anda!') + (e[5] ? ' ' + pr : ''), false, e[2]); if (this.sel.length === 0 && this.panelKind === 'lair') this.closePanel(); }
       else if (mine(e[4])) { play('alert'); this.toast(who(e[3]).name + T(' took your ', ' merampas ') + n, true); } else if (this.R.seen(e[1])) this.toast(who(e[3]).name + T(' took ', ' menawan ') + n); }
     else return false; return true;
   }
@@ -566,17 +567,17 @@ export class Game {
   powerReady(v) { const o = this._pow; this._pow = v; if (o) BOSS_IDS.forEach((k, i) => { if (o[i] > 0 && v[i] === 0) { play('done'); const B = bossOf(k); this.toast(`${B.power} <b>${B.strike}</b> ${T('is ready again', 'sedia semula')}`); } }); }
   bossEvent(e) {
     const [k] = e, mine = p => p === this.me_id, who = p => this.meta.players[p], B = BOSSES[e[1]] && bossOf(e[1]);
-    if (k === 'moonsoon') { play('gong'); this.toast(T('🌕 Tonight is a full moon! Get your shaman ready', '🌕 Malam ini bulan penuh! Sediakan pawang anda')); }
-    else if (k === 'fullmoon') { play('spell'); this.toast(T('🌕 <b>Full moon!</b> Ghosts are free to call until morning', '🌕 <b>Bulan penuh!</b> Hantu percuma dipanggil sampai pagi')); }
+    if (k === 'moonsoon') { play('gong'); this.toast(T('🌕 Tonight is a full moon! Get your shaman ready', '🌕 Malam ini bulan penuh! Sediakan pawang anda'), false, 'night'); }
+    else if (k === 'fullmoon') { play('spell'); this.toast(T('🌕 <b>Full moon!</b> Ghosts are free to call until morning', '🌕 <b>Bulan penuh!</b> Hantu percuma dipanggil sampai pagi'), false, 'night'); }
     else if (k === 'bosssoon') { play('gong'); this.toast(T('👹 The ground shakes: three bosses wake up in 1 minute', '👹 Bumi bergegar: tiga raja makhluk bangun dalam 1 minit')); }
-    else if (k === 'bosswake') { const all = this.snap.bs.every(b => b[1]), have = this.me.pow[BOSS_IDS.indexOf(e[1])] >= 0; if (all || !have) play('roar'); if ((all || !have) && this.t - (this._wake ?? -99) > 3) this.toast(all ? T('👹 All three bosses are awake!', '👹 Ketiga-tiga raja makhluk sudah bangun!') : B.icon + ' ' + B.name + T(' is awake again', ' bangun semula')); this._wake = this.t; }
-    else if (k === 'bossdown') { play(mine(e[3]) ? 'win' : 'gong'); const g = e[4].find(a => mine(a[0])); if (mine(e[3])) this.toast(`${B.icon} ${B.name} ${T('is beaten! Yours for the whole match:', 'tewas! Milik anda sepanjang perlawanan:')} ${B.power} <b>${B.strike}</b>`); else this.toast(`${who(e[3]).name} ${T('beat', 'menewaskan')} ${B.icon} ${B.name} ${T('and has', 'dan dapat')} ${B.power} ${B.strike}`, this.foe(e[3])); if (g) this.toast(T('Your share: ', 'Bahagian anda: ') + `+${g[1]} ${resName('gold').toLowerCase()}, +${g[2]} ${resName('food').toLowerCase()}, +${g[3]} ${resName('iron').toLowerCase()}`); }
-    else if (k === 'strike') { play('alert'); if (mine(e[3])) this.toast(`${B.power} <b>${B.strike}</b> ${T('hits your Palace in 5 seconds! Sent by', 'kena Istana anda dalam 5 saat! Dihantar oleh')} ${who(e[2]).name}`, true); else this.toast(`${who(e[2]).name}: ${B.power} ${B.strike} → ${who(e[3]).name}`); if (mine(e[2]) || mine(e[3])) this.R.focusHex(e[4]); if (mine(e[3])) this.lastAttackHex = e[4]; }
+    else if (k === 'bosswake') { const all = this.snap.bs.every(b => b[1]), have = this.me.pow[BOSS_IDS.indexOf(e[1])] >= 0; if (all || !have) play('roar'); if ((all || !have) && this.t - (this._wake ?? -99) > 3) this.toast(all ? T('👹 All three bosses are awake!', '👹 Ketiga-tiga raja makhluk sudah bangun!') : B.icon + ' ' + B.name + T(' is awake again', ' bangun semula'), false, all ? 'garuda' : e[1]); this._wake = this.t; }
+    else if (k === 'bossdown') { play(mine(e[3]) ? 'win' : 'gong'); const g = e[4].find(a => mine(a[0])); if (mine(e[3])) this.toast(`${B.icon} ${B.name} ${T('is beaten! Yours for the whole match:', 'tewas! Milik anda sepanjang perlawanan:')} ${B.power} <b>${B.strike}</b>`, false, 'p_' + e[1]); else this.toast(`${who(e[3]).name} ${T('beat', 'menewaskan')} ${B.icon} ${B.name} ${T('and has', 'dan dapat')} ${B.power} ${B.strike}`, this.foe(e[3]), 'p_' + e[1]); if (g) this.toast(T('Your share: ', 'Bahagian anda: ') + `+${g[1]} ${resName('gold').toLowerCase()}, +${g[2]} ${resName('food').toLowerCase()}, +${g[3]} ${resName('iron').toLowerCase()}`); }
+    else if (k === 'strike') { play('alert'); if (mine(e[3])) this.toast(`${B.power} <b>${B.strike}</b> ${T('hits your Palace in 5 seconds! Sent by', 'kena Istana anda dalam 5 saat! Dihantar oleh')} ${who(e[2]).name}`, true, 'p_' + e[1]); else this.toast(`${who(e[2]).name}: ${B.power} ${B.strike} → ${who(e[3]).name}`, false, 'p_' + e[1]); if (mine(e[2]) || mine(e[3])) this.R.focusHex(e[4]); if (mine(e[3])) this.lastAttackHex = e[4]; }
     else if (k === 'struck') { if (this.R.seen(e[4]) || mine(e[3])) play('doom'); if (mine(e[3]) && !e[6]) this.toast(T('Your Palace lost half of its strength. Repair it now!', 'Istana anda hilang separuh kekuatan. Baiki sekarang!') + (e[5] ? ' ' + e[5] + T(' buildings lost', ' bangunan musnah') : ''), true); else if (mine(e[2])) this.toast(e[6] ? T('The Palace of ', 'Istana ') + who(e[3]).name + T(' has fallen!', ' tumbang!') : T('Hit! The Palace lost half of its strength', 'Kena! Istana itu hilang separuh kekuatan') + (e[5] ? ', ' + e[5] + T(' buildings destroyed', ' bangunan musnah') : '')); }
     else if (k === 'herodie') { if (mine(e[1])) { play('alert'); this.toast(e[3] ? T('Your hero has fallen. The army loses heart for 20 seconds', 'Wira anda tumbang. Angkatan hilang semangat selama 20 saat') : T('Your hero has fallen', 'Wira anda tumbang'), true); } else if (this.R.seen(e[2])) this.toast(T('The hero of ', 'Wira ') + who(e[1]).name + T(' has fallen', ' tumbang')); }
-    else if (k === 'relic') { if (mine(e[1])) { play('gong'); this.toast('✨ ' + T('You found the ', 'Anda jumpa ') + '<b>' + relicName(this.kingdom()) + '</b>! ' + T('Your hero is much stronger', 'Wira anda jauh lebih kuat')); } else if (this.R.seen(e[2])) this.toast(who(e[1]).name + ': ✨ ' + relicName(who(e[1]).kingdom)); }
+    else if (k === 'relic') { if (mine(e[1])) { play('gong'); this.toast('✨ ' + T('You found the ', 'Anda jumpa ') + '<b>' + relicName(this.kingdom()) + '</b>! ' + T('Your hero is much stronger', 'Wira anda jauh lebih kuat'), false, 'r_' + this.kingdom()); } else if (this.R.seen(e[2])) this.toast(who(e[1]).name + ': ✨ ' + relicName(who(e[1]).kingdom)); }
     else if (k === 'relicdrop') { if (mine(e[1])) { play('alert'); this.toast(T('Your hero dropped the ', 'Wira anda terjatuh ') + relicName(this.kingdom()), true); } else if (this.R.seen(e[2])) this.toast('✨ ' + relicName(who(e[1]).kingdom) + T(' lies on the ground. Take it!', ' ada di atas tanah. Ambil!')); }
-    else if (k === 'trader') { play('done'); this.toast('⛵ ' + T('A trader is coming with ', 'Pedagang datang membawa ') + (e[3] > 1 ? e[3] + ' ' : '') + unitName(this.kingdom(), e[2]) + ': 🪙' + e[4] + T('. Tap ⛵ to buy first', '. Tekan ⛵ untuk beli dahulu')); }
+    else if (k === 'trader') { play('done'); this.toast('⛵ ' + T('A trader is coming with ', 'Pedagang datang membawa ') + (e[3] > 1 ? e[3] + ' ' : '') + unitName(this.kingdom(), e[2]) + ': 🪙' + e[4] + T('. Tap ⛵ to buy first', '. Tekan ⛵ untuk beli dahulu'), false, 'trader'); }
     else if (k === 'sold') { play('done'); this.toast(mine(e[1]) ? '⛵ ' + T('Yours! They wait at your Palace', 'Milik anda! Mereka menunggu di Istana') : '⛵ ' + who(e[1]).name + T(' bought it first', ' membelinya dahulu')); }
     else return false; return true;
   }
@@ -589,10 +590,10 @@ export class Game {
       for (const p of this.meta.players) if (!p.wild && this.P[p.id].alive && this.foe(p.id)) c += card('t' + p.id, `<i class="pdot" style="background:${p.color}"></i>${p.name}`, B.line, '', `<button data-act="fire" data-to="${p.id}" class="hot">${B.power} ${T('Strike', 'Serang')}</button>`);
     } else {
       bar = this.barHtml('👹 ' + T('Bosses', 'Raja makhluk'), `<span class="note">${T('The last blow wins the power', 'Pukulan terakhir dapat kuasa')}</span>`);
-      BOSS_IDS.forEach((b, i) => { const w = me.pow[i]; if (w < 0) return; const B = bossOf(b); c += card('s' + b, B.strike, B.line, big(B.power), w ? `<span class="note">${T('Ready in ', 'Sedia dalam ') + fmt(w)}</span>` : `<button data-act="aim" data-k="${b}" class="hot">${T('Use', 'Guna')}</button>`, w > 0); });
+      BOSS_IDS.forEach((b, i) => { const w = me.pow[i]; if (w < 0) return; const B = bossOf(b); c += card('s' + b, B.power + ' ' + B.strike, B.line, art('p_' + b), w ? `<span class="note">${T('Ready in ', 'Sedia dalam ') + fmt(w)}</span>` : `<button data-act="aim" data-k="${b}" class="hot">${T('Use', 'Guna')}</button>`, w > 0); });
       if (tr && tr[7] < 0) c += card('tr', '⛵ ' + (tr[2] > 1 ? tr[2] + ' ' : '') + unitName(k, tr[1]), T('First to pay gets it. Leaves in ', 'Siapa bayar dahulu dapat. Pergi dalam ') + fmt(tr[5] - this.t), this.picture(tr[1], true), `<span class="cost">${costHtml({ gold: tr[3] }, me.res)}</span><button data-act="buy" class="${me.res.gold >= tr[3] ? 'hot' : ''}">${T('Buy', 'Beli')}</button>`);
-      for (const [b, id, left] of this.snap.bs || []) { const B = bossOf(b), s = id && this.squad(id); c += card('b' + b, B.icon + ' ' + B.name, (id ? T('Awake ', 'Sudah bangun ') : T('Lives ', 'Tinggal ')) + B.place + '. ' + (me.pow[BOSS_IDS.indexOf(b)] >= 0 ? T('You have its power. Beat it again for treasure', 'Kuasanya sudah milik anda. Tewaskan lagi untuk harta') : T('Gives: ', 'Hadiah: ') + B.power + ' ' + B.strike), this.picture(B.unit, true), id ? `<span class="hp boss"><u style="width:${s ? s[7] : 100}%"></u></span><button data-act="look" data-k="${b}">${T('Look', 'Lihat')}</button>` : `<span class="note">${left >= 0 ? T('Wakes in ', 'Bangun dalam ') + fmt(left) : T('Asleep', 'Tidur')}</span><button data-act="look" data-k="${b}">${T('Look', 'Lihat')}</button>`, !id); }
-      const rl = this.snap.rl; if (rl) { const own = rl[1]; c += card('rl', '✨ ' + relicName(own >= 0 ? this.meta.players[own].kingdom : k), own === this.me_id ? T('Yours. Your hero hits much harder and is harder to beat. If the hero falls, it drops there.', 'Milik anda. Wira anda jauh lebih kuat. Jika wira tumbang, ia jatuh di situ.') : own >= 0 ? T('Held by ', 'Dipegang oleh ') + this.meta.players[own].name + T('. Beat their hero to take it.', '. Tewaskan wira mereka untuk merampasnya.') : T('Hidden somewhere on this map. Walk over it to take it: it makes your hero much stronger.', 'Tersembunyi di peta ini. Lalu di tempatnya untuk ambil: wira anda jadi jauh lebih kuat.'), '', '', own !== this.me_id); }
+      for (const [b, id, left] of this.snap.bs || []) { const B = bossOf(b), s = id && this.squad(id); c += card('b' + b, B.icon + ' ' + B.name, (id ? T('Awake ', 'Sudah bangun ') : T('Lives ', 'Tinggal ')) + B.place + '. ' + (me.pow[BOSS_IDS.indexOf(b)] >= 0 ? T('You have its power. Beat it again for treasure', 'Kuasanya sudah milik anda. Tewaskan lagi untuk harta') : T('Gives: ', 'Hadiah: ') + B.power + ' ' + B.strike), art(b), id ? `<span class="hp boss"><u style="width:${s ? s[7] : 100}%"></u></span><button data-act="look" data-k="${b}">${T('Look', 'Lihat')}</button>` : `<span class="note">${left >= 0 ? T('Wakes in ', 'Bangun dalam ') + fmt(left) : T('Asleep', 'Tidur')}</span><button data-act="look" data-k="${b}">${T('Look', 'Lihat')}</button>`, !id); }
+      const rl = this.snap.rl; if (rl) { const own = rl[1]; c += card('rl', '✨ ' + relicName(own >= 0 ? this.meta.players[own].kingdom : k), own === this.me_id ? T('Yours. Your hero hits much harder and is harder to beat. If the hero falls, it drops there.', 'Milik anda. Wira anda jauh lebih kuat. Jika wira tumbang, ia jatuh di situ.') : own >= 0 ? T('Held by ', 'Dipegang oleh ') + this.meta.players[own].name + T('. Beat their hero to take it.', '. Tewaskan wira mereka untuk merampasnya.') : T('Hidden somewhere on this map. Walk over it to take it: it makes your hero much stronger.', 'Tersembunyi di peta ini. Lalu di tempatnya untuk ambil: wira anda jadi jauh lebih kuat.'), art('r_' + (own >= 0 ? this.meta.players[own].kingdom : k)), '', own !== this.me_id); }
     }
     this.openPanel('boss', bar + `<div class="cards">${c}</div>`);
     this.bindPanel({ aim: d => { this.aim = d.k; this.openBoss(true); }, back: () => { this.aim = ''; this.openBoss(true); }, look: d => this.R.focusHex(this.map.sites[d.k], Math.max(this.R.dist, 9)), buy: () => { const t = this.snap.tr; if (!t || t[7] >= 0) return; if (this.me.res.gold < t[3]) this.needMore({ gold: t[3] }); else this.send({ type: 'buy' }); }, fire: d => { this.send({ type: 'strike', k: this.aim, to: +d.to }); this.aim = ''; this.closePanel(); } });
@@ -604,7 +605,7 @@ export class Game {
     const k = this.kingdom(), me = this.me; if (!refresh && this.wantHall) this.buildTab = 'town'; const tab = this.buildTab = this.buildTab || 'res'; let h = this.tabBar(tab) + '<div class="cards build">';
     for (const t of BUILD_TABS[tab]) {
       const why = this.lockWhy(t), c = buildCostFor(k, t, this.countMine(t)), poor = why && !canPay(me.res, c) && why.startsWith(T('Need ', 'Perlu ') + '<b');
-      h += `<div class="card mini ${t === 'balai' && this.wantHall ? 'call' : ''} ${why ? 'locked' : ''}" data-act="pick" data-t="${t}" ${this.tell('b-' + t, bldName(k, t), this.buildLine(t), why)}>${this.picture(t)}${why && !poor ? '<span class="lock">🔒</span>' : ''}<div class="t">${bldName(k, t)}</div><div class="d">${this.useText(t)}</div>${why && !poor ? `<div class="why">${why}</div>` : `<div class="cost">${costHtml(c, me.res)}</div>`}</div>`;
+      h += `<div class="card mini ${t === 'balai' && this.wantHall ? 'call' : ''} ${why ? 'locked' : ''}" data-act="pick" data-t="${t}" ${this.tell('b-' + t, bldName(k, t), this.buildLine(t), why)}>${this.picture(t)}${why && !poor ? '<span class="lock">🔒</span>' : ''}<div class="t">${bldName(k, t)}${t === 'pos' ? ` <small>${this.countMine(t)}/${posMax(me.age)}</small>` : ''}</div><div class="d">${this.useText(t)}</div>${why && !poor ? `<div class="why">${why}</div>` : `<div class="cost">${costHtml(c, me.res)}</div>`}</div>`;
     }
     this.openPanel('build', h + '</div>');
     this.bindPanel({ ...this.tabActs(), pick: (d) => { const why = this.lockWhy(d.t); if (why) { const c = buildCostFor(k, d.t, this.countMine(d.t)); if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(c); else this.toast(why, true); return; } this.enterBuild(d.t); } });
@@ -620,7 +621,7 @@ export class Game {
   buildLine(t) {
     const d = BUILDINGS[t]; return [this.useText(t), bldWhere(t) || T('On ', 'Di ') + (d.on.includes('plains') ? ['plains'] : d.on).map(terrName).join('/') + '.', t === 'balai' ? T('Build this first!', 'Bina ini dahulu!') : ''].filter(Boolean).join(' ');
   }
-  buildText() { const t = this.buildType, ok = this.validHexes(t).length, n = bldName(this.kingdom(), t); $('buildBarText').textContent = ok ? (t === 'kubu' ? T('Tap a green line to place ', 'Tekan garisan hijau untuk ') : T('Tap a green hex to place ', 'Tekan petak hijau untuk ')) + n : T('No free place for ', 'Tiada tempat untuk ') + n; }
+  buildText() { const t = this.buildType, ok = this.validHexes(t).length, n = bldName(this.kingdom(), t); $('buildBarText').textContent = ok ? (t === 'kubu' ? T('Tap a green line to place ', 'Tekan garisan hijau untuk ') : T('Tap a green hex to place ', 'Tekan petak hijau untuk ')) + n : T('No free place for ', 'Tiada tempat untuk ') + n + (t !== 'pos' && BUILDINGS[t].on.includes('plains') && this.countMine('pos') < posMax(this.me.age) ? T('. Build a Border post for more land', '. Bina Pos Sempadan untuk lebih tanah') : ''); }
   enterBuild(t) {
     if (this.hideInfo) this.hideInfo(); this.magic = null; this.buildType = t; this.select([]); const hexes = this.validHexes(t); this.R.setBuildHighlight(hexes);
     this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open');
@@ -641,6 +642,7 @@ export class Game {
     if (def.req) for (const k in def.req) if (me.research[k] < def.req[k]) return `${T('Needs', 'Perlu')} ${resLine(k).name} ${def.req[k]}`;
     if (def.minAge && me.age < def.minAge) return T('Needs the ', 'Perlu ') + ageName(def.minAge);
     if (def.max && this.countMine(t) >= def.max) return T('You have one already', 'Sudah ada satu');
+    if (t === 'pos' && this.countMine(t) >= posMax(me.age)) return me.age < 3 ? T('3 more in the next age', '3 lagi pada zaman seterusnya') : T('You have all of them', 'Sudah cukup semua');
     if (t === 'kota' && this.countMine('kota') >= me.research.civic) return T('Upgrade Civic for more towns', 'Naik taraf Pentadbiran untuk lebih kota');
     const c = buildCostFor(this.kingdom(), t, this.countMine(t)); if (!canPay(me.res, c)) return noRes(me.res, c);
     return null;
@@ -662,6 +664,7 @@ export class Game {
       if (!def.on.includes(m.terrain[i]) || m.sloped(i)) continue;
       if (def.deposit ? m.deposit[i] !== def.deposit : m.high(i) && m.deposit[i]) continue;
       if (def.coast && !m.coastal(i)) continue;
+      if (def.land && (nearBoss(m, i) || landGain(m, owner, i) < POS_GAIN)) continue;
       out.push(i);
     }
     return out;
@@ -675,6 +678,7 @@ export class Game {
     if (!def.on.includes(m.terrain[hex])) return ['forest', 'jungle'].includes(m.terrain[hex]) ? T('Trees are only for the lumber camp', 'Hutan hanya untuk Kem Kayu') : `${bldName(this.kingdom(), t)}: ${this.buildLine(t)}`;
     if (def.deposit && m.deposit[hex] !== def.deposit) return T('Needs hills with ', 'Perlu bukit ada ') + resName(def.deposit).toLowerCase();
     if (def.coast) return T('Must be beside water', 'Mesti di tepi air');
+    if (def.land) return nearBoss(m, hex) ? T('Too close to the place of a boss', 'Terlalu dekat dengan tempat raja makhluk') : T('Too little new land here. Go closer to your border', 'Tanah baharu terlalu sedikit di sini. Pilih lebih dekat sempadan');
     return T('Cannot build here', 'Tidak boleh bina di sini');
   }
 
@@ -745,6 +749,7 @@ export class Game {
   showEnd(over) {
     this.ended = true; const myTeam = this.meta.players[this.me_id].team; const won = over.team === myTeam;
     play(won ? 'win' : 'lose');
+    { const k = this.kingdom(), im = $('endArt'); im.onerror = () => im.classList.add('hidden'); im.classList.remove('hidden'); im.src = `assets/ends/${won ? 'win' : 'lose'}_${k}.webp`; $('endDlg').classList.toggle('lost', !won); } // the leader of the nation that was played
     $('endTitle').textContent = won ? T('Victory!', 'Menang!') : T('Defeat', 'Kalah');
     const rows = this.P.filter(p => !this.meta.players[p.id].wild).sort((a, b) => b.score - a.score).map(p => `<div><span style="width:12px;height:12px;border-radius:50%;background:${this.meta.players[p.id].color};display:inline-block"></span><span>${this.meta.players[p.id].name}${p.alive ? '' : T(' (out)', ' (tewas)')}</span><span>${p.score}</span><span>${ageName(p.age)}</span></div>`).join('');
     $('endStats').innerHTML = `<p class="tiny">${{ conquest: T('Won by conquest', 'Menang penaklukan'), score: T('Highest score at 20:00', 'Markah tertinggi pada 20:00'), wonder: T('Wonder held for 3 minutes', 'Keajaiban dipertahankan 3 minit') }[over.how]} · ${fmt(over.t)}</p>` + rows;

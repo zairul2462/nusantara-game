@@ -1,7 +1,7 @@
 // Host-side simulation. Runs only on the host (or in solo play). Clients get snapshots.
 import {
   RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD, MIX, TEAM, LEAD,
-  counterMult, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
+  counterMult, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
   repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor, SEM, MAGIC, lootOf, LOOT_FROM, shieldOf, LAIRS, LAIR_IDS, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, isBoss, nightAt, isDark, nightNo, sightOf, nightFx, MOON, RELIC_FX, TRADER,
 } from './data.js';
 import { generateMap, findPath, mulberry32 } from './hex.js';
@@ -48,6 +48,7 @@ export class Sim {
   enemies(a, b) { return a !== b && this.players[a].team !== this.players[b].team; }
   stats(owner, type) { return unitStats(this.players[owner].kingdom, type); }
   cityRadius(b) {
+    if (BUILDINGS[b.type].land) return BUILDINGS[b.type].land;
     const p = this.players[b.owner]; const extra = (p.research.civic >= 2 ? 1 : 0) + (p.research.civic >= 3 ? 1 : 0);
     return (b.type === 'istana' ? 3 : 2) + extra;
   }
@@ -56,7 +57,7 @@ export class Sim {
     const maxHp = def.hp * AGE_BLD_HP[p.age];
     const b = { id: this.nextId++, type, owner, hex, hp: instant ? maxHp : maxHp * 0.1, maxHp, built: instant ? 1 : 0, workers: 0, queue: [] };
     this.buildings.set(b.id, b); if (def.wall) { b.n = side; this.wallAt.set(this.map.edge(hex, side), b.id); } else this.bocc[hex] = b.id;
-    if (def.city && instant) this.recomputeTerritory();
+    if ((def.city || def.land) && instant) this.recomputeTerritory();
     return b;
   }
   clearSpot(b) { if (b.n !== undefined) this.wallAt.delete(this.map.edge(b.hex, b.n)); else this.bocc[b.hex] = 0; }
@@ -66,13 +67,13 @@ export class Sim {
     for (const q of b.queue) refund(p.res, this.queueCost(b.owner, q.u), q.n);
     this.buildings.delete(b.id); this.clearSpot(b);
     if (killed) this.ev('bdie', b.hex, b.type, b.owner);
-    if (BUILDINGS[b.type].city) this.recomputeTerritory();
+    if (BUILDINGS[b.type].city || BUILDINGS[b.type].land) this.recomputeTerritory();
     if (b.type === 'istana' && killed) this.eliminate(b.owner);
     this.updatePop(p);
   }
   queueCost(owner, u) { const p = this.players[owner]; return unitCost(p.kingdom, u, p.age); }
   recomputeTerritory() {
-    const m = this.map; const cities = [...this.buildings.values()].filter(b => BUILDINGS[b.type].city && b.built >= 1);
+    const m = this.map; const cities = [...this.buildings.values()].filter(b => (BUILDINGS[b.type].city || BUILDINGS[b.type].land) && b.built >= 1);
     const old = this.hexOwner; const nw = new Int16Array(m.n).fill(-1);
     const cover = new Map();
     for (const c of cities) for (const i of m.within(c.hex, this.cityRadius(c))) {
@@ -421,6 +422,7 @@ export class Sim {
     if (!def.on.includes(m.terrain[hex])) return 'Wrong ground (' + def.on.join(', ') + ')';
     if (def.deposit && m.deposit[hex] !== def.deposit) return 'Needs ' + def.deposit + ' hills';
     if (def.coast && !m.coastal(hex)) return 'Must be next to water';
+    if (def.land) { if (this.countB(p.id, type) >= posMax(p.age)) return 'Next age for more'; if (nearBoss(m, hex)) return 'Too close to a boss'; if (landGain(m, this.hexOwner, hex) < POS_GAIN) return 'Too little new land'; }
     if (!canPay(p.res, this.buildCost(p, type))) return 'Not enough resources';
     return true;
   }
@@ -735,7 +737,7 @@ export class Sim {
         b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.9 * dt / def.time);
         if (b.built >= 1) {
           this.ev('built', b.hex, b.type, b.owner);
-          if (def.city) this.recomputeTerritory();
+          if (def.city || def.land) this.recomputeTerritory();
           this.updatePop(p); this.autoAssign(p);
         }
         continue;

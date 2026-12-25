@@ -69,6 +69,27 @@ export function ghostModel(k, age) {
 }
 
 // Ward post: a tall charm post with a round canopy, bells all around, and a ring of roped stakes
+// border post: a small guard house with a roof, a boundary stone and a rope fence. It marks new land.
+export function borderPost(k, age) {
+  const b = new Kit(61 + age), sun = age === 3, st = age === 2, jp = k === 'japan', wood = sun ? BODY : st ? IRON : { melaka: 0x4d3222, ayutthaya: 0x8a2e24, japan: 0x4a3830 }[k], wall = sun ? 0xf4f1e8 : st ? 0xb4553c : { melaka: 0x9a6236, ayutthaya: 0xb06a3c, japan: 0xe8dfcc }[k], trim = sun ? GLOW : st ? BRASS : age ? GOLD : K.dark, mat = { melaka: ['attap', 'iron', 'tile', 'solar'], ayutthaya: ['attap', 'royal', 'siam', 'solar'], japan: ['kaya', 'slate', 'slate', 'solar'] }[k][age], cloth = { melaka: 0xf2c230, ayutthaya: 0xc8425a, japan: 0x4a5a9a }[k];
+  b.pad(sun ? 0xd8dcd8 : 0xa98d60, 0, 0, 0.52);
+  // guard house on legs
+  const X = -0.12, Z = -0.08, F = 0.16 + age * 0.02, h = 0.17, w = 0.3, d = 0.26;
+  if (st || sun || jp) b.box(sun ? 0xdfe3e2 : 0x8d857a, X, 0, Z, w + 0.04, F - 0.02, d + 0.04, { tx: 0.92, tz: 0.92 }); else b.stilts(X, Z, w * 0.94, d * 0.9, F, 3, 2, wood);
+  b.box(sun ? 0xf2efe6 : K.plank, X, F - 0.02, Z, w + 0.09, 0.022, d + 0.09); b.box(wall, X, F, Z - d / 2 + 0.012, w, h, 0.022); for (const q of [-1, 1]) { b.box(wall, X + q * (w / 2 - 0.01), F, Z, 0.02, h * 0.5, d); for (const z of [-1, 1]) b.box(wood, X + q * w / 2, F, Z + z * d / 2, 0.028, h, 0.028); } b.box(wall, X - 0.09, F, Z + d / 2, 0.12, h * 0.5, 0.02);
+  b.roof({ x: X, y: F + h, z: Z, len: w + 0.16, dep: d + 0.2, h: 0.16, mat, trim, gable: wall, horn: k === 'melaka' ? 0.07 : k === 'ayutthaya' ? 0.05 : 0, flare: k === 'melaka' ? 0.06 : 0.015 }); if (k === 'ayutthaya' && !sun) b.lathe(trim, X, F + h + 0.15, Z, [[0.024, 0], [0.01, 0.025], [0.0005, 0.09]], 7);
+  b.stairs(X + 0.07, F - 0.01, Z + d / 2 + 0.045, 0.11, 4, 0.028, sun ? 0xf2efe6 : K.wood);
+  // the boundary stone, with a band in the colour of the kingdom
+  b.box(sun ? BODY : K.stone, 0.28, 0, 0.2, 0.17, 0.045, 0.17); b.box(sun ? BODY : K.stone, 0.28, 0.045, 0.2, 0.11, 0.26, 0.11, { tx: 0.8, tz: 0.8 }); b.box(cloth, 0.28, 0.17, 0.2, 0.112, 0.035, 0.112); b.cone(trim, 0.28, 0.305, 0.2, 0.062, 0.06, 4);
+  // rope fence along the new border
+  const P = []; for (let i = 0; i < 7; i++) { const a = -0.5 + i * 0.43; P.push([Math.cos(a) * 0.46, Math.sin(a) * 0.46]); } P.forEach(([x, z], i) => { b.cyl(wood, x, 0, z, 0.015, 0.13, 5, 0.012); const n = P[i + 1]; if (n) b.beam(sun ? GLOW : 0xe0cfa0, [x, 0.105, z], [n[0], 0.105, n[1]], 0.009); });
+  // tall banner and a lamp
+  b.cyl(wood, 0.24, 0, -0.24, 0.014, 0.66, 6); b.beam(wood, [0.24, 0.63, -0.24], [0.4, 0.63, -0.24], 0.014); b.box(cloth, 0.325, 0.3, -0.24, 0.12, 0.32, 0.008); b.box(sun ? GLOW : PAPER, 0.325, 0.42, -0.24, 0.06, 0.08, 0.014); b.cone(trim, 0.24, 0.66, -0.24, 0.02, 0.05, 5);
+  b.blob(sun ? GLOW : 0xffc060, X + 0.12, F + h - 0.03, Z + d / 2 + 0.05, 0.02, 0.026, 0.02, 0);
+  if (st) { b.cyl(IRON, X - 0.12, F + h, Z - 0.1, 0.022, 0.24, 7); b.cyl(BRASS, X - 0.12, F + h + 0.24, Z - 0.1, 0.03, 0.02, 7); } if (!sun) { b.crate(-0.3, 0, 0.2, 0.08, 0.3); b.sack(-0.2, 0.27); }
+  return b.geometry();
+}
+
 export function wardPost(k, age) {
   const b = new Kit(17 + age), sun = age === 3, st = age === 2, post = sun ? BODY : st ? IRON : k === 'ayutthaya' ? 0xa8362a : k === 'japan' ? 0x6a4a36 : 0x4d3222, trim = sun ? GLOW : st ? BRASS : GOLD, light = sun ? GLOW : PURPLE, H = 0.62 + age * 0.03;
   const cols = sun ? [BODY, 0xdfe6e6] : { melaka: [0xf2c230, 0x3a7a4a], ayutthaya: [0xe8b04a, 0xc8425a], japan: [0xf4ecd8, 0x4a5a9a] }[k], ring = (r, y, n, fn, o = 0) => { for (let i = 0; i < n; i++) { const a = i / n * TAU + o; fn(Math.cos(a) * r, y, Math.sin(a) * r, i, a); } };

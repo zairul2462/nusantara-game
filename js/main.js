@@ -67,7 +67,7 @@ function mapPic(kind, seed, hexes, n) {
 function renderMaps() {
   const n = Math.max(2, lobby.slots.filter(s => s.kind === 'human' || s.kind === 'ai').length), hexes = mapSizeFor(n, lobby.size), cols = lobby.slots.map((s, i) => s.kind[0] + slotColor(i)).join('');
   if (renderMaps.cols !== cols) { renderMaps.cols = cols; pics.clear(); }
-  $('maps').innerHTML = MAP_IDS.map(k => `<button class="map ${k === lobby.map ? 'on' : ''}" data-map="${k}" aria-pressed="${k === lobby.map}" ${isHost ? '' : 'disabled'}><img alt="" src="${mapPic(k, lobby.seed, hexes, n)}"><b>${mapName(k)}</b><small>${mapLine(k)}</small></button>`).join('');
+  $('maps').innerHTML = MAP_IDS.map(k => `<button class="map ${k === lobby.map ? 'on' : ''}" data-map="${k}" aria-pressed="${k === lobby.map}" ${isHost ? '' : 'disabled'}><i class="scene" style="background-image:url(assets/art/m_${k}.webp)"></i><img alt="" src="${mapPic(k, lobby.seed, hexes, n)}"><b>${mapName(k)}</b><small>${mapLine(k)}</small></button>`).join('');
   $('maps').querySelectorAll('button').forEach(b => b.onclick = () => { lobby.map = b.dataset.map; play('click'); renderLobby(); broadcastLobby(); });
   $('sizes').innerHTML = ['', ...Object.keys(SIZES)].map(k => `<button class="small ${k === (lobby.size || '') ? 'on' : ''}" data-size="${k}" aria-pressed="${k === (lobby.size || '')}" ${isHost ? '' : 'disabled'}>${k ? sizeName(k) : T('Auto', 'Auto')}</button>`).join('');
   $('sizes').querySelectorAll('button').forEach(b => b.onclick = () => { lobby.size = b.dataset.size; play('click'); renderLobby(); broadcastLobby(); }); $('btnNewMap').classList.toggle('hidden', !isHost);

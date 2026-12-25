@@ -8,12 +8,12 @@ import { homeModel, trophyModel, traderModel, relicModel } from './bosses.js';
 import { groundMaterial } from './ground.js';
 import { walkMaterial, walkMesh, moveList, gaitOf, stride, FOOT } from './walk.js';
 const KS = { melaka: 'Melaka', ayutthaya: 'Ayutthaya', japan: 'Japan' }, TINT = { melaka: 0xf2c230, ayutthaya: 0xc23a3a, japan: 0x3a5fc8 }; let march = false, walkers = [];
-const LAIR = Object.keys(LAIRS), MELAKA_TYPES = [...BUILD, 'mistik', 'tiang', ...LAIR, 'bosses', 'homes', 'prizes', 'beasts', 'army', 'spirits', 'street'];
+const LAIR = Object.keys(LAIRS), MELAKA_TYPES = [...BUILD, 'pos', 'mistik', 'tiang', ...LAIR, 'bosses', 'homes', 'prizes', 'beasts', 'army', 'spirits', 'street'];
 const INFO = {
   bosses: ['Raja makhluk', 'The three bosses: Garuda, the ogre king and the sea monster.'], homes: ['Sarang raja makhluk', 'Where the bosses live: high mountain, deep pit and ocean island.'], prizes: ['Hadiah', 'Trophies of the bosses, the trader ship and the hidden weapon.'],
   army: ['Tentera', 'The army: villager, foot soldiers, rider, siege, scout, hero and the giant.'], street: ['Jalan', 'What drives on the road in this age.'],
   mistik: ['Rumah Mistik', 'Folklore house. Home of the shaman and the hero.'], beasts: ['Makhluk liar', 'Creatures of the wild places.'],
-  tiang: ['Tiang Penangkal', 'Ward post. Ghosts cannot appear near it.'], spirits: ['Bomoh dan hantu', 'The shaman and the ghost thief of this kingdom.'],
+  pos: ['Pos Sempadan', 'Border post. More land to build on.'], tiang: ['Tiang Penangkal', 'Ward post. Ghosts cannot appear near it.'], spirits: ['Bomoh dan hantu', 'The shaman and the ghost thief of this kingdom.'],
   istana: ['Istana', 'Palace. The heart of the kingdom.'], rumah: ['Rumah', 'House for the villagers.'], sawah: ['Sawah', 'Rice fields. Makes food.'], jeti: ['Jeti Nelayan', 'Fishing pier. Makes food and boats.'],
   kayu: ['Kem Kayu', 'Lumber camp. Makes wood.'], emas: ['Lombong Emas', 'Gold mine.'], besi: ['Lombong Besi', 'Iron mine with a glowing furnace.'],
   pasar: ['Pasar', 'Market. Trade one thing for another.'], kota: ['Kota', 'New town inside its own wall.'], balai: ['Balai Ilmu', 'Hall of learning. Upgrades and new ages.'], berek: ['Berek', 'Barracks. Trains foot soldiers.'],

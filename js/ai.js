@@ -1,5 +1,5 @@
 // AI kingdoms. Run inside the host simulation and act only through sim.command().
-import { BUILDINGS, RESEARCH_IDS, AGE_UP, UNITS, BOAT_CAP, MAGIC, SEM, unitStats, LOOT_FROM, LAIRS, isLair, TRAINS, BOSS_IDS } from './data.js';
+import { posMax, landGain, BUILDINGS, RESEARCH_IDS, AGE_UP, UNITS, BOAT_CAP, MAGIC, SEM, unitStats, LOOT_FROM, LAIRS, isLair, TRAINS, BOSS_IDS } from './data.js';
 
 const LEVELS = {
   easy:   { think: 3.0, rakyat: [14, 20, 26, 30], attackAt: 45, firstAttack: 600, army: 0.55, mix: false },
@@ -32,6 +32,7 @@ class AI {
       let sc = m.dist(i, home.hex);
       if (prefer === 'far') sc = -sc;
       if (type === 'menara' || type === 'kubu') sc = Math.abs(sc - 3);
+      if (type === 'pos') sc -= landGain(m, sim.hexOwner, i) * 1.5;
       if (sim.occ[i]) sc += 2;
       sc += Math.random() * 0.5;
       if (sc < bs) { bs = sc; best = i; }
@@ -39,6 +40,7 @@ class AI {
     if (best < 0) return false;
     this.cmd({ type: 'build', b: type, hex: best }); return true;
   }
+  freeLand() { const sim = this.sim, m = sim.map; let n = 0; for (let i = 0; i < m.n; i++) if (sim.hexOwner[i] === this.pid && !sim.bocc[i] && !m.sloped(i) && !m.deposit[i] && (m.terrain[i] === 'plains' || m.terrain[i] === 'hills')) n++; return n; }
   underConstruction(type) { return this.mine(type).some(b => b.built < 1); }
   think() {
     const sim = this.sim, p = this.p, L = this.L; const home = this.istana(); if (!home) return;
@@ -81,6 +83,7 @@ class AI {
     if (p.research.mil >= 1 && !this.mine('kandang').length) this.build('kandang');
     if (p.research.trade >= 1 && !this.mine('pasar').length) this.build('pasar');
     if (p.research.civic > this.mine('kota').length && res.wood > 200) this.buildKota();
+    if (this.mine('berek').length && res.wood > 180 && res.gold > 80 && this.mine('pos').length < posMax(age) && !this.underConstruction('pos') && this.freeLand() < 9) this.build('pos');
     if (p.research.sci >= 1 && this.mine('menara').length < 1 + age) this.build('menara');
     if (p.research.mil >= 2 && !this.mine('pandai').length) this.build('pandai');
     if (p.research.sci >= 1 && !this.mine('pelabuhan').length && Math.random() < 0.3) this.build('pelabuhan');

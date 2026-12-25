@@ -96,6 +96,7 @@ export const BUILDINGS = {
   besi:     { name: 'Lombong Besi', en: 'Iron mine', hp: 250, cost: { wood: 80, gold: 20 }, time: 14, slots: 4, prod: { iron: 0.3 }, on: ['hills'], deposit: 'iron', req: { trade: 1 } },
   pasar:    { name: 'Pasar', en: 'Market', hp: 300, cost: { wood: 100, gold: 30 }, time: 16, passive: { gold: 0.5 }, on: ['plains', 'hills'], req: { trade: 1 } },
   kota:     { name: 'Kota', en: 'Town', hp: 800, cost: { food: 100, wood: 150, gold: 50 }, time: 25, pop: 5, sight: 3, shoot: { range: 1, dps: 3 }, light: 3, on: ['plains', 'hills'], req: { civic: 1 }, city: true },
+  pos:      { name: 'Pos Sempadan', en: 'Border post', hp: 250, cost: { wood: 80, gold: 30 }, time: 12, sight: 3, land: 2, on: ['plains', 'hills'] }, // more building land, 3 for each age
   balai:    { name: 'Balai Ilmu', en: 'Hall of learning', hp: 400, cost: { wood: 100, gold: 40 }, time: 15, on: ['plains', 'hills'], max: 1 },
   berek:    { name: 'Berek', en: 'Barracks', hp: 400, cost: { wood: 80 }, time: 14, on: ['plains', 'hills'] },
   panah:    { name: 'Rumah Panah', en: 'Archery range', hp: 350, cost: { wood: 80, food: 20 }, time: 14, on: ['plains', 'hills'] },
@@ -127,7 +128,8 @@ const BLD_USE = {
   emas: ['Villagers dig gold here.', 'Rakyat lombong emas di sini.'],
   besi: ['Villagers dig iron here, for strong armies.', 'Rakyat lombong besi di sini, untuk tentera kuat.'],
   pasar: ['Makes gold by itself. Trade food, wood and iron.', 'Hasilkan emas sendiri. Tukar makanan, kayu dan besi.'],
-  kota: ['A new town: more land and 5 more people.', 'Kota baharu: lebih tanah dan 5 orang lagi.'],
+  kota: ['A new town: the most land, 5 more people, trains villagers and defends itself.', 'Kota baharu: tanah paling luas, 5 orang lagi, latih rakyat dan pertahankan diri.'],
+  pos: ['More land to build on. 3 per age. Lose it, lose the land.', 'Lebih tanah untuk membina. 3 setiap zaman. Jika tumbang, tanah hilang.'],
   balai: ['Upgrades and new ages happen here.', 'Naik taraf dan zaman baharu dibuat di sini.'],
   berek: ['Trains swordsmen and spearmen.', 'Latih askar pedang dan tombak.'],
   panah: ['Trains archers. They shoot from far.', 'Latih pemanah. Mereka memanah dari jauh.'],
@@ -148,12 +150,17 @@ const BLD_USE = {
   l_bunian: ['All work gives 10% more, and your soldiers heal while they rest.', 'Semua hasil 10% lebih, dan askar anda sembuh semasa berehat.'],
   wonder: ['The great wonder. Homes for 20 more people.', 'Keajaiban agung. Rumah untuk 20 orang lagi.'],
 };
-const BLD_WHERE = { jeti: ['Beside water.', 'Di tepi air.'], pelabuhan: ['Beside water.', 'Di tepi air.'], kayu: ['In a forest.', 'Di hutan.'], emas: ['On a gold hill.', 'Di bukit emas.'], besi: ['On an iron hill.', 'Di bukit besi.'], kota: ['A wagon drives there.', 'Gerabak pergi ke sana.'], kubu: ['On the grid lines.', 'Di garisan petak.'] };
+const BLD_WHERE = { jeti: ['Beside water.', 'Di tepi air.'], pelabuhan: ['Beside water.', 'Di tepi air.'], kayu: ['In a forest.', 'Di hutan.'], emas: ['On a gold hill.', 'Di bukit emas.'], besi: ['On an iron hill.', 'Di bukit besi.'], kota: ['A wagon drives there.', 'Gerabak pergi ke sana.'], kubu: ['On the grid lines.', 'Di garisan petak.'], pos: ['Near the edge of your land.', 'Dekat tepi tanah anda.'] };
+// border posts: 3 for each age, and only where they really add land
+export const POS_PER_AGE = 3, POS_GAIN = 3;
+export const posMax = age => POS_PER_AGE * (age + 1);
+export function landGain(map, owner, hex) { let n = 0; for (const i of map.within(hex, BUILDINGS.pos.land)) if (owner[i] === -1 && map.passLand(i)) n++; return n; }
+export const nearBoss = (map, hex) => Object.values(map.sites).some(h => map.dist(h, hex) < 4);
 export const bldUse = t => P(BLD_USE[t]);
 export const bldWhere = t => BLD_WHERE[t] ? P(BLD_WHERE[t]) : '';
 // tabs of the build menu
-export const BUILD_TABS = { town: ['balai', 'rumah', 'kota', 'wonder'], res: ['sawah', 'kayu', 'jeti', 'emas', 'besi', 'pasar'], army: ['berek', 'panah', 'kandang', 'pandai', 'mistik', 'pelabuhan'], def: ['kubu', 'menara', 'tiang'] };
-export const BUILD_ORDER = ['rumah', 'sawah', 'kayu', 'emas', 'jeti', 'balai', 'berek', 'panah', 'kandang', 'pasar', 'besi', 'kota', 'menara', 'pelabuhan', 'pandai', 'mistik', 'kubu', 'tiang', 'wonder'];
+export const BUILD_TABS = { town: ['balai', 'rumah', 'pos', 'kota', 'wonder'], res: ['sawah', 'kayu', 'jeti', 'emas', 'besi', 'pasar'], army: ['berek', 'panah', 'kandang', 'pandai', 'mistik', 'pelabuhan'], def: ['kubu', 'menara', 'tiang'] };
+export const BUILD_ORDER = ['rumah', 'sawah', 'kayu', 'emas', 'jeti', 'balai', 'berek', 'panah', 'kandang', 'pasar', 'besi', 'pos', 'kota', 'menara', 'pelabuhan', 'pandai', 'mistik', 'kubu', 'tiang', 'wonder'];
 
 // what each building trains
 export const TRAINS = {
@@ -330,6 +337,7 @@ export function buildCostFor(kingdom, type, countSame) {
   const c = { ...BUILDINGS[type].cost };
   if (type === 'pelabuhan' && kingdom === 'melaka') for (const k in c) c[k] = Math.ceil(c[k] / 2);
   if (type === 'kota') for (const k in c) c[k] = Math.ceil(c[k] * (1 + 0.5 * countSame));
+  if (type === 'pos') for (const k in c) c[k] = Math.ceil(c[k] * (1 + 0.15 * countSame));
   if (type === 'rumah' || type === 'sawah' || type === 'kayu') { const m = 1 + Math.max(0, countSame - 4) * 0.1; for (const k in c) c[k] = Math.ceil(c[k] * m); }
   return c;
 }
