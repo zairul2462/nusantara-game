@@ -1,5 +1,5 @@
 // AI kingdoms. Run inside the host simulation and act only through sim.command().
-import { BUILDINGS, RESEARCH_IDS, AGE_UP, MAX_SQUAD, UNITS, BOAT_CAP } from './data.js';
+import { BUILDINGS, RESEARCH_IDS, AGE_UP, MAX_SQUAD, UNITS, BOAT_CAP, MAGIC, SEM, unitStats, LOOT_FROM } from './data.js';
 
 const LEVELS = {
   easy:   { think: 3.0, rakyat: [14, 20, 26, 30], attackAt: 45, firstAttack: 600, army: 0.55, mix: false },
@@ -45,6 +45,7 @@ class AI {
     const res = p.res;
     const age = p.age;
     const threat = this.enemiesInLand();
+    if (age >= 1 && !sim.shamanOf(this.pid) && home.queue.length < 3 && sim.canTrain(p, home, 'shaman', 1) === true) this.cmd({ type: 'train', b: home.id, u: 'shaman', n: 1 });
     // --- age up / research (the core of Rise of Nations style play)
     if (sim.canAgeUp(p) === true) this.cmd({ type: 'ageup' });
     if (!p.researching && !p.ageUp && this.mine('balai').some(b => b.built >= 1)) {
@@ -98,6 +99,17 @@ class AI {
     // --- army
     this.trainArmy(threat);
     this.manageArmy(threat);
+    if (age >= 1) this.spirits(threat);
+  }
+  // the shaman, his power, ghosts and ward posts
+  spirits(threat) {
+    const sim = this.sim, m = sim.map, p = this.p, M = MAGIC[p.kingdom], home = this.istana(), sh = sim.shamanOf(this.pid); if (!M || !home) return;
+    if (this.mine('tiang').length < p.age && p.res.wood > 200 && !this.underConstruction('tiang')) this.build('tiang');
+    if (!sh) return;
+    if (p.sem >= M.cost && p.cool <= sim.t) for (const j of m.within(sh.hex, SEM.reach)) { const s = sim.squads.get(sim.occ[j]); if (!s || s.hex !== j) continue; if (M.foe ? sim.enemies(s.owner, this.pid) && s.count >= 3 && !sim.hiddenTo(s, this.pid) : s.owner === this.pid && s.count >= 4 && s.fight) { this.cmd({ type: 'power', hex: j }); break; } }
+    if (threat || p.sem < M.ghost + 10 || Math.random() > 0.12 * this.L.army) return; // now and then a thief
+    const want = LOOT_FROM[unitStats(p.kingdom, 'ghost').steal], list = [...sim.buildings.values()].filter(b => sim.enemies(b.owner, this.pid) && b.built >= 1 && b.n === undefined).sort((a, b) => want.includes(b.type) - want.includes(a.type) || m.dist(a.hex, home.hex) - m.dist(b.hex, home.hex));
+    for (const b of list.slice(0, 12)) { const h = m.within(b.hex, 2).find(i => sim.canSummon(p, i) === true); if (h !== undefined) { this.cmd({ type: 'summon', hex: h }); return; } }
   }
   rebalance() { // give new mines and gardens workers taken from the most staffed building
     const p = this.p; const prodB = this.mine().filter(b => b.built >= 1 && BUILDINGS[b.type].prod);
@@ -156,7 +168,7 @@ class AI {
   }
   manageArmy(threat) {
     const sim = this.sim, m = sim.map, L = this.L; const home = this.istana();
-    const army = this.squads().filter(s => UNITS[s.type].atk > 0 && s.type !== 'scout' && s.type !== 'ship');
+    const army = this.squads().filter(s => UNITS[s.type].atk > 0 && !['scout', 'ship', 'shaman', 'ghost'].includes(s.type));
     for (const w of this.squads()) if (w.type === 'wagon' && w.cmd.k === 'idle' && !w.in) { const h = this.townSpot(w.hex); if (h >= 0) sim.settle(w, h); } // try another place
     // merge small idle squads at home
     const idleHome = army.filter(s => s.cmd.k === 'idle' && !s.path.length && m.dist(s.hex, home.hex) <= 4);

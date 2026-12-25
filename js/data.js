@@ -48,17 +48,20 @@ export const UNITS = {
   boat:    { cls: 'boat', hp: 90, atk: 0, range: 0, speed: 1.3, sight: 3, pop: 1, cost: { wood: 70 }, time: 8, at: 'jeti', max: 4, maxSquad: 1, naval: true }, // carries BOAT_CAP squads
   wagon:   { cls: 'wagon', hp: 140, atk: 0, range: 0, speed: 0.75, sight: 2, pop: 1, cost: {}, time: 0, maxSquad: 1 }, // unpacks into a town
   hero:    { cls: 'hero', hp: 160, atk: 9, range: 1, speed: 1.0, sight: 3, pop: 3, cost: { food: 200, gold: 300 }, time: 20, at: 'istana', max: 1, maxSquad: 1 },
+  shaman:  { cls: 'shaman', hp: 55, atk: 4, range: 2, speed: 0.9, sight: 3, pop: 2, cost: { food: 120, gold: 100 }, time: 14, at: 'istana', max: 1, maxSquad: 1, minAge: 1 }, // makes Semangat, has one power, calls ghosts
+  ghost:   { cls: 'ghost', hp: 10, atk: 0, range: 1, speed: 1.4, sight: 2, pop: 0, cost: {}, time: 0, maxSquad: 3 }, // called by the shaman, see KINGDOM_UNIT and MAGIC
   mecha:   { cls: 'mecha', hp: 500, atk: 16, range: 2, speed: 0.6, sight: 3, pop: 8, cost: { iron: 340, gold: 380 }, time: 30, at: 'pandai', max: 1, maxSquad: 1 },
 };
 export const MAX_SQUAD = 25;
 export const BOAT_CAP = 4;
-export const SQUAD_TYPES = ['sword', 'spear', 'archer', 'cavalry', 'siege', 'ship', 'scout', 'hero', 'mecha', 'boat', 'wagon'];
+export const SQUAD_TYPES = ['sword', 'spear', 'archer', 'cavalry', 'siege', 'ship', 'scout', 'hero', 'mecha', 'boat', 'wagon', 'shaman', 'ghost'];
 
 // attacker cls -> defender cls -> multiplier
 export function counterMult(a, d) {
   if (a === 'spear' && d === 'cavalry') return 2;
   if (a === 'cavalry' && d === 'archer') return 2;
   if (a === 'archer' && d === 'spear') return 2;
+  if (a === 'shaman' && d === 'ghost') return 3;
   if (a === 'siege') return 0.4; // vs units
   return 1;
 }
@@ -84,6 +87,7 @@ export const BUILDINGS = {
   menara:   { name: 'Menara', en: 'Watchtower', hp: 400, cost: { wood: 60, gold: 20 }, time: 12, sight: 4, shoot: { range: 2, dps: 3 }, on: ['plains', 'hills'], req: { sci: 1 } },
   kubu:     { name: 'Kubu', en: 'Wall', hp: 300, cost: { wood: 10 }, time: 5, on: ['plains', 'hills', 'jungle', 'forest'], wall: true },
   pintu:    { name: 'Pintu Kota', en: 'Town gate', hp: 500, from: 'kubu', cost: { gold: 40 }, time: 8, on: ['plains', 'hills', 'jungle', 'forest'], wall: true, gate: true },
+  tiang:    { name: 'Tiang Penangkal', en: 'Ward post', hp: 250, cost: { wood: 60, gold: 25 }, time: 8, sight: 2, on: ['plains', 'hills'], minAge: 1, ward: 2 },
   wonder:   { name: 'Keajaiban Agung', en: 'Wonder', hp: 3000, cost: { food: 800, wood: 800, gold: 950, iron: 280 }, time: 90, pop: 20, on: ['plains'], req: { sci: 2 }, minAge: 2, max: 1 },
 };
 // what each building does: [English, Malay], and where it goes when the place is special
@@ -106,18 +110,19 @@ const BLD_USE = {
   menara: ['Sees far and shoots enemies.', 'Nampak jauh dan memanah musuh.'],
   kubu: ['Keeps enemies out. Tap a wall to make a gate.', 'Halang musuh. Tekan tembok untuk jadikan pintu.'],
   pintu: ['Your army walks through. Enemies must break it.', 'Tentera anda boleh lalu. Musuh perlu memecahkannya.'],
+  tiang: ['Ghosts cannot appear within 2 tiles. Shows hidden ghosts and hurts them.', 'Hantu tidak boleh muncul dalam 2 petak. Nampakkan hantu halimunan dan mencederakannya.'],
   wonder: ['The great wonder. Homes for 20 more people.', 'Keajaiban agung. Rumah untuk 20 orang lagi.'],
 };
 const BLD_WHERE = { jeti: ['Beside water.', 'Di tepi air.'], pelabuhan: ['Beside water.', 'Di tepi air.'], kayu: ['In a forest.', 'Di hutan.'], emas: ['On a gold hill.', 'Di bukit emas.'], besi: ['On an iron hill.', 'Di bukit besi.'], kota: ['A wagon drives there.', 'Gerabak pergi ke sana.'], kubu: ['On the grid lines.', 'Di garisan petak.'] };
 export const bldUse = t => P(BLD_USE[t]);
 export const bldWhere = t => BLD_WHERE[t] ? P(BLD_WHERE[t]) : '';
 // tabs of the build menu
-export const BUILD_TABS = { town: ['balai', 'rumah', 'kota', 'wonder'], res: ['sawah', 'kayu', 'jeti', 'emas', 'besi', 'pasar'], army: ['berek', 'panah', 'kandang', 'pandai', 'pelabuhan'], def: ['kubu', 'menara'] };
-export const BUILD_ORDER = ['rumah', 'sawah', 'kayu', 'emas', 'jeti', 'balai', 'berek', 'panah', 'kandang', 'pasar', 'besi', 'kota', 'menara', 'pelabuhan', 'pandai', 'kubu', 'wonder'];
+export const BUILD_TABS = { town: ['balai', 'rumah', 'kota', 'wonder'], res: ['sawah', 'kayu', 'jeti', 'emas', 'besi', 'pasar'], army: ['berek', 'panah', 'kandang', 'pandai', 'pelabuhan'], def: ['kubu', 'menara', 'tiang'] };
+export const BUILD_ORDER = ['rumah', 'sawah', 'kayu', 'emas', 'jeti', 'balai', 'berek', 'panah', 'kandang', 'pasar', 'besi', 'kota', 'menara', 'pelabuhan', 'pandai', 'kubu', 'tiang', 'wonder'];
 
 // what each building trains
 export const TRAINS = {
-  istana: ['rakyat', 'scout', 'hero'], kota: ['rakyat'], berek: ['sword', 'spear'], panah: ['archer'],
+  istana: ['rakyat', 'scout', 'hero', 'shaman'], kota: ['rakyat'], berek: ['sword', 'spear'], panah: ['archer'],
   kandang: ['cavalry'], pandai: ['siege', 'mecha'], jeti: ['boat'], pelabuhan: ['boat', 'ship'],
 };
 export const RAKYAT = { cost: { food: 30 }, time: 2.5, pop: 1 };
@@ -140,27 +145,27 @@ export function researchCost(level) { // level being researched: 1..3
 export function researchTime(level) { return 15 + 10 * level; }
 
 // ---------- kingdoms ----------
-const UNIT_N = { sword: ['Swordsmen', 'Askar pedang'], spear: ['Spearmen', 'Askar tombak'], archer: ['Archers', 'Pemanah'], cavalry: ['Cavalry', 'Askar berkuda'], siege: ['Siege', 'Jentera kepung'], ship: ['Warship', 'Kapal perang'], scout: ['Scout', 'Peninjau'], boat: ['Transport boat', 'Bot pengangkut'], wagon: ['Town wagon', 'Gerabak kota'], hero: ['Hero', 'Wira'], mecha: ['Giant robot', 'Robot gergasi'], rakyat: ['Villager', 'Rakyat'] };
+const UNIT_N = { sword: ['Swordsmen', 'Askar pedang'], spear: ['Spearmen', 'Askar tombak'], archer: ['Archers', 'Pemanah'], cavalry: ['Cavalry', 'Askar berkuda'], siege: ['Siege', 'Jentera kepung'], ship: ['Warship', 'Kapal perang'], scout: ['Scout', 'Peninjau'], boat: ['Transport boat', 'Bot pengangkut'], wagon: ['Town wagon', 'Gerabak kota'], hero: ['Hero', 'Wira'], mecha: ['Giant robot', 'Robot gergasi'], shaman: ['Shaman', 'Bomoh'], ghost: ['Ghost', 'Hantu'], rakyat: ['Villager', 'Rakyat'] };
 
 // text pairs are [English, Bahasa Melayu]
 export const KINGDOMS = {
   melaka: {
     color: '#f2c230', name: ["Melaka Sultanate","Kesultanan Melaka"], bonus: ["Trade port: market +30% gold, gold mines +15%, cheaper dock","Pelabuhan dagang: pasar +30% emas, lombong emas +15%, pelabuhan lebih murah"],
-    units: {"sword":["Silat warriors","Pendekar silat"],"hero":["Hang Tuah","Hang Tuah"],"mecha":["Garuda robot","Robot Garuda"],"siege":["Swivel cannon","Lela rentaka"]},
+    units: {"sword":["Silat warriors","Pendekar silat"],"hero":["Hang Tuah","Hang Tuah"],"mecha":["Garuda robot","Robot Garuda"],"siege":["Swivel cannon","Lela rentaka"],"shaman":["Bomoh","Bomoh"],"ghost":["Toyol","Toyol"]},
     note: {"sword":["dodges 20% of arrows","elak 20% anak panah"],"archer":["+1 range from trees","+1 jarak dari hutan"],"hero":["nearby squads +25% attack","pasukan berdekatan +25% serangan"]},
     wonder: ["Great Palace of Melaka","Istana Besar Melaka"],
     look: { wall: 0xc08d56, roof: 0x5a3820, trim: 0xd9a63a, cloth: 0x2b2b2b, skin: 0xc48a5a, accent: 0xf2c230 },
   },
   ayutthaya: {
     color: '#d23a2e', name: ["Ayutthaya Kingdom","Kerajaan Ayutthaya"], bonus: ["Rice kingdom: rice fields +25% food, elephants train faster","Kerajaan padi: sawah +25% makanan, gajah dilatih lebih cepat"],
-    units: {"sword":["Twin-sword fighters","Pahlawan dua pedang"],"cavalry":["War elephants","Gajah perang"],"siege":["Elephant cannon","Meriam gajah"],"hero":["King Naresuan","Raja Naresuan"],"mecha":["Iron elephant","Gajah besi"]},
+    units: {"sword":["Twin-sword fighters","Pahlawan dua pedang"],"cavalry":["War elephants","Gajah perang"],"siege":["Elephant cannon","Meriam gajah"],"hero":["King Naresuan","Raja Naresuan"],"mecha":["Iron elephant","Gajah besi"],"shaman":["Mor Phi","Mor Phi"],"ghost":["Krasue","Krasue"]},
     note: {"sword":["fast hits","serangan pantas"],"cavalry":["slow, very strong","perlahan, sangat kuat"],"hero":["enemies nearby -20% attack","musuh berdekatan -20% serangan"]},
     wonder: ["Royal Palace of Ayutthaya","Istana Diraja Ayutthaya"],
     look: { wall: 0xf0e6d2, roof: 0xa8322a, trim: 0xe0b040, cloth: 0x9b2420, skin: 0xc08a5c, accent: 0xd23a2e },
   },
   japan: {
     color: '#3a5fc8', name: ["Sengoku Japan","Jepun Sengoku"], bonus: ["Bushido: +15% attack when a squad is under half strength","Bushido: +15% serangan bila pasukan kurang separuh"],
-    units: {"sword":["Samurai","Samurai"],"hero":["Ninja master","Ketua ninja"],"mecha":["Oni robot","Robot Oni"]},
+    units: {"sword":["Samurai","Samurai"],"hero":["Ninja master","Ketua ninja"],"mecha":["Oni robot","Robot Oni"],"shaman":["Onmyoji","Onmyoji"],"ghost":["Oni","Oni"]},
     note: {"sword":["strong, costly","kuat, mahal"],"spear":["cheap","murah"],"archer":["strongest shot","panahan terkuat"],"hero":["unseen until close, x3 against buildings","tidak nampak sehingga dekat, x3 pada bangunan"]},
     wonder: ["Great Tenshu Castle","Istana Kota Tenshu"],
     look: { wall: 0xe8e0cc, roof: 0x3a3f4a, trim: 0x2a2a2a, cloth: 0x1f2f5a, skin: 0xd9a77a, accent: 0x3a5fc8 },
@@ -171,10 +176,25 @@ export const KINGDOM_IDS = ['melaka', 'ayutthaya', 'japan'];
 
 // per-kingdom stat tweaks applied on top of UNITS
 export const KINGDOM_UNIT = {
-  melaka: { sword: { arrowDodge: 0.2 }, archer: { forestRange: 1 }, hero: { aura: 0.25 } },
-  ayutthaya: { sword: { atk: 1.45, hp: 11 }, cavalry: { hp: 34, atk: 2.4, speed: 0.75, pop: 2, cost: { food: 40, gold: 25 }, time: 2.6, elephant: true }, hero: { fear: 0.2, hp: 220, speed: 0.8 } },
-  japan: { sword: { hp: 15, atk: 1.5, cost: { food: 20, gold: 12 } }, spear: { hp: 9, cost: { food: 8, wood: 6 } }, archer: { atk: 1.2 }, hero: { stealth: true, bldMult: 3, hp: 120, atk: 11, speed: 1.3 } },
+  melaka: { sword: { arrowDodge: 0.2 }, archer: { forestRange: 1 }, hero: { aura: 0.25 }, ghost: { hp: 9, speed: 1.6, stealth: true, steal: 'gold', take: 3, maxSquad: 3 } },
+  ayutthaya: { sword: { atk: 1.45, hp: 11 }, cavalry: { hp: 34, atk: 2.4, speed: 0.75, pop: 2, cost: { food: 40, gold: 25 }, time: 2.6, elephant: true }, hero: { fear: 0.2, hp: 220, speed: 0.8 }, ghost: { hp: 24, atk: 1.2, speed: 1.35, steal: 'food', take: 4, scare: 2, maxSquad: 3 } },
+  japan: { sword: { hp: 15, atk: 1.5, cost: { food: 20, gold: 12 } }, spear: { hp: 9, cost: { food: 8, wood: 6 } }, archer: { atk: 1.2 }, hero: { stealth: true, bldMult: 3, hp: 120, atk: 11, speed: 1.3 }, ghost: { hp: 210, atk: 8, speed: 1, steal: 'iron', take: 6, bldMult: 3, maxSquad: 1 } },
 };
+
+// ---------- shaman and ghosts ----------
+// Semangat (spirit) is the energy of the shaman. foe: the power is aimed at an enemy squad (or at a friend)
+export const SEM = { max: 100, rate: 0.35, fallen: 0.7, near: 4, reach: 3, wait: 5, life: 60, cool: 8 };
+export const MAGIC = {
+  melaka: { icon: '☠', cost: 25, foe: true, time: 15, name: ['Santau', 'Santau'], line: ['Poison 5 enemy soldiers. They lose health for 15 seconds.', 'Racun 5 askar musuh. Nyawa mereka berkurang selama 15 saat.'], ghost: 35, gline: ['3 tiny thieves nobody can see. They steal gold and run home.', '3 pencuri kecil yang tidak nampak. Mereka curi emas dan lari pulang.'] },
+  ayutthaya: { icon: '🛡', cost: 25, foe: false, time: 10, name: ['Sak Yant', 'Sak Yant'], line: ['Magic tattoos: 5 of your soldiers cannot fall for 10 seconds.', 'Tatu sakti: 5 askar anda tidak boleh tumbang selama 10 saat.'], ghost: 40, gline: ['Flying heads. They steal food, and villagers near them stop working.', 'Kepala terbang. Mereka curi makanan, dan rakyat berdekatan berhenti bekerja.'] },
+  japan: { icon: '❄', cost: 30, foe: true, time: 6, name: ['Ofuda', 'Ofuda'], line: ['Paper seals: an enemy squad cannot move or fight for 6 seconds.', 'Kertas azimat: pasukan musuh tidak boleh bergerak atau menyerang selama 6 saat.'], ghost: 45, gline: ['A big demon. It smashes a building and carries iron home.', 'Hantu besar. Ia memecahkan bangunan dan membawa pulang besi.'] },
+};
+export const magicOf = k => { const m = MAGIC[k]; return { ...m, name: P(m.name), line: P(m.line), gline: P(m.gline) }; };
+// how much a ghost carries away
+export const lootOf = (res, age) => Math.round({ gold: 60, food: 110, iron: 45, wood: 90 }[res] * (0.7 + 0.3 * age));
+export const LOOT_FROM = { gold: ['emas', 'pasar'], food: ['sawah', 'jeti', 'pelabuhan'], iron: ['besi', 'pandai'], wood: ['kayu'] };
+// no ghosts here: near a palace, a town or a ward post of somebody else
+export const shieldOf = type => BUILDINGS[type].ward || (type === 'istana' ? 3 : type === 'kota' ? 2 : 0);
 
 export function unitStats(kingdom, type) {
   const base = UNITS[type];

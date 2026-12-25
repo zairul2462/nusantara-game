@@ -2,7 +2,7 @@
 import {
   RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD,
   counterMult, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
-  repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor,
+  repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor, SEM, MAGIC, lootOf, LOOT_FROM, shieldOf,
 } from './data.js';
 import { generateMap, findPath } from './hex.js';
 
@@ -25,13 +25,13 @@ export class Sim {
     this.occ = new Int32Array(map.n);   // squad id on hex
     this.bocc = new Int32Array(map.n);  // building id on hex
     this.wallAt = new Map();  // grid line -> wall or gate id
-    this.buildings = new Map(); this.squads = new Map(); this.shots = []; // arrows and cannon balls in the air
+    this.buildings = new Map(); this.squads = new Map(); this.shots = []; this.omens = []; // arrows and cannon balls in the air
     this.events = []; this.netEvents = []; this.terrVer = 1; this._tv = {};
     this.players = slots.map((s, i) => ({
       id: i, name: s.name, kingdom: s.kingdom, color: s.color, team: s.team, ai: s.ai || null, human: !!s.human,
       alive: true, res: { food: 200, wood: 250, gold: 100, iron: 0, ...(startRes || {}) },
       age: 0, ageUp: null, research: { mil: 0, civic: 0, trade: 0, sci: 0 }, researching: null,
-      idle: 3, rakyat: 3, pop: 0, cap: 10, score: 0, wonderHold: 0, autoW: true, kills: 0, seen: new Uint8Array(map.n),
+      idle: 3, rakyat: 3, pop: 0, cap: 10, score: 0, wonderHold: 0, sem: 0, cool: 0, autoW: true, kills: 0, seen: new Uint8Array(map.n),
     }));
     for (const p of this.players) this.addBuilding(p.id, 'istana', starts[p.id], true);
     this.recomputeTerritory();
@@ -88,8 +88,8 @@ export class Sim {
     let cap = 0, pop = p.rakyat;
     for (const b of this.buildings.values()) if (b.owner === p.id && b.built >= 1) cap += BUILDINGS[b.type].pop || 0;
     cap += 10 * p.research.civic;
-    for (const s of this.squads.values()) if (s.owner === p.id) pop += s.count * (this.stats(p.id, s.type).pop || 1);
-    for (const b of this.buildings.values()) if (b.owner === p.id) for (const q of b.queue) pop += q.n * (q.u === 'rakyat' ? 1 : (this.stats(p.id, q.u).pop || 1));
+    for (const s of this.squads.values()) if (s.owner === p.id) pop += s.count * (this.stats(p.id, s.type).pop ?? 1);
+    for (const b of this.buildings.values()) if (b.owner === p.id) for (const q of b.queue) pop += q.n * (q.u === 'rakyat' ? 1 : (this.stats(p.id, q.u).pop ?? 1));
     p.cap = Math.min(250, cap); p.pop = pop;
   }
   autoAssign(p) {
@@ -155,7 +155,7 @@ export class Sim {
     };
   }
   wallBetween(a, b) { if (!this.wallAt.size) return null; const id = this.wallAt.get(this.map.edge(a, b)); return id ? this.buildings.get(id) : null; }
-  enemyWall(s, a, b) { const w = this.wallBetween(a, b); return w && this.enemies(w.owner, s.owner) ? w : null; }
+  enemyWall(s, a, b) { if (s.type === 'ghost') return null; /* ghosts walk through walls */ const w = this.wallBetween(a, b); return w && this.enemies(w.owner, s.owner) ? w : null; }
   // steps from a squad to a building; a wall is reached from both of its sides
   distB(s, b) { const m = this.map; return b.n === undefined ? m.dist(s.hex, b.hex) : Math.min(m.dist(s.hex, b.hex), m.dist(s.hex, b.n)) + 1; }
   // the enemy wall or building beside this squad that stands most in the way to a hex
@@ -278,7 +278,8 @@ export class Sim {
     } else for (const b of boats) b.ferry = null;
     const tsid = this.occ[h]; const ts = tsid && this.squads.get(tsid);
     const tbid = c.b || this.bocc[h]; const tb = tbid && this.buildings.get(tbid);
-    sq = sq.filter(s => { if (this.stats(p.id, s.type).atk > 0 || !(ts && this.enemies(ts.owner, p.id) || tb && this.enemies(tb.owner, p.id))) return true; this.setMove(s, h); return false; }); if (!sq.length) return; // boats and wagons do not fight
+    sq = sq.filter(s => { if (s.type === 'ghost' && !s.carry && tb && this.enemies(tb.owner, p.id) || this.stats(p.id, s.type).atk > 0 || !(ts && this.enemies(ts.owner, p.id) || tb && this.enemies(tb.owner, p.id))) return true; this.setMove(s, h); return false; }); if (!sq.length) return; // boats and wagons do not fight
+    if (tb && this.enemies(tb.owner, p.id)) { for (const s of sq) if (s.type === 'ghost' && !s.carry) { s.cmd = { k: 'loot', bid: tb.id }; s.work = 0; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; s.repath = 0; } sq = sq.filter(s => s.cmd.k !== 'loot'); if (!sq.length) return; }
     if (ts && this.enemies(ts.owner, p.id)) { for (const s of sq) { s.cmd = { k: 'attack', sid: ts.id }; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; s.repath = 0; } return; }
     if (tb && this.enemies(tb.owner, p.id)) { for (const s of sq) { s.cmd = { k: 'attack', bid: tb.id }; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; s.repath = 0; } return; }
     if (ts && ts.owner === p.id && sq.length === 1 && sq[0].type === ts.type && sq[0].id !== ts.id) { this.setMove(sq[0], h, 'merge', { into: ts.id }); return; }
@@ -413,6 +414,7 @@ export class Sim {
       if (u === 'hero' && p.research.mil < 2) return 'Needs Ketenteraan 2';
       if (u === 'mecha' && (p.age < 3 || p.research.mil < 3)) return 'Needs Sun Age + Ketenteraan 3';
       if (u === 'siege' && p.research.mil < 2) return 'Needs Ketenteraan 2';
+      if (st.minAge && p.age < st.minAge) return 'Needs next age';
       if (st.max) {
         let have = 0; for (const s of this.squads.values()) if (s.owner === p.id && s.type === u) have++;
         for (const x of this.buildings.values()) if (x.owner === p.id) for (const q of x.queue) if (q.u === u) have++;
@@ -421,7 +423,7 @@ export class Sim {
       }
       if (n > (st.maxSquad || MAX_SQUAD)) return 'Too many';
     }
-    const popPer = u === 'rakyat' ? 1 : (this.stats(p.id, u).pop || 1);
+    const popPer = u === 'rakyat' ? 1 : (this.stats(p.id, u).pop ?? 1);
     if (p.pop + popPer * n > p.cap) return 'Need more houses (population)';
     if (!canPay(p.res, this.queueCost(p.id, u), n)) return 'Not enough resources';
     return true;
@@ -493,6 +495,71 @@ export class Sim {
   }
   c_resign(p) { this.eliminate(p.id); }
 
+  // ---------- shaman and ghosts ----------
+  shamanOf(pid) { for (const s of this.squads.values()) if (s.owner === pid && s.type === 'shaman' && !s.in) return s; return null; }
+  // 0 = free, 1 = town, 2 = ward post
+  shieldAt(hex, pid) { let r = 0; for (const b of this.buildings.values()) { const k = shieldOf(b.type); if (k && b.built >= 1 && this.enemies(b.owner, pid) && this.map.dist(b.hex, hex) <= k) r = Math.max(r, b.type === 'tiang' ? 2 : 1); } return r; }
+  // soldiers who fall near a shaman give Semangat
+  fallen(hex, n) { for (const s of this.squads.values()) if (s.type === 'shaman' && !s.in && this.map.dist(s.hex, hex) <= SEM.near) { const p = this.players[s.owner]; p.sem = Math.min(SEM.max, p.sem + n * SEM.fallen); } }
+  c_power(p, c) {
+    const M = MAGIC[p.kingdom], sh = this.shamanOf(p.id), x = this.squads.get(this.occ[c.hex]); if (!M || !sh || sh.ice > this.t || p.sem < M.cost || p.cool > this.t || !x || x.in || this.map.dist(sh.hex, x.hex) > SEM.reach) return;
+    if (this.enemies(x.owner, p.id) !== M.foe || M.foe && this.hiddenTo(x, p.id)) return; const st = this.stats(x.owner, x.type), end = this.t + M.time;
+    if (p.kingdom === 'melaka') { x.poi = end; x.poiD = Math.min(5 * st.hp, 70, x.hp) / M.time; x.poiBy = p.id; } else if (p.kingdom === 'ayutthaya') x.ward = end; else x.ice = end;
+    p.sem -= M.cost; p.cool = this.t + SEM.cool; this.ev('spell', p.id, sh.hex, x.hex, p.kingdom, x.owner);
+  }
+  canSummon(p, hex) {
+    const m = this.map; if (!(hex >= 0 && hex < m.n) || !m.passLand(hex)) return 'land'; if (this.bocc[hex]) return 'taken'; const o = this.squads.get(this.occ[hex]); if (o && this.enemies(o.owner, p.id)) return 'taken';
+    if (!m.within(hex, 1).some(j => this.players.some(q => !this.enemies(q.id, p.id) && q.seen[j]))) return 'dark'; return this.shieldAt(hex, p.id) ? 'shield' : true;
+  }
+  c_summon(p, c) {
+    const M = MAGIC[p.kingdom]; if (!M || p.sem < M.ghost || !this.shamanOf(p.id)) return; const why = this.canSummon(p, c.hex); if (why !== true) { this.ev('nospawn', p.id, c.hex, why); return; }
+    p.sem -= M.ghost; this.omens.push({ t: this.t + SEM.wait, hex: c.hex, owner: p.id, cost: M.ghost }); this.ev('omen', p.id, c.hex, this.hexOwner[c.hex]);
+  }
+  stepOmens() {
+    this.omens = this.omens.filter(o => {
+      if (o.t > this.t) return true; const p = this.players[o.owner]; if (!p.alive) return false; const why = this.canSummon(p, o.hex), n = this.stats(p.id, 'ghost').maxSquad, s = why === 'shield' || why === 'land' ? null : this.spawnSquad(p.id, 'ghost', n, o.hex);
+      if (!s) { p.sem = Math.min(SEM.max, p.sem + o.cost); this.ev('nospawn', p.id, o.hex, 'shield'); return false; }
+      s.die = this.t + SEM.life; s.work = 0; s.lost = 0; this.ev('ghost', p.id, s.hex, s.id); return false;
+    });
+  }
+  // where a thief likes to go: the right kind of building, close by, without a shield
+  lootTarget(s, st) {
+    const m = this.map, want = LOOT_FROM[st.steal]; let best = null, bs = 1e9;
+    for (const b of this.buildings.values()) { if (b.built < 1 || b.n !== undefined || !this.enemies(b.owner, s.owner) || m.comp[b.hex] !== m.comp[s.hex]) continue; const d = m.dist(b.hex, s.hex); if (d > 16) continue; const sc = d + (want.includes(b.type) ? 0 : 4) + (b.type === 'tiang' ? 12 : 0) + this.shieldAt(b.hex, s.owner) * 5; if (sc < bs) { bs = sc; best = b; } }
+    return best;
+  }
+  fade(s) { this.ev('fade', s.hex, s.owner); this.removeSquad(s, false); this.updatePop(this.players[s.owner]); }
+  bring(s) { const c = s.carry; if (!c) return; s.carry = null; this.players[s.owner].res[c.k] += c.n; this.ev('loot', s.owner, c.from, c.k, c.n, s.hex); }
+  stepGhost(s, st, dt) {
+    const m = this.map, stand = s.prog === 0; if (this.t >= s.die && stand) { this.bring(s); this.fade(s); return true; }
+    if (s.cmd.k === 'idle' && stand && !s.path.length) { if (s.carry) s.cmd = { k: 'home' }; else if ((this.tick + s.id) % 5 === 0) { const b = this.lootTarget(s, st); if (b) { s.cmd = { k: 'loot', bid: b.id }; s.work = 0; s.repath = 0; } } }
+    if (s.cmd.k === 'home') {
+      let to = null, bd = 1e9; for (const b of this.buildings.values()) if (b.owner === s.owner && b.built >= 1 && BUILDINGS[b.type].city) { const d = m.dist(b.hex, s.hex); if (d < bd) { bd = d; to = b; } }
+      if (!to || m.comp[to.hex] !== m.comp[s.hex]) { s.die = Math.min(s.die, this.t + 6); if (stand) s.path = []; } // over the sea: it vanishes with the loot
+      else if (bd <= 1 && stand) { this.bring(s); this.fade(s); return true; } else if (stand && !s.path.length) { s.repath -= dt; if (s.repath <= 0) { s.repath = 1; this.pathTo(s, to.hex); } }
+    } else if (s.cmd.k === 'loot') {
+      const b = this.buildings.get(s.cmd.bid); if (!b || !this.enemies(b.owner, s.owner)) { s.cmd = { k: 'idle' }; if (stand) s.path = []; return false; }
+      if (this.distB(s, b) <= 1 && stand) {
+        s.path = []; this.hold(s); s.cd = Math.max(0, s.cd - dt); s.work += dt; if (s.work >= st.take) { this.steal(s, st, b); return true; } if (st.atk > 0) this.attack(s, { b }, dt); else { s.fight = this.t; s.fhex = b.hex; } return true;
+      }
+      if (stand && !s.path.length) { s.repath -= dt; if (s.repath <= 0) { s.repath = 1; if (!this.pathTo(s, b.hex) && ++s.lost > 4) { s.lost = 0; s.cmd = { k: 'idle' }; } } }
+    }
+    return false;
+  }
+  steal(s, st, b) {
+    const v = this.players[b.owner]; let k = st.steal; if (v.res[k] < 15) k = RES.slice().sort((x, y) => v.res[y] - v.res[x])[0];
+    const n = Math.min(Math.floor(v.res[k]), lootOf(k, this.players[s.owner].age)); s.fight = 0; if (n <= 0) { this.fade(s); return; }
+    v.res[k] -= n; s.carry = { k, n, from: v.id }; s.cmd = { k: 'home' }; s.repath = 0; s.die = Math.max(s.die, this.t + 45); this.ev('stolen', v.id, s.owner, k, n, s.hex);
+  }
+  spiritSecond() {
+    for (const s of [...this.squads.values()]) {
+      if (s.in) continue; if (s.type === 'shaman') { const p = this.players[s.owner]; p.sem = Math.min(SEM.max, p.sem + SEM.rate); }
+      if (s.type !== 'ghost') continue; const st = this.stats(s.owner, 'ghost'), g = this.shieldAt(s.hex, s.owner);
+      if (st.scare) for (const b of this.buildings.values()) if (b.workers && this.enemies(b.owner, s.owner) && this.map.dist(b.hex, s.hex) <= st.scare) b.scare = this.t + 3;
+      if (g) { s.hp -= st.maxSquad * st.hp * (g === 2 ? 0.1 : 0.03); s.hitT = this.t; this.countMen(s, st); }
+    }
+  }
+
   // ---------- main step ----------
   step() {
     if (this.over) return;
@@ -500,7 +567,7 @@ export class Sim {
     for (const ai of this.ai.values()) ai.update(dt);
     this.stepPlayers(dt);
     this.stepBuildings(dt);
-    this.stepSquads(dt); this.stepShots();
+    this.stepSquads(dt); this.stepShots(); if (this.omens.length) this.stepOmens();
     if (this.tick % 10 === 0) this.stepSecond();
   }
   stepPlayers(dt) {
@@ -541,7 +608,7 @@ export class Sim {
       }
       if (b.rep > 0 && !(b.hitT && this.t - b.hitT < 3)) { if (b.wait > 0) b.wait -= dt; else { const h = Math.min(b.rep, b.maxHp * 0.05 * dt, b.maxHp - b.hp); b.hp += h; b.rep -= b.maxHp * 0.05 * dt; if (b.rep <= 0 || b.hp >= b.maxHp) { b.rep = 0; this.ev('repaired', b.hex, b.type, b.owner); } } }
       const pm = AGE_PROD_MULT[p.age] * (1 + 0.1 * p.research.trade);
-      if (def.prod && b.workers) for (const k in def.prod) {
+      if (def.prod && b.workers && !(b.scare > this.t)) for (const k in def.prod) {
         let v = def.prod[k] * b.workers * pm * dt;
         if (p.kingdom === 'ayutthaya' && b.type === 'sawah') v *= 1.25;
         if (p.kingdom === 'melaka' && k === 'gold') v *= 1.15;
@@ -580,6 +647,12 @@ export class Sim {
   }
   hiddenTo(s, viewer) { // ninja stealth
     const st = this.stats(s.owner, s.type); if (!st.stealth) return false;
+    if (s.type === 'ghost') { // seen while it carries something, near a ward post, tower or town, or by a shaman
+      if (s.carry) return false;
+      for (const b of this.buildings.values()) if (b.built >= 1 && !this.enemies(b.owner, viewer) && (b.type === 'tiang' && this.map.dist(b.hex, s.hex) <= 2 || (b.type === 'menara' || BUILDINGS[b.type].city) && this.map.dist(b.hex, s.hex) <= 1)) return false;
+      for (const x of this.squads.values()) if (x.type === 'shaman' && !x.in && !this.enemies(x.owner, viewer) && this.map.dist(x.hex, s.hex) <= 3) return false;
+      return true;
+    }
     for (const j of this.map.within(s.hex, 1)) {
       const o = this.occ[j]; if (o && o !== s.id) { const x = this.squads.get(o); if (x && x.owner === viewer) return false; }
       const bb = this.bocc[j]; if (bb) { const x = this.buildings.get(bb); if (x && x.owner === viewer && (x.type === 'menara' || BUILDINGS[x.type].city)) return false; }
@@ -590,10 +663,16 @@ export class Sim {
     const p = this.players[s.owner]; const st = this.stats(s.owner, s.type);
     let d = amount * 0.8 / AGE_UNIT_MULT[p.age] / (1 + 0.1 * p.research.mil) / FORM[s.form].def; // 0.8: fights last long enough to watch and to move in
     if (byCls === 'archer' && st.arrowDodge) d *= 1 - st.arrowDodge;
-    s.hp -= d; s.hitT = this.t; if (bySquad) s.hitBy = bySquad.id;
-    const nc = Math.max(0, Math.ceil(s.hp / st.hp - 1e-6));
-    if (nc < s.count) { s.count = nc; }
-    if (s.hp <= 0.001 || s.count <= 0) { this.removeSquad(s); if (byOwner !== undefined && this.players[byOwner]) this.players[byOwner].kills++; this.updatePop(p); }
+    s.hitT = this.t; if (bySquad) s.hitBy = bySquad.id;
+    if (s.ward > this.t) { const floor = Math.min(s.hp, Math.min(5, s.count) * st.hp); s.hp = Math.max(floor, s.hp - d); } else s.hp -= d;
+    this.countMen(s, st, byOwner);
+  }
+  countMen(s, st, byOwner) {
+    const p = this.players[s.owner], nc = Math.max(0, Math.ceil(s.hp / st.hp - 1e-6));
+    if (nc < s.count) { if (s.type !== 'ghost') this.fallen(s.hex, s.count - nc); s.count = nc; }
+    if (s.hp <= 0.001 || s.count <= 0) {
+      if (s.carry) { this.players[s.carry.from].res[s.carry.k] += s.carry.n; this.ev('saved', s.carry.from, s.owner, s.carry.k, s.carry.n); s.carry = null; }
+      this.removeSquad(s); if (byOwner !== undefined && this.players[byOwner]) this.players[byOwner].kills++; this.updatePop(p); }
   }
   damageBuilding(b, amount, bySquad) {
     const p = this.players[b.owner];
@@ -675,6 +754,9 @@ export class Sim {
       const st = this.stats(s.owner, s.type);
       if (!s.path.length && s.prog > 0) s.prog = 0;
       if (s.in) { const b = this.squads.get(s.in); if (!b) { this.removeSquad(s, false); continue; } s.hex = b.hex; s.path = []; s.prog = 0; s.fight = 0; continue; }
+      if (s.poi > this.t) { s.hp -= s.poiD * dt; this.countMen(s, st, s.poiBy); if (!this.squads.has(s.id)) continue; }
+      if (s.ice > this.t) { s.fight = 0; continue; }
+      if (s.type === 'ghost' && this.stepGhost(s, st, dt)) continue;
       s.cd = Math.max(0, s.cd - dt); if (s.ferry) this.stepBoat(s, dt);
       if (s.auto && s.prog === 0 && (this.tick + s.id) % 5 === 0 && (!s.path.length || s.look >= 0 && this.players[s.owner].seen[s.look])) this.explore(s);
       const cmd = s.cmd;
@@ -709,7 +791,7 @@ export class Sim {
         const tgt = !peace && (free || !s.path.length) ? this.findTarget(s) : null;
         if (tgt) { this.attack(s, tgt, dt); continue; }
         // chase whoever hit us recently (archers out of reach)
-        if (peace || s.path.length || st.cls === 'siege' || (this.tick + s.id) % 5) { if (!s.path.length) continue; } else {
+        if (peace || s.path.length || st.cls === 'siege' || st.cls === 'shaman' || (this.tick + s.id) % 5) { if (!s.path.length) continue; } else {
           let x = s.hitBy && this.t - s.hitT < 1 ? this.squads.get(s.hitBy) : null; if (x && (x.in || m.dist(x.hex, s.hex) > 4)) x = null;
           if (!x) { let bd = 9; for (const j of m.within(s.hex, this.rangeOf(s) + 1)) { const o = this.foeOn(s, j); if (o && !this.hiddenTo(o, s.owner) && m.dist(j, s.hex) < bd && m.comp[j] === m.comp[s.hex]) { bd = m.dist(j, s.hex); x = o; } } } // guards charge an enemy who comes close
           if (x && (m.comp[x.hex] === m.comp[s.hex])) { s.cmd = { k: 'attack', sid: x.id, leash: s.hex }; s.repath = 0; }
@@ -767,6 +849,7 @@ export class Sim {
       let w = null; for (const b of this.buildings.values()) if (b.owner === p.id && b.type === 'wonder' && b.built >= 1) w = b;
       if (w) { p.wonderHold += 1; } else p.wonderHold = 0;
     }
+    this.spiritSecond();
     this.checkWin();
   }
   checkWin() {
@@ -798,13 +881,15 @@ export class Sim {
       p: this.players.map(p => [p.id, p.alive ? 1 : 0, p.age, p.ageUp ? r1(p.ageUp.t / p.ageUp.total) : -1,
         RES.map(k => Math.floor(p.res[k])), p.pop, p.cap, RESEARCH_IDS.map(k => p.research[k]),
         p.researching ? [p.researching.id, r1(p.researching.t / p.researching.total)] : 0,
-        p.idle, p.rakyat, p.score, p.wonderHold, p.autoW ? 1 : 0, p.kills]),
+        p.idle, p.rakyat, p.score, p.wonderHold, p.autoW ? 1 : 0, p.kills, Math.floor(p.sem), Math.max(0, r1(p.cool - this.t))]),
       b: [...this.buildings.values()].map(b => [b.id, b.type, b.owner, b.hex, Math.round(100 * b.hp / b.maxHp), Math.round(100 * b.built), b.workers,
-        b.queue.map(q => [q.u, q.n]), b.queue[0] ? r1(b.queue[0].t / b.queue[0].total) : 0, (b.hitT && this.t - b.hitT < 1 ? 1 : 0) + (b.rep > 0 ? 2 : 0) + (b.wait > 0 ? 4 : 0), ...(b.n !== undefined ? [b.n] : [])]),
+        b.queue.map(q => [q.u, q.n]), b.queue[0] ? r1(b.queue[0].t / b.queue[0].total) : 0, (b.hitT && this.t - b.hitT < 1 ? 1 : 0) + (b.rep > 0 ? 2 : 0) + (b.wait > 0 ? 4 : 0) + (b.scare > this.t ? 8 : 0), ...(b.n !== undefined ? [b.n] : [])]),
       s: [...this.squads.values()].map(s => [s.id, s.owner, s.type, s.hex, s.path.length ? s.path[0] : -1, Math.round(s.prog * 100) / 100, s.count,
         Math.round(100 * s.hp / (s.count * this.stats(s.owner, s.type).hp || 1)), s.cmd.k, s.form, s.fight ? (s.fhex ?? -1) : -1,
-        s.path.length ? s.path[s.path.length - 1] : -1, s.path.length ? this.stats(s.owner, s.type).speed * FORM[s.form].spd : 0, ...(s.type === 'boat' ? [this.cargo(s).length] : s.type === 'scout' ? [s.auto ? 1 : 0] : s.in ? [s.in] : [0]), ...(s.path.length > 1 ? s.path.slice(1, 3) : [])]), // the last ones: where it goes after this step, so the picture never has to stop and wait
+        s.path.length ? s.path[s.path.length - 1] : -1, s.path.length && !(s.ice > this.t) ? this.stats(s.owner, s.type).speed * FORM[s.form].spd : 0, ...(s.type === 'boat' ? [this.cargo(s).length] : s.type === 'scout' ? [s.auto ? 1 : 0] : s.in ? [s.in] : [0]), ...(s.path.length > 1 ? s.path.slice(1, 3) : [])]), // the last ones: where it goes after this step, so the picture never has to stop and wait
       f: [...this.buildings.values()].filter(b => b.rally >= 0).map(b => [b.id, b.rally]),
+      om: this.omens.map(o => [o.hex, o.owner, r1(o.t - this.t)]),
+      fx: [...this.squads.values()].map(s => [s.id, (s.poi > this.t ? 1 : 0) + (s.ward > this.t ? 2 : 0) + (s.ice > this.t ? 4 : 0) + (s.carry ? 8 : 0)]).filter(a => a[1]),
       pd: [...this.buildings.values()].filter(b => b.paid && this.oddPrice(b)).map(b => [b.id, b.paid]),
       ev: key === 'net' ? this.netEvents : this.events,
     };

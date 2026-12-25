@@ -2,6 +2,7 @@
 // 0 village fighters, 1 royal armour, 2 muskets and steam, 3 robots and solar machines.
 // Each model is { tint, fixed }: tint takes the player's colour, fixed keeps its own. Front is +z. A person is about 0.21 tall.
 import { Kit, K } from './kit.js';
+import { shamanModel, ghostModel } from './spirit.js';
 
 const PI = Math.PI, TAU = PI * 2, W = 0xffffff;
 const GOLD = 0xe6b03c, STEEL = 0xaab2bc, IRON = 0x434a52, BRASS = 0xc8923a, GLOW = 0x5af4ff, BODY = 0xf2efe6, DARK = 0x2a323c, LEATHER = 0x6a4426;
@@ -71,6 +72,7 @@ function elephant(t, f, age) {
 function banner(t, f, x, z, h, age) { f.cyl(age === 3 ? BODY : 0x4a3020, x, 0, z, 0.006, h, 4); t.quad(V(x, h - 0.12, z), V(x, h - 0.13, z - 0.1), V(x, h - 0.02, z - 0.1), V(x, h - 0.005, z), W, 1, 1.1); f.cone(GOLD, x, h, z, 0.011, 0.025, 4); }
 
 export const unitModel = memo((k, type, age) => {
+  if (type === 'shaman') return shamanModel(k, age); if (type === 'ghost') return ghostModel(k, age);
   const still = type === 'siege' && age < 3 || type === 'wagon' || type === 'ship' || type === 'boat', t = new Kit(3, true, still ? 0 : 1), f = new Kit(7, true, still ? 0 : 1);
   const hand = (fn, right = true, y = 0.11) => { f.limb(2, y, right ? 0 : 0.5, age === 2 ? 0 : 0.14, () => t.limb(2, y, right ? 0 : 0.5, age === 2 ? 0 : 0.14, fn)); };
   switch (type) {

@@ -7,6 +7,7 @@ import { siamBuilding } from './siam.js';
 import { japanBuilding } from './japan.js';
 import { steamBuilding } from './steam.js';
 import { suriaBuilding } from './suria.js';
+import { wardPost } from './spirit.js';
 
 const C = (h) => new THREE.Color(h);
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
@@ -51,6 +52,7 @@ const G = {
 };
 
 export function buildingGeometry(k, type, age) {
+  if (type === 'tiang') { const g = wardPost(k, age); g.computeBoundingBox(); return g; }
   if (age === 2 && !(k === 'melaka' && type === 'wonder')) return steamBuilding(type, k);
   if (age === 3) return suriaBuilding(type, k);
   return k === 'ayutthaya' ? siamBuilding(type, age) : k === 'japan' ? japanBuilding(type, age) : melakaBuilding(type, age);

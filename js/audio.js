@@ -21,6 +21,8 @@ export function play(name, vol = 1) {
   else if (name === 'alert') { tone('square', 660, t, 0.14, 0.12); tone('square', 495, t + 0.18, 0.2, 0.12); }
   else if (name === 'die') { const s = noise(0.4); const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600; const g = ctx.createGain(); env(g, t, 0.01, 0.3 * vol, 0.38); s.connect(f); f.connect(g); g.connect(master); s.start(t); }
   else if (name === 'boom') { tone('sine', 130, t, 0.4, 0.4 * vol, 38); const s = noise(0.3), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; const g = ctx.createGain(); env(g, t, 0.004, 0.3 * vol, 0.28); s.connect(f); f.connect(g); g.connect(master); s.start(t); }
+  else if (name === 'ghost') { tone('sine', 330, t, 1.1, 0.16 * vol, 180); tone('sine', 336, t + 0.05, 1.2, 0.14 * vol, 170); tone('triangle', 660, t + 0.15, 0.8, 0.05 * vol, 390); }
+  else if (name === 'spell') { [392, 466, 622, 932].forEach((f, i) => tone('sine', f, t + i * 0.07, 0.45, 0.12 * vol)); tone('triangle', 110, t, 0.7, 0.2 * vol, 70); }
   else if (name === 'click') tone('sine', 880, t, 0.05, 0.08);
   else if (name === 'order') tone('triangle', 440, t, 0.07, 0.1, 660);
   else if (name === 'win') { [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, t + i * 0.16, 0.4, 0.18)); }

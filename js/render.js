@@ -1,7 +1,7 @@
 // three.js view of the match: terrain, fog, borders, buildings, squads, labels, effects.
 import * as THREE from 'three';
 import { buildingGeometry, unitGeometry, decoGeometry } from './models.js';
-import { BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats } from './data.js';
+import { BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MAGIC } from './data.js';
 import { Life } from './life.js';
 import { walkMaterial, walkMesh, moveList, gaitOf, stride } from './walk.js';
 import { groundMaterial, waterMaterial, foamMesh } from './ground.js';
@@ -10,7 +10,8 @@ const TOP = { plains: 0x8fb950, forest: 0x6a9a42, jungle: 0x5a913f, hills: 0xa8a
 const TOWN = [0xc8a96a, 0xc4b084, 0x9c9686, 0xc9ccc0].map(c => new THREE.Color(c));
 const v3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0), q5 = new THREE.Quaternion(), c3 = new THREE.Color();
 
-const BLD_ICON = { istana: '👑', rumah: '🏠', sawah: '🌾', jeti: '🐟', kayu: '🪓', emas: '🪙', besi: '⛏', pasar: '💰', kota: '🏰', balai: '📜', berek: '⚔', panah: '🏹', kandang: '🐎', pandai: '💣', pelabuhan: '⚓', menara: '👁', wonder: '⭐', pintu: '🚪' };
+const BLD_ICON = { istana: '👑', rumah: '🏠', sawah: '🌾', jeti: '🐟', kayu: '🪓', emas: '🪙', besi: '⛏', pasar: '💰', kota: '🏰', balai: '📜', berek: '⚔', panah: '🏹', kandang: '🐎', pandai: '💣', pelabuhan: '⚓', menara: '👁', wonder: '⭐', pintu: '🚪', tiang: '🧿' };
+const RES_ICON = { gold: '🪙', food: '🌾', wood: '🪵', iron: '⛏' };
 export class Renderer {
   constructor(canvas, map, meta) {
     this.canvas = canvas; this.map = map; this.meta = meta; // meta: {players:[{id,kingdom,color,team}], me}
@@ -221,7 +222,8 @@ export class Renderer {
     // rally flag: where new soldiers go
     this.rallyPole = this.inst(decoGeometry('flag'), this.matV, 40); this.rallyCloth = this.inst(decoGeometry('cloth'), this.matT, 40); this.rallyDots = this.inst(new THREE.CircleGeometry(0.06, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe066, depthTest: false, transparent: true, opacity: 0.85 }), 60);
   }
-  setBuildHighlight(hexes) {
+  setBuildHighlight(hexes, color = 0x9dffb0) {
+    this.hlMesh.material.color.setHex(color);
     if (!hexes || Array.isArray(hexes[0])) { this.setEdgeHighlight(hexes); hexes = null; } else this.setEdgeHighlight(null);
     this.buildHL = hexes; let k = 0;
     if (hexes) for (const i of hexes) { const [x, z] = this.map.world(i); m4.makeTranslation(x, this.map.height[i] + 0.03, z); this.hlMesh.setMatrixAt(k++, m4); }
@@ -255,7 +257,7 @@ export class Renderer {
   // ---------- snapshots ----------
   applySnap(snap) {
     const first = !this.snap;
-    this.snap = snap; this.snapT = performance.now();
+    this.snap = snap; this.snapT = performance.now(); this.fxOf = new Map(snap.fx || []); // poison 1, ward 2, ice 4, carrying 8
     if (snap.o) { this.owner = Int16Array.from(snap.o); this.ownerDirty = true; }
     this.computeVision();
     this.layoutBuildings(); this.life.update(snap); this.clearLand();
@@ -361,6 +363,9 @@ export class Renderer {
     else if (k === 'bdie' && this.seen(e[1])) { const p = at(e[1]); for (let i = 0; i < 14; i++) this.puff(p.x + (Math.random() - 0.5) * 1.1, p.y + Math.random() * 0.5 - 0.1, p.z + (Math.random() - 0.5) * 1.1, i % 3 ? 0x8d8375 : 0x5c5650, 0.16 + Math.random() * 0.16, 1.3 + Math.random()); }
     else if (k === 'built' && this.seen(e[1])) this.spawnPuff(at(e[1]), 0xd8c8a0, 0.35, 0.7);
     else if (k === 'age') { const ist = this.snap.b.find(b => b[1] === 'istana' && b[2] === e[1]); if (ist && this.seen(ist[3])) this.spawnPuff(at(ist[3]), 0xffd24a, 1.2, 1.4); }
+    else if (k === 'spell' && (this.seen(e[2]) || this.seen(e[3]))) { const c = { melaka: [0x7ad04a, 0x3f7a2a, 0xb98aff], ayutthaya: [0xffd84a, 0xffb03a, 0xfff2c0], japan: [0xffffff, 0x9ad8ff, 0xff8a7a] }[e[4]]; this.smoke(e[3], c, 16, 0.55, 0.13, 1.3); const [x, z] = m.world(e[2]), [u, w] = m.world(e[3]); for (let i = 1; i < 9; i++) this.puff(x + (u - x) * i / 9, this.floor(x, z) + 0.35 + Math.sin(i / 9 * Math.PI) * 0.3, z + (w - z) * i / 9, c[i % 3], 0.07, 0.7, 0.15); }
+    else if (k === 'ghost' && (this.allies.has(e[1]) || this.seen(e[2]))) this.smoke(e[2], [0xb98aff, 0x6a3fa8, 0xe0c8ff], 16, 0.4, 0.17, 1.3);
+    else if (k === 'fade' && this.seen(e[1])) this.smoke(e[1], [0xe0c8ff, 0xb98aff], 10, 0.3, 0.13, 1.1);
     if (this.onGameEvent) this.onGameEvent(e);
   }
   hurt(hex) { this.hurtAt = this.hurtAt || new Map(); this.hurtAt.set(hex, this.time); }
@@ -370,10 +375,10 @@ export class Renderer {
   volley(e) {
     const [, from, , owner, sid, cls, fly, tx, tz] = e, m = this.map, age = this.snap.p[owner] ? this.snap.p[owner][2] : 0, st = this.sqState.get(sid), [hx, hz] = m.world(from), base = Math.max(m.height[from], 0), big = cls === 'siege' || cls === 'ship' || cls === 'mecha';
     if (st) st.shot = this.time; let src = st && st.fig.length ? st.fig.map(f => [f.x, (f.y || base) + 0.14, f.z]) : [[hx, base + (cls === 'tower' ? 1.05 : 0.2), hz]]; if (!st && cls === 'tower') src = [0, 1, 2].map(i => [hx + (i - 1) * 0.08, base + 1.05, hz]);
-    const n = big ? Math.min(3, src.length) : Math.min(14, src.length), kind = big ? 'ball' : age >= 3 ? 'ray' : age === 2 ? 'bullet' : 'arrow', d = Math.hypot(tx - hx, tz - hz);
+    const n = big ? Math.min(3, src.length) : Math.min(14, src.length), kind = big ? 'ball' : cls === 'shaman' ? 'ray' : age >= 3 ? 'ray' : age === 2 ? 'bullet' : 'arrow', d = Math.hypot(tx - hx, tz - hz);
     for (let i = 0; i < n; i++) {
       const [x, y, z] = src[i % src.length], sp = big ? 0.25 : 0.62, bx = tx + (Math.random() - 0.5) * sp, bz = tz + (Math.random() - 0.5) * sp, wait = Math.random() * (big ? 0.12 : 0.18), a = Math.atan2(bx - x, bz - z);
-      if (this.air.length < 760) this.air.push({ kind, x, y, z, bx, by: this.floor(bx, bz) + 0.03, bz, t: -wait, life: kind === 'arrow' || kind === 'ball' ? Math.max(0.25, fly - 0.05) : Math.max(0.16, fly * 0.45), arc: kind === 'arrow' ? 0.35 + d * 0.16 : kind === 'ball' ? 0.25 + d * 0.13 : 0.02, a });
+      if (this.air.length < 760) this.air.push({ kind, x, y, z, bx, by: this.floor(bx, bz) + 0.03, bz, t: -wait, life: kind === 'arrow' || kind === 'ball' ? Math.max(0.25, fly - 0.05) : Math.max(0.16, fly * 0.45), arc: kind === 'arrow' ? 0.35 + d * 0.16 : kind === 'ball' ? 0.25 + d * 0.13 : 0.02, a, col: cls === 'shaman' ? 0xc08aff : 0 });
       if (kind === 'ball' || kind === 'bullet') this.puff(x + Math.sin(a) * 0.16, y + 0.02, z + Math.cos(a) * 0.16, 0xe4e0d8, kind === 'ball' ? 0.13 : 0.045, kind === 'ball' ? 0.8 : 0.5);
     }
   }
@@ -387,11 +392,12 @@ export class Renderer {
       if (s.t >= s.life && !s.down) { s.down = true; if (s.kind === 'ball') { for (let i = 0; i < 9; i++) this.puff(s.bx + (Math.random() - 0.5) * 0.35, s.by + 0.06 + Math.random() * 0.1, s.bz + (Math.random() - 0.5) * 0.35, i < 3 ? 0xffa53a : i < 5 ? 0xffd98a : 0x8a7d6c, i < 5 ? 0.12 : 0.17, i < 5 ? 0.35 : 1, i < 5 ? 0.5 : 0.4); } else if (s.kind !== 'arrow') this.puff(s.bx, s.by + 0.05, s.bz, s.kind === 'ray' ? 0x8ff4ff : 0xb8a684, 0.05, 0.3); }
       if (s.kind === 'arrow' ? s.t > s.life + 2.5 : s.down) continue; next.push(s);
       const p = P(u), q = P(Math.min(1, u + 0.04)), o = u >= 1 ? P(0.95) : p; if (s.kind === 'ball') { if (b < 60) { m4.makeTranslation(p[0], p[1], p[2]); this.ballMesh.setMatrixAt(b, m4); this.ballMesh.setColorAt(b++, c3.setHex(0x2a2622)); } continue; }
-      if (a >= 700) continue; v3.set((u >= 1 ? p[0] : q[0]) - o[0], (u >= 1 ? p[1] : q[1]) - o[1], (u >= 1 ? p[2] : q[2]) - o[2]).normalize(); q4.setFromUnitVectors(s3.set(0, 0, 1), v3); const L = s.kind === 'arrow' ? 1 : s.kind === 'ray' ? 1.7 : 0.8; m4.compose(v3.set(p[0], p[1] + (s.down ? 0.04 : 0), p[2]), q4, s3.set(L > 1 ? 1.5 : 1, L > 1 ? 1.5 : 1, L)); this.arrowMesh.setMatrixAt(a, m4); this.arrowMesh.setColorAt(a++, c3.setHex(s.kind === 'arrow' ? 0x4a2f18 : s.kind === 'ray' ? 0x6af6ff : 0xffe9a8));
+      if (a >= 700) continue; v3.set((u >= 1 ? p[0] : q[0]) - o[0], (u >= 1 ? p[1] : q[1]) - o[1], (u >= 1 ? p[2] : q[2]) - o[2]).normalize(); q4.setFromUnitVectors(s3.set(0, 0, 1), v3); const L = s.kind === 'arrow' ? 1 : s.kind === 'ray' ? 1.7 : 0.8; m4.compose(v3.set(p[0], p[1] + (s.down ? 0.04 : 0), p[2]), q4, s3.set(L > 1 ? 1.5 : 1, L > 1 ? 1.5 : 1, L)); this.arrowMesh.setMatrixAt(a, m4); this.arrowMesh.setColorAt(a++, c3.setHex(s.col ? s.col : s.kind === 'arrow' ? 0x4a2f18 : s.kind === 'ray' ? 0x6af6ff : 0xffe9a8));
     }
     this.air = next; for (const [im, n] of [[this.arrowMesh, a], [this.ballMesh, b]]) { im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     // broken buildings smoke, badly broken ones burn
     this._burn = (this._burn || 0) - dt; if (this._burn <= 0 && this.snap) { this._burn = 0.16; for (const q of this.snap.b) { if (q[4] >= 65 || q[5] < 100 || !this.seen(q[3])) continue; const p = this.place.get(q[0]); if (!p || Math.abs(p.x - this.target.x) > this.dist || Math.abs(p.z - this.target.z) > this.dist) continue; const wall = q[10] !== undefined, r = wall ? 0.3 : 0.7, x = p.x + ((q[0] * 7 % 10) / 10 - 0.5) * r, z = p.z + ((q[0] * 3 % 10) / 10 - 0.5) * r; if (Math.random() < 0.55) this.puff(x + (Math.random() - 0.5) * 0.12, p.y + p.top * 0.75, z + (Math.random() - 0.5) * 0.12, q[4] < 35 ? 0x3a3634 : 0x6e6964, 0.09 + Math.random() * 0.06, 1.9, 0.45); if (q[4] < 40) for (let i = 0; i < 2; i++) this.puff(x + (Math.random() - 0.5) * r * 0.7, p.y + p.top * (0.35 + Math.random() * 0.4), z + (Math.random() - 0.5) * r * 0.7, Math.random() < 0.5 ? 0xff8a2a : 0xffc64a, 0.07 + Math.random() * 0.05, 0.45, 0.6); } }
+    this.stepSpirits(dt);
     this.puffs = this.puffs.filter(f => (f.t += dt) < f.life); for (const f of this.puffs) { const u = f.t / f.life, s = f.size * (0.5 + u * 1.1) * Math.min(1, (1 - u) * 2.5); q4.setFromAxisAngle(yAxis, f.r); m4.compose(v3.set(f.x + u * 0.06, f.y + f.up * f.t, f.z), q4, s3.set(s, s * 0.85, s)); this.puffMesh.setMatrixAt(k, m4); this.puffMesh.setColorAt(k++, c3.setHex(f.color)); }
     this.puffMesh.count = k; this.puffMesh.instanceMatrix.needsUpdate = true; if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
@@ -451,11 +457,11 @@ export class Renderer {
       const pk = this.meta.players[owner]; const age = s.p[owner] ? s.p[owner][2] : 0;
       const key = pk.kingdom + '|' + type + '|' + age;
       const naval = type === 'ship' || type === 'boat';
-      const nFig = type === 'hero' || type === 'mecha' || type === 'boat' || type === 'wagon' ? 1 : (type === 'siege' || naval) ? count : Math.min(13, Math.max(1, Math.ceil(count / 2)));
+      const nFig = type === 'ghost' ? count : type === 'shaman' || type === 'hero' || type === 'mecha' || type === 'boat' || type === 'wagon' ? 1 : (type === 'siege' || naval) ? count : Math.min(13, Math.max(1, Math.ceil(count / 2)));
       const slots = nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => type === 'siege' || naval || type === 'cavalry' ? [a * 1.75, b * 1.9] : [a * 1.02, b * 1.02]);
       if (!groups.has(key)) groups.set(key, []);
       const cos = Math.cos(st.face), sin = Math.sin(st.face);
-      const fighting = fhex >= 0, moving = next >= 0, melee = fighting && !moving && unitStats(pk.kingdom, type).range < 2, sc = type === 'mecha' || type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : type === 'wagon' ? 1.15 : 1;
+      const fighting = fhex >= 0, moving = next >= 0, melee = fighting && !moving && unitStats(pk.kingdom, type).range < 2, sc = type === 'mecha' || type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : type === 'wagon' ? 1.15 : type === 'shaman' ? 1.3 : type === 'ghost' ? (pk.kingdom === 'japan' ? 1.15 : 1.4) : 1;
       Object.assign(st, { key, owner, sc, boat: naval }); const G = gaitOf(pk.kingdom, type, age), US = sc * this.US;
       // men who fell since the last picture
       const hurt = fighting || this.hurtAt && this.time - Math.max(this.hurtAt.get(hex) ?? -9, this.hurtAt.get(next) ?? -9) < 1.5; if (st.fig.length > nFig) { if (hurt) this.fall(st, nFig); else st.fig.length = nFig; } while (st.fig.length < nFig) st.fig.push({});
@@ -501,6 +507,7 @@ export class Renderer {
     this.selMesh.count = k; this.selMesh.instanceMatrix.needsUpdate = true;
   }
   ninjaHidden(q) {
+    if (q[2] === 'ghost' && !this.meta.spectate) return this.ghostHidden(q);
     if (q[2] !== 'hero' || this.meta.players[q[1]].kingdom !== 'japan' || this.meta.spectate) return false;
     const m = this.map;
     for (const j of m.within(q[3], 1)) {
@@ -508,6 +515,23 @@ export class Renderer {
       for (const b of this.snap.b) if (b[3] === j && this.allies.has(b[2]) && (b[1] === 'menara' || b[1] === 'istana' || b[1] === 'kota')) return false;
     }
     return true;
+  }
+
+  // same rule as hiddenTo in sim.js: thieves show when they carry something, near a ward post, tower or town, or by my shaman
+  ghostHidden(q) {
+    if (!unitStats(this.meta.players[q[1]].kingdom, 'ghost').stealth || (this.fxOf.get(q[0]) || 0) & 8) return false; const m = this.map;
+    for (const b of this.snap.b) if (this.allies.has(b[2]) && b[5] >= 100) { const r = b[1] === 'tiang' ? 2 : b[1] === 'menara' || BUILDINGS[b[1]].city ? 1 : -1; if (r > 0 && m.dist(b[3], q[3]) <= r) return false; }
+    for (const s of this.snap.s) if (s[2] === 'shaman' && s[8] !== 'in' && this.allies.has(s[1]) && m.dist(s[3], q[3]) <= 3) return false; return true;
+  }
+  // smoke of ghosts and spells
+  smoke(hex, color, n, spread = 0.5, size = 0.12, life = 1.2) { const [x, z] = this.map.world(hex), y = this.floor(x, z); for (let i = 0; i < n; i++) this.puff(x + (Math.random() - 0.5) * spread * 2, y + 0.05 + Math.random() * 0.4, z + (Math.random() - 0.5) * spread * 2, Array.isArray(color) ? color[i % color.length] : color, size * (0.7 + Math.random() * 0.6), life * (0.7 + Math.random() * 0.6), 0.35); }
+  stepSpirits(dt) {
+    this._sp = (this._sp || 0) - dt; if (this._sp > 0 || !this.snap) return; this._sp = 0.12;
+    for (const [hex, o] of this.snap.om || []) if (this.allies.has(o) || this.seen(hex)) this.smoke(hex, [0xb98aff, 0x6a3fa8, 0xe0c8ff], 3, 0.42, 0.13, 1.1);
+    for (const d of this.drawnSquads || []) {
+      const f = this.fxOf.get(d.q[0]) || 0, gh = d.q[2] === 'ghost'; if (!f && !gh) continue; const p = (c, s, up) => this.puff(d.x + (Math.random() - 0.5) * 0.7, d.y + 0.08 + Math.random() * 0.25, d.z + (Math.random() - 0.5) * 0.7, c, s, 0.8, up);
+      if (f & 1) p(Math.random() < 0.5 ? 0x7ad04a : 0x4a8a2a, 0.07, 0.35); if (f & 2) p(0xffd84a, 0.05, 0.5); if (f & 4) p(Math.random() < 0.5 ? 0xe8f8ff : 0x9ad8ff, 0.08, 0.1); if (gh && Math.random() < 0.35) p(0xb98aff, 0.045, 0.25); if (f & 8 && Math.random() < 0.4) p(0xffd02a, 0.035, 0.3);
+    }
   }
 
   // ---------- labels ----------
@@ -524,7 +548,7 @@ export class Renderer {
     for (const [sx, sy0, , ic, owner, built, b] of list) {
       const hint = b[1] === 'balai' && owner === me && built >= 100 ? this.hint : null, pulse = hint && hint.go ? 0.5 + 0.5 * Math.sin(this.time * 4) : 0, sy = sy0 - pulse * 5, cy = sy - R - 5;
       if (hint && hint.go) { ctx.globalAlpha = 0.35 + pulse * 0.4; ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(sx, cy, R + 5 + pulse * 5, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = built < 100 ? 0.6 : 1; ctx.fillStyle = this.meta.players[owner].color; ctx.beginPath(); ctx.moveTo(sx - R * 0.55, cy + R * 0.75); ctx.lineTo(sx, sy); ctx.lineTo(sx + R * 0.55, cy + R * 0.75); ctx.fill();
-      ctx.beginPath(); ctx.arc(sx, cy, R + 1.8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2b1d12'; ctx.beginPath(); ctx.arc(sx, cy, R, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(ic, sx, cy + 1);
+      ctx.beginPath(); ctx.arc(sx, cy, R + 1.8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2b1d12'; ctx.beginPath(); ctx.arc(sx, cy, R, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(b[9] & 8 ? '😱' : ic, sx, cy + 1);
       if (built < 100 || !this.allies.has(owner)) continue; ctx.font = small; let lift = 0;
       const def = BUILDINGS[b[1]], pill = (text, x, y, bg, fg, left) => { const w = ctx.measureText(text).width + 9, h = R * 1.35; ctx.fillStyle = bg; roundRect(ctx, left ? x : x - w / 2, y - h / 2, w, h, h / 2); ctx.fill(); ctx.fillStyle = fg; ctx.fillText(text, left ? x + w / 2 : x, y + 0.5); };
       if (def.slots) { // villagers working here: green = full, yellow = room for more, red = nobody
@@ -543,18 +567,20 @@ export class Renderer {
     ctx.clearRect(0, 0, W, H); if (!this.snap) return;
     ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const proj = (x, y, z) => { v3.set(x, y, z).project(this.cam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H, v3.z]; };
-    const zoomOk = this.dist < 30;
+    const zoomOk = this.dist < 30, m2 = this.map;
     this.drawIcons(ctx, proj, W, H);
     if (this.dist < 16) for (const p of this.life.pickList) if (!p.w.job && !p.w.path.length) { const [sx, sy] = proj(p.x, p.y + 0.36, p.z); ctx.fillStyle = '#f2c230'; ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2a1c08'; ctx.fillText('!', sx, sy + 0.5); } // villager without a job
+    for (const [hex, o, left] of this.snap.om || []) { if (!this.allies.has(o) && !this.seen(hex)) continue; const [x, z] = m2.world(hex), [sx, sy, sz] = proj(x, this.floor(x, z) + 0.6, z); if (sz > 1) continue; ctx.fillStyle = '#4a2a7a'; roundRect(ctx, sx - 22, sy - 10, 44, 20, 10); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '700 12px system-ui, sans-serif'; ctx.fillText('👻 ' + Math.ceil(left), sx, sy + 1); ctx.font = '600 10px system-ui, sans-serif'; }
     for (const d of this.drawnSquads || []) {
-      const q = d.q; const [sx, sy, sz] = proj(d.lx ?? d.x, d.y + (q[2] === 'mecha' ? 1.05 : q[2] === 'scout' ? 0.85 : 0.52), d.lz ?? d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
-      const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + BOAT_CAP : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : String(q[6]);
-      const g = groupOf ? groupOf(q[0]) : 0;
+      const q = d.q; const [sx, sy, sz] = proj(d.lx ?? d.x, d.y + (q[2] === 'mecha' ? 1.05 : q[2] === 'ghost' ? (this.meta.players[q[1]].kingdom === 'melaka' ? 0.5 : 0.85) : q[2] === 'shaman' ? 0.72 : q[2] === 'scout' ? 0.85 : 0.52), d.lz ?? d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+      const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + BOAT_CAP : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : q[2] === 'shaman' ? '🔮' : q[2] === 'ghost' ? '👻 ' + q[6] : String(q[6]);
+      const fl = this.fxOf.get(q[0]) || 0, g = groupOf ? groupOf(q[0]) : 0, mark = (fl & 1 ? '☠' : '') + (fl & 2 ? '🛡' : '') + (fl & 4 ? '❄' : '') + (fl & 8 ? RES_ICON[unitStats(this.meta.players[q[1]].kingdom, 'ghost').steal] || '💰' : '');
       const w = Math.max(18, ctx.measureText(txt).width + 8) + (g ? 12 : 0);
       ctx.fillStyle = 'rgba(20,16,12,0.78)'; roundRect(ctx, sx - w / 2, sy - 8, w, 16, 8); ctx.fill();
       ctx.fillStyle = col; roundRect(ctx, sx - w / 2, sy - 8, 5, 16, 3); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.fillText(txt, sx + (g ? -4 : 2), sy + 0.5);
       if (g) { ctx.fillStyle = '#f2c230'; ctx.fillText(String(g), sx + w / 2 - 8, sy + 0.5); }
+      if (mark) { ctx.font = '700 15px system-ui, "Segoe UI Emoji", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,8,.85)'; ctx.fillStyle = fl & 1 ? '#8ff05a' : fl & 4 ? '#bfeaff' : '#ffd84a'; ctx.strokeText(mark, sx, sy - 18); ctx.fillText(mark, sx, sy - 18); ctx.font = '600 10px system-ui, sans-serif'; }
       if (zoomOk && q[7] < 100) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(sx - 12, sy + 9, 24, 3); ctx.fillStyle = q[7] > 50 ? '#7dde6a' : q[7] > 25 ? '#f2c230' : '#e85a4a'; ctx.fillRect(sx - 12, sy + 9, 24 * q[7] / 100, 3); }
     }
     for (const b of this.snap.b) {

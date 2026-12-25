@@ -28,9 +28,9 @@ export function walkMesh(geo, mat, cap, list) { const g = new THREE.BufferGeomet
 
 // L = how far the body travels while one foot is down, f = most steps (left + right) in a second. Faster than that = longer leaps, like real running.
 export const FOOT = { L: 0.116, f: 3 }, OX = { L: 0.05, f: 2.6 }, ROLL = { L: 0.1, f: 2, roll: true }, PET = { L: 0.036, f: 3.2 };
-const HERO = { L: 0.165, f: 2.5 }, HORSE = { L: 0.16, f: 2.9 }, ELEPHANT = { L: 0.17, f: 2.3 }, WALKER = { L: 0.12, f: 2.4 }, MECHA = { L: 0.2, f: 1.6 }, CART = { L: 0.12, f: 2.8 };
+const HERO = { L: 0.165, f: 2.5 }, HORSE = { L: 0.16, f: 2.9 }, ELEPHANT = { L: 0.17, f: 2.3 }, WALKER = { L: 0.12, f: 2.4 }, MECHA = { L: 0.2, f: 1.6 }, CART = { L: 0.12, f: 2.8 }, PIXIE = { L: 0.085, f: 4 };
 export function gaitOf(k, type, age) {
-  if (type === 'ship' || type === 'boat') return null; if (type === 'scout') return age < 2 ? HORSE : null; if (type === 'cavalry') return k === 'ayutthaya' ? ELEPHANT : age < 3 ? HORSE : null;
+  if (type === 'ship' || type === 'boat' || type === 'ghost' && k === 'ayutthaya') return null; if (type === 'ghost') return k === 'japan' ? HERO : PIXIE; if (type === 'scout') return age < 2 ? HORSE : null; if (type === 'cavalry') return k === 'ayutthaya' ? ELEPHANT : age < 3 ? HORSE : null;
   if (type === 'hero') return k === 'ayutthaya' ? ELEPHANT : HERO; if (type === 'mecha') return MECHA; if (type === 'siege') return age === 3 ? WALKER : ROLL; if (type === 'wagon') return age < 2 ? CART : age === 2 ? ROLL : null; return FOOT;
 }
 // S remembers the steps of one figure; d = distance covered since the last picture, in model size
