@@ -202,21 +202,21 @@ export const ERA_UNITS = ['sword', 'cavalry', 'siege'];
 export const KINGDOMS = {
   melaka: {
     color: '#f2c230', name: ["Melaka Sultanate","Kesultanan Melaka"], bonus: ["Trade port: market +30% gold, gold mines +15%, cheaper dock","Pelabuhan dagang: pasar +30% emas, lombong emas +15%, pelabuhan lebih murah"],
-    units: {"sword":["Silat warriors","Pendekar silat"],"hero":["Hang Tuah","Hang Tuah"],"mecha":["Garuda robot","Robot Garuda"],"siege":["Swivel cannon","Lela rentaka"],"shaman":["Bomoh","Bomoh"],"ghost":["Toyol","Toyol"],"dragon":["Naga of the lake","Naga Tasik"],"golem":["Stone giant","Gergasi Batu"]}, house: ["Folklore house","Rumah Mistik"],
+    units: {"sword":["Silat warriors","Pendekar silat"],"hero":["Hang Tuah","Hang Tuah"],"mecha":["Garuda robot","Robot Garuda"],"siege":["Swivel cannon","Lela rentaka"],"shaman":["Bomoh","Bomoh"],"ghost":["Toyol","Toyol"]}, house: ["Folklore house","Rumah Mistik"],
     note: {"sword":["dodges 20% of arrows","elak 20% anak panah"],"archer":["+1 range from trees","+1 jarak dari hutan"],"hero":["nearby squads +25% attack","pasukan berdekatan +25% serangan"]},
     wonder: ["Great Palace of Melaka","Istana Besar Melaka"],
     look: { wall: 0xc08d56, roof: 0x5a3820, trim: 0xd9a63a, cloth: 0x2b2b2b, skin: 0xc48a5a, accent: 0xf2c230 },
   },
   ayutthaya: {
     color: '#d23a2e', name: ["Ayutthaya Kingdom","Kerajaan Ayutthaya"], bonus: ["Rice kingdom: rice fields +25% food, elephants train faster","Kerajaan padi: sawah +25% makanan, gajah dilatih lebih cepat"],
-    units: {"sword":["Twin-sword fighters","Pahlawan dua pedang"],"cavalry":["War elephants","Gajah perang"],"siege":["Elephant cannon","Meriam gajah"],"hero":["King Naresuan","Raja Naresuan"],"mecha":["Iron elephant","Gajah besi"],"shaman":["Mor Phi","Mor Phi"],"ghost":["Krasue","Krasue"],"dragon":["Phaya Naga","Phaya Naga"],"golem":["Stone Yaksha","Yaksha Batu"]}, house: ["House of the Mor Phi","Rumah Mor Phi"],
+    units: {"sword":["Twin-sword fighters","Pahlawan dua pedang"],"cavalry":["War elephants","Gajah perang"],"siege":["Elephant cannon","Meriam gajah"],"hero":["King Naresuan","Raja Naresuan"],"mecha":["Iron elephant","Gajah besi"],"shaman":["Mor Phi","Mor Phi"],"ghost":["Krasue","Krasue"]}, house: ["House of the Mor Phi","Rumah Mor Phi"],
     note: {"sword":["fast hits","serangan pantas"],"cavalry":["slow, very strong","perlahan, sangat kuat"],"hero":["enemies nearby -20% attack","musuh berdekatan -20% serangan"]},
     wonder: ["Royal Palace of Ayutthaya","Istana Diraja Ayutthaya"],
     look: { wall: 0xf0e6d2, roof: 0xa8322a, trim: 0xe0b040, cloth: 0x9b2420, skin: 0xc08a5c, accent: 0xd23a2e },
   },
   japan: {
     color: '#3a5fc8', name: ["Sengoku Japan","Jepun Sengoku"], bonus: ["Bushido: +15% attack when a squad is under half strength","Bushido: +15% serangan bila pasukan kurang separuh"],
-    units: {"sword":["Samurai","Samurai"],"hero":["Ninja master","Ketua ninja"],"mecha":["Oni robot","Robot Oni"],"shaman":["Onmyoji","Onmyoji"],"ghost":["Oni","Oni"],"dragon":["Ryu dragon","Naga Ryu"],"golem":["Haniwa giant","Gergasi Haniwa"]}, house: ["House of the Onmyoji","Rumah Onmyoji"],
+    units: {"sword":["Samurai","Samurai"],"hero":["Ninja master","Ketua ninja"],"mecha":["Oni robot","Robot Oni"],"shaman":["Onmyoji","Onmyoji"],"ghost":["Oni","Oni"]}, house: ["House of the Onmyoji","Rumah Onmyoji"],
     note: {"sword":["strong, costly","kuat, mahal"],"spear":["cheap","murah"],"archer":["strongest shot","panahan terkuat"],"hero":["unseen until close, x3 against buildings","tidak nampak sehingga dekat, x3 pada bangunan"]},
     wonder: ["Great Tenshu Castle","Istana Kota Tenshu"],
     look: { wall: 0xe8e0cc, roof: 0x3a3f4a, trim: 0x2a2a2a, cloth: 0x1f2f5a, skin: 0xd9a77a, accent: 0x3a5fc8 },

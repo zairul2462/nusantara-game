@@ -1,6 +1,6 @@
 // The nations and the "choose your nation" screen. Open ones can be played now, the others are shown as a preview.
 import { T } from './lang.js';
-import { unitName, unitNote, KINGDOM_IDS, KINGDOMS, bldName, ageName } from './data.js';
+import { unitName, unitNote, KINGDOM_IDS, KINGDOMS, bldName, bldUse, ageName, LAIR_IDS, LAIR_TAKE, PLAYER_COLORS } from './data.js';
 import { showLive } from './pics.js';
 import { play } from './audio.js';
 
@@ -83,27 +83,29 @@ const PAINTED = ['melaka', 'ayutthaya', 'japan', 'majapahit', 'khmer', 'daiviet'
 const ROW = [['Foot soldiers', 'Askar darat'], ['Archers', 'Pemanah'], ['Riders', 'Berkuda'], ['Tank', 'Kereta kebal']];
 const painted = k => `<div class="neras art">${AGES().map(a => `<b>${a}</b>`).join('')}${['sword', 'archer', 'cavalry'].map((u, r) => [0, 1, 2, 3].map(a => { const n = isOpen(k) ? unitName(k, u, a) : P(ROW[r === 2 && a > 1 ? 3 : r]); return `<figure><i role="img" aria-label="${n}" style="background-image:url(assets/ages/${k}.webp);background-position:${a / 3 * 100}% ${r * 50}%"></i><figcaption>${n}</figcaption></figure>`; }).join('')).join('')}</div>`;
 const eras = k => `<h4>${T('Army through the ages', 'Tentera mengikut zaman')}</h4>${painted(k)}
-    <h4>${T('House and creatures of the folklore', 'Rumah dan makhluk mistik')}</h4><div class="nmyth">${['mistik', 'dragon', 'golem'].map(u => { const [tag, line, what, how] = MYTH[u]; return `<figure class="m-${u}"><canvas data-live="${u}" aria-hidden="true"></canvas><figcaption><small>${P(tag)}</small><b>${u === 'mistik' ? bldName(k, u) : unitName(k, u, 1)}</b><em>${P(LORE[k][u])}</em><span>${P(what)}${u === 'mistik' ? ` <b>${unitName(k, 'shaman')}</b> ${T('and', 'dan')} <b>${unitName(k, 'hero')}</b>.` : ''}</span><span class="how"><i>${P(line)}</i>${P(how)}</span></figcaption></figure>`; }).join('')}</div>`;
-// the folklore house and the two great creatures: tag, title of the last line, what it does, how to get it
-const MYTH = {
-  mistik: [['House', 'Rumah'], ['How to get it', 'Cara dapat'], ['Trains two special people:', 'Melatih dua orang istimewa:'], ['Reach the second age, then Build > Army.', 'Capai zaman kedua, kemudian Bina > Tentera.']],
-  dragon: [['Dragon', 'Naga'], ['How to get it', 'Cara dapat'], ['Breathes fire from far away. Only one at a time.', 'Menyembur api dari jauh. Seekor sahaja pada satu masa.'], ['Beat the guard of the Dragon lair on the map, then train it there.', 'Kalahkan pengawal Sarang Naga di peta, kemudian latih di sana.']],
-  golem: [['Giant', 'Gergasi'], ['How to get it', 'Cara dapat'], ['Hits buildings 3 times harder. Two at most.', 'Pukulan 3 kali lebih kuat pada bangunan. Paling banyak dua.'], ['Beat the guard of the Living stones on the map, then wake it there.', 'Kalahkan pengawal Batu Bernyawa di peta, kemudian bangunkan di sana.']],
-};
-const LORE = {
-  melaka: { mistik: ['A Toyol sleeps in the bottle.', 'Seekor Toyol tidur di dalam botol.'], dragon: ['The crowned guardian of the deep lake.', 'Penjaga bermahkota di tasik yang dalam.'], golem: ['Old rock of the jungle that woke up.', 'Batu tua di rimba yang terjaga.'] },
-  ayutthaya: { mistik: ['A Krasue waits in the golden cage.', 'Seekor Krasue menunggu di sangkar emas.'], dragon: ['Three heads, one river of fire.', 'Tiga kepala, satu sungai api.'], golem: ['The gate guardian with the golden club.', 'Penjaga gerbang dengan belantan emas.'] },
-  japan: { mistik: ['An Oni is locked in the sealed box.', 'Seekor Oni dikurung di dalam kotak azimat.'], dragon: ['It rides the storm and guards a pearl.', 'Ia menunggang ribut dan menjaga mutiara.'], golem: ['A clay warrior that never sleeps.', 'Pahlawan tanah liat yang tidak pernah tidur.'] },
-};
+    <h4>${T('House of the folklore', 'Rumah mistik')}</h4><div class="nmyth one"><figure class="m-mistik"><canvas data-live="mistik" aria-hidden="true"></canvas><figcaption><small>${T('House', 'Rumah')}</small><b>${bldName(k, 'mistik')}</b><em>${P(LORE[k])}</em><span>${T('Trains two special people:', 'Melatih dua orang istimewa:')} <b>${unitName(k, 'shaman')}</b> ${T('and', 'dan')} <b>${unitName(k, 'hero')}</b>.</span>${how(T('Reach the second age, then Build > Army.', 'Capai zaman kedua, kemudian Bina > Tentera.'))}</figcaption></figure></div>
+    <button class="nwild" data-n="${WILD}"><img alt="" src="assets/art/c_dragon.webp"><img alt="" src="assets/art/c_golem.webp"><span><b>${T('Creatures of the map', 'Makhluk di peta')}</b><small>${T('The dragon and the stone giant belong to nobody. See how to win them.', 'Naga dan gergasi batu bukan milik sesiapa. Lihat cara memenangi mereka.')}</small></span><i>›</i></button>`;
+const how = t => `<span class="how"><i>${T('How to get it', 'Cara dapat')}</i>${t}</span>`;
+const LORE = { melaka: ['A Toyol sleeps in the bottle.', 'Seekor Toyol tidur di dalam botol.'], ayutthaya: ['A Krasue waits in the golden cage.', 'Seekor Krasue menunggu di sangkar emas.'], japan: ['An Oni is locked in the sealed box.', 'Seekor Oni dikurung di dalam kotak azimat.'] };
+
+// ---------- creatures of the map: the same for every nation, only the colour of the owner changes ----------
+const WILD = 'wild', BEAST = {
+  dragon: ['l_naga', ['Oldest creature of the land. Its fire never goes out.', 'Makhluk tertua di tanah ini. Apinya tidak pernah padam.'], ['Breathes fire from far and flies over walls. Only one at a time.', 'Menyembur api dari jauh dan terbang melepasi tembok. Seekor sahaja pada satu masa.']],
+  golem: ['l_batu', ['A hill of the jungle that woke up angry.', 'Bukit di rimba yang terjaga dengan marah.'], ['Hits buildings 3 times harder. Two at most.', 'Pukulan 3 kali lebih kuat pada bangunan. Paling banyak dua.']] };
+const wildPage = () => `<p class="nintro">${T('These creatures live on the map and belong to nobody. Win their place and they fight for you. They always look the same, only the cloth, the gem and the light take your colour.', 'Makhluk ini tinggal di peta dan bukan milik sesiapa. Menangi tempatnya dan mereka berperang untuk anda. Rupanya sentiasa sama, hanya kain, permata dan cahayanya ikut warna anda.')}</p>
+    <div class="nmyth two">${Object.entries(BEAST).map(([u, [lair, lore, what]]) => `<figure class="m-${u}"><img class="paint" alt="" src="assets/art/c_${u}.webp"><figcaption><small>${bldName('wild', lair)}</small><b>${unitName('wild', u)}</b><em>${P(lore)}</em><span>${P(what)}</span>${how(T(`Beat the guard of the ${bldName('wild', lair)}, keep your soldiers beside it for ${LAIR_TAKE} seconds, then train it there.`, `Kalahkan pengawal ${bldName('wild', lair)}, kekalkan askar di sebelahnya selama ${LAIR_TAKE} saat, kemudian latih di sana.`))}</figcaption><div class="inplay"><b>${T('In the match, in the colour of the owner', 'Dalam permainan, ikut warna pemilik')}</b><canvas data-live="${u}" aria-hidden="true"></canvas></div></figure>`).join('')}</div>
+    <h4>${T('Other wild places', 'Tempat liar yang lain')}</h4><div class="nunits">${LAIR_IDS.filter(l => l !== 'l_naga' && l !== 'l_batu').map(l => `<figure><img alt="" loading="lazy" src="assets/art/${l}.webp"><figcaption><b>${bldName('wild', l)}</b><small>${bldUse(l)}</small></figcaption></figure>`).join('')}</div>`;
 
 let cur = 'melaka', pick = null, back = null, chosen = null, browse = false, seen = null;
 // o: now (the nation of this player), onPick(k), onBack(), browse (opened from the main menu)
 export function openNations(o) { pick = o.onPick; back = o.onBack; chosen = o.now || null; browse = !!o.browse; cur = o.now || 'melaka'; seen = null; draw(); const on = $('nList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 export function draw() {
   const L = $('nList'), top = L.scrollTop, left = L.scrollLeft;
-  L.innerHTML = NATION_IDS.map(k => `<button class="ncard ${isOpen(k) ? '' : 'locked'} ${k === cur ? 'on' : ''}" data-n="${k}" aria-pressed="${k === cur}"><img alt="" src="${face(k)}" width="56" height="56"><span><small>${landName(k)}</small><b>${nationName(k)}</b></span><i>${isOpen(k) ? k === chosen ? '✓' : '' : '🔒'}</i></button>`).join('');
+  L.innerHTML = NATION_IDS.map(k => `<button class="ncard ${isOpen(k) ? '' : 'locked'} ${k === cur ? 'on' : ''}" data-n="${k}" aria-pressed="${k === cur}"><img alt="" src="${face(k)}" width="56" height="56"><span><small>${landName(k)}</small><b>${nationName(k)}</b></span><i>${isOpen(k) ? k === chosen ? '✓' : '' : '🔒'}</i></button>`).join('') + `<button class="ncard wildc ${cur === WILD ? 'on' : ''}" data-n="${WILD}" aria-pressed="${cur === WILD}"><img alt="" src="assets/art/c_dragon.webp" width="56" height="56"><span><small>${T('For everybody', 'Untuk semua')}</small><b>${T('Creatures of the map', 'Makhluk di peta')}</b></span><i></i></button>`;
   L.scrollTop = top; L.scrollLeft = left; L.querySelectorAll('button').forEach(b => b.onclick = () => { cur = b.dataset.n; play('click'); draw(); });
-  const n = NATIONS[cur], open = isOpen(cur), D = $('nInfo'); D.classList.toggle('locked', !open);
+  const D = $('nInfo'), g = $('nGo'); g.classList.toggle('hidden', cur === WILD); $('nNote').textContent = '';
+  if (cur === WILD) { D.classList.remove('locked'); D.innerHTML = `<div class="nban wild"><img alt="" src="assets/art/c_golem.webp"><img alt="" src="assets/art/c_dragon.webp"><div><small>${T('For everybody', 'Untuk semua')}</small><h3>${T('Creatures of the map', 'Makhluk di peta')}</h3></div></div>` + wildPage(); showLive([...D.querySelectorAll('[data-live]')].map(c => [c, 'melaka', c.dataset.live, 1, PLAYER_COLORS])); if (seen !== cur) { D.scrollTop = 0; seen = cur; } return; }
+  const n = NATIONS[cur], open = isOpen(cur); D.classList.toggle('locked', !open);
   D.innerHTML = `<div class="nban"><img alt="" src="assets/nations/${cur}.webp" style="object-position:${n.pos}"><div><small>${landName(cur)}</small><h3>${nationName(cur)}</h3><p>${P(n.line)}</p></div></div>
     <p class="nintro">${P(n.intro)}</p>
     <div class="ncols"><section><h4>${T('Strengths', 'Kekuatan')}</h4>${STAT.map((s, i) => `<div class="nstat"><span>${P(s)}</span><u role="img" aria-label="${n.stat[i]} / 5">${[1, 2, 3, 4, 5].map(q => `<i class="${q <= n.stat[i] ? 'on' : ''}"></i>`).join('')}</u></div>`).join('')}</section>
@@ -112,8 +114,9 @@ export function draw() {
     ${open ? eras(cur) : PAINTED.includes(cur) ? `<h4>${T('Army through the ages', 'Tentera mengikut zaman')}</h4>${painted(cur)}` : ''}
     <h4>${T('Special army', 'Tentera istimewa')}</h4><div class="nunits">${n.units.map((u, i) => { const [a, b] = unitOf(cur, u); return `<figure><img alt="" loading="lazy" src="assets/nations/${cur}_${i}.webp"><figcaption><b>${a}</b><small>${b}</small></figcaption></figure>`; }).join('')}</div>`;
   const lv = [...D.querySelectorAll('[data-live]')]; showLive(lv.map(c => [c, cur, c.dataset.live, 1, KINGDOMS[cur].color]));
+  const wb = D.querySelector('.nwild'); if (wb) wb.onclick = () => { cur = WILD; play('click'); draw(); const on = $('nList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
   if (seen !== cur) { D.scrollTop = 0; seen = cur; }
-  const g = $('nGo'); g.classList.toggle('unlock', !open); g.textContent = !open ? T(`Unlock for ${PRICE}`, `Buka dengan ${PRICE}`) : browse ? T('Play this nation', 'Main negara ini') : cur === chosen ? T('Keep this nation', 'Kekalkan negara ini') : T('Choose this nation', 'Pilih negara ini');
+  g.classList.toggle('unlock', !open); g.textContent = !open ? T(`Unlock for ${PRICE}`, `Buka dengan ${PRICE}`) : browse ? T('Play this nation', 'Main negara ini') : cur === chosen ? T('Keep this nation', 'Kekalkan negara ini') : T('Choose this nation', 'Pilih negara ini');
   $('nNote').textContent = '';
 }
 $('nGo').onclick = () => { play('click'); if (!isOpen(cur)) { $('nNote').textContent = T('Coming soon', 'Akan datang'); return; } pick && pick(cur); }; // payment comes here later

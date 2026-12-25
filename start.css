@@ -161,3 +161,14 @@
 .nmyth small{font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--m)}.nmyth figcaption>b{font-size:21px;color:#ffe9b8;line-height:1.08}.nmyth em{font-size:15px;color:#d8c6e8}.nmyth span{font-size:14.5px;color:#f0e4ca}.nmyth .how{margin-top:auto;padding-top:7px;border-top:1px solid color-mix(in srgb,var(--m) 35%,transparent)}.nmyth .how i{display:block;font-style:normal;font-weight:700;color:var(--m);font-size:13px}
 @media (max-width:560px){.nmyth{grid-template-columns:minmax(0,1fr)}.nmyth canvas{height:240px}}
 @media (max-height:520px) and (min-width:561px){.nmyth{gap:7px}.nmyth canvas{height:150px}.nmyth figcaption{padding:24px 8px 8px}.nmyth figcaption>b{font-size:15.5px}.nmyth small{font-size:10.5px}.nmyth em,.nmyth span{font-size:12.5px}.nmyth .how i{font-size:11.5px}}
+
+/* the house alone, and the page of the map creatures */
+.nmyth.one{grid-template-columns:minmax(0,1fr)}.nmyth.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:561px){.nmyth.one figure{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.nmyth.one figcaption{margin:0;padding:16px 16px 14px 6px;background:none;justify-content:center}.nmyth.one .how{margin-top:6px}}
+.nmyth .paint{display:block;width:100%;aspect-ratio:1.12;object-fit:cover;object-position:50% 30%}
+.nmyth .inplay{position:relative;border-top:1px solid color-mix(in srgb,var(--m) 35%,transparent);background:radial-gradient(ellipse at 50% 55%,color-mix(in srgb,var(--m) 34%,transparent),transparent 65%),linear-gradient(#131530,#1d1430)}.nmyth .inplay b{display:block;padding:8px 13px 0;font-size:14px;color:#ffe9b8}.nmyth .inplay canvas{height:215px}
+.nban.wild img{width:50%}.nban.wild img:first-child{right:0}.nban.wild img:nth-child(2){right:30%}
+.screen .nwild{display:flex;align-items:center;gap:8px;text-align:left;padding:5px 14px 5px 5px;border-color:#ff9a3a;background:linear-gradient(100deg,#3a2010,#1b120c)}.nwild img{width:62px;height:62px;border-radius:9px;object-fit:cover}.nwild span{flex:1;display:flex;flex-direction:column;gap:1px;padding-left:4px}.nwild b{font-size:18px;color:#ffe9b8}.nwild small{font-size:14px;color:#e4d5b6;font-weight:400;line-height:1.2}.nwild i{font-style:normal;font-size:28px;color:var(--gold2)}
+.ncard.wildc img{object-fit:cover}
+@media (max-width:560px){.nmyth.two{grid-template-columns:minmax(0,1fr)}.nwild img+img{display:none}}
+@media (max-height:520px) and (min-width:561px){.nmyth.one canvas{height:190px}.nmyth .inplay canvas{height:150px}.nwild b{font-size:15px}.nwild small{font-size:12.5px}.nwild img{width:46px;height:46px}}

@@ -5,7 +5,7 @@ import { MIX, MIX_ICON, BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MA
 import { leadModel, homeModel, trophyModel, traderModel, relicModel } from './bosses.js';
 import { Life } from './life.js';
 import { climb } from './hex.js';
-import { walkMaterial, walkMesh, moveList, gaitOf, stride } from './walk.js';
+import { walkMaterial, walkMesh, moveList, gaitOf, stride, clock } from './walk.js';
 import { groundMaterial, waterMaterial, foamMesh } from './ground.js';
 
 const TOP = { plains: 0x8fb950, forest: 0x6a9a42, jungle: 0x5a913f, hills: 0xa8a070, mountain: 0x8c8a80, shallow: 0x6fb7c8, sea: 0x2f6f98 };
@@ -698,7 +698,7 @@ export class Renderer {
   }
 
   frame(dt, groupOf) {
-    this.time += dt; const now = performance.now();
+    this.time += dt; clock.value = this.time % 3600; const now = performance.now();
     if (this.yawGoal !== null) { const d = this.yawGoal - this.yaw; if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; } else this.yaw += d * Math.min(1, dt * 9); }
     this.shake *= Math.exp(-dt * 1.7); this.updateCamera(); this.layoutSquads(dt, now); this.stepWorld(dt, now); this.stepFx(dt); if (this.snap) { this.stepBattle(dt); this.drawRally(); } this.life.frame(dt); this.waterMat.userData.t.value = this.foamMat.uniforms.t.value = this.time;
     this.cullBuildings(); this.followSun(dt);

@@ -1,12 +1,14 @@
 // Walking. Legs, arms and wheels move on the graphics card, and always by the distance really covered, so no foot ever slides.
 // Every vertex knows what it belongs to (aL, made by Kit.limb): kind, pivot height, offset, reach.
-//   kind 0 body (w = how much it bobs), 1 leg (hip height, step offset, reach), 2 arm (elbow height, step offset, swing), 3 wheel (axle y, axle z, radius), 4 track plate (w = gap), 5 wing (where it starts beside the body, how far it beats)
+//   kind 0 body (w = how much it bobs), 1 leg (hip height, step offset, reach), 2 arm (elbow height, step offset, swing), 3 wheel (axle y, axle z, radius), 4 track plate (w = gap), 5 wing (where it starts beside the body, how far it beats), 6 fire (foot of the flame, own rhythm, height)
 // Every figure says how it moves (aW): step phase, share of the step with the foot down, walking 0..1 or strike 0..-1, distance rolled.
 import * as THREE from 'three';
 
-const HEAD = 'attribute vec4 aL; attribute vec4 aW;\n';
+export const clock = { value: 0 }; // seconds, for the fire
+const HEAD = 'attribute vec4 aL; attribute vec4 aW; uniform float uFire; varying float vFire;\n';
 const BODY = `
 { float am=max(aW.z,0.), st=max(-aW.z,0.), du=aW.y, run=smoothstep(.54,.34,du), y0=transformed.y;
+  vFire=0.;
   float bob=am*(cos(12.56637*(aW.x-(du+.5)*.5))*mix(-.0035,.012,run)+mix(-.003,.006,run)), lean=am*mix(.05,.2,run), push=st*.034;
   if(aL.x<.5){ transformed.y+=bob*aL.w; transformed.z+=(lean*y0+push+st*.3*max(y0-.07,0.)*.5)*min(aL.w,1.); }
   else if(aL.x<1.5){ float f=clamp((aL.y-y0)/aL.y,0.,1.), u=fract(aW.x+aL.z), v=clamp((u-du)/(1.-du),0.,1.), s=u<du?1.-2.*u/du:-cos(3.14159*v), up=u<du?0.:sin(3.14159*v);
@@ -16,9 +18,12 @@ const BODY = `
     transformed.y=aL.y+y*c-z*q+bob; transformed.z=y*q+z*c+lean*y0+push+st*.02+(aL.w>0.?0.:hit*.05); }
   else if(aL.x<3.5){ float a=aW.w/aL.w, c=cos(a), q=sin(a), y=y0-aL.y, z=transformed.z-aL.z; transformed.y=aL.y+y*c-z*q; transformed.z=aL.z+y*q+z*c; }
   else if(aL.x<4.5) transformed.z-=mod(aW.w,aL.w);
+  else if(aL.x>5.5){ float k=clamp((y0-aL.y)/aL.w,0.,1.), p=aL.z*6.28319, t=uFire, w=k*k;
+    transformed.y+=bob+k*aL.w*(.2*sin(t*8.3+p)+.12*sin(t*13.7+p*2.3)); transformed.x+=w*aL.w*(.2*sin(t*6.1+p-k*4.)+.09*sin(t*11.3-p-k*7.)); transformed.z+=lean*aL.y+push+st*.15*(aL.y-.07)+w*aL.w*(.16*sin(t*5.3+p*1.7-k*4.)-am*.7);
+    vFire=.62+.3*sin(k*9.-t*12.+p); }
   else { float o=max(abs(transformed.x)-aL.y,0.); transformed.y+=(am*sin(6.28319*aW.x)-st*.9)*aL.w*o; transformed.x*=1.-abs(am*sin(6.28319*aW.x))*.12*min(o*3.,1.); transformed.z+=st*o*.5; }
 }`;
-const patch = m => { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', HEAD + '#include <common>').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BODY); }; m.customProgramCacheKey = () => 'walk'; return m; };
+const patch = m => { m.onBeforeCompile = s => { s.uniforms.uFire = clock; if (s.fragmentShader.includes('#include <emissivemap_fragment>')) s.fragmentShader = 'varying float vFire;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vFire;'); s.vertexShader = s.vertexShader.replace('#include <common>', HEAD + '#include <common>').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BODY); }; m.customProgramCacheKey = () => 'walk'; return m; };
 export const walkMaterial = () => patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
 const depth = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
 
@@ -29,9 +34,9 @@ export function walkMesh(geo, mat, cap, list) { const g = new THREE.BufferGeomet
 
 // L = how far the body travels while one foot is down, f = most steps (left + right) in a second. Faster than that = longer leaps, like real running.
 export const FOOT = { L: 0.116, f: 3 }, OX = { L: 0.05, f: 2.6 }, ROLL = { L: 0.1, f: 2, roll: true }, PET = { L: 0.036, f: 3.2 };
-const HERO = { L: 0.165, f: 2.5 }, HORSE = { L: 0.16, f: 2.9 }, ELEPHANT = { L: 0.17, f: 2.3 }, WALKER = { L: 0.12, f: 2.4 }, MECHA = { L: 0.2, f: 1.6 }, CART = { L: 0.12, f: 2.8 }, PIXIE = { L: 0.085, f: 4 }, TIGER = { L: 0.13, f: 3.2 };
+const HERO = { L: 0.165, f: 2.5 }, HORSE = { L: 0.16, f: 2.9 }, ELEPHANT = { L: 0.17, f: 2.3 }, WALKER = { L: 0.12, f: 2.4 }, MECHA = { L: 0.2, f: 1.6 }, CART = { L: 0.12, f: 2.8 }, PIXIE = { L: 0.085, f: 4 }, TIGER = { L: 0.13, f: 3.2 }, DRAGON = { L: 0.17, f: 2.2 };
 export function gaitOf(k, type, age) {
-  if (type.startsWith('b_')) return null; if (type === 'ship' || type === 'boat' || type === 'dragon' || type === 'ponti' || type === 'ghost' && k === 'ayutthaya') return null; if (type === 'ghost') return k === 'japan' ? HERO : PIXIE; if (type === 'scout') return age < 2 ? HORSE : null; if (type === 'cavalry') return age === 2 ? ROLL : k === 'ayutthaya' ? ELEPHANT : age < 3 ? HORSE : null; if (type === 'golem') return MECHA; if (type === 'ogre') return HERO; if (type === 'tiger') return TIGER;
+  if (type.startsWith('b_')) return null; if (type === 'ship' || type === 'boat' || type === 'ponti' || type === 'ghost' && k === 'ayutthaya') return null; if (type === 'ghost') return k === 'japan' ? HERO : PIXIE; if (type === 'scout') return age < 2 ? HORSE : null; if (type === 'cavalry') return age === 2 ? ROLL : k === 'ayutthaya' ? ELEPHANT : age < 3 ? HORSE : null; if (type === 'golem') return MECHA; if (type === 'dragon') return DRAGON; if (type === 'ogre') return HERO; if (type === 'tiger') return TIGER;
   if (type === 'hero') return k === 'ayutthaya' ? ELEPHANT : HERO; if (type === 'mecha') return MECHA; if (type === 'siege') return age === 3 ? WALKER : ROLL; if (type === 'wagon') return age < 2 ? CART : age === 2 ? ROLL : null; return FOOT;
 }
 // S remembers the steps of one figure; d = distance covered since the last picture, in model size

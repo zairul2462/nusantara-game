@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { buildingGeometry, unitGeometry } from './models.js';
 import { worker } from './units.js';
+import { walkMaterial, clock } from './walk.js';
 
 const S = 168, done = new Map(); let r = null, scene, cam, matV, matT;
 function setup() {
@@ -30,16 +31,17 @@ export function pic(kingdom, type, age, color, unit = false) {
 const MOOD = { mistik: [0xb98aff, 0x8a5aff], dragon: [0xffb04a, 0xff7a2a], golem: [0x5affc0, 0x2ac8a0] };
 let sr = null, live = [], raf = 0, last = 0, gone = 0; const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function scenery(kingdom, type, age, color) {
+  let tm = null;
   const s = new THREE.Scene(), [spark, rim] = MOOD[type], own = [], add = (g, m) => { own.push(g, m); const o = new THREE.Mesh(g, m); s.add(o); return o; }, lam = (o = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, ...o });
   s.add(new THREE.HemisphereLight(0xb8c4ff, 0x4a3a5a, 1.25)); for (const [c, i, x, y, z] of [[0xffe2b4, 2.5, -3, 5, 5], [rim, 3.2, 4, 3, -4], [0x7aa0ff, 1.6, -5, 4, -3]]) { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); s.add(l); }
   const g = new THREE.Group(); s.add(g); const put = (geo, m) => { own.push(geo, m); g.add(new THREE.Mesh(geo, m)); };
-  if (type === 'mistik') put(buildingGeometry(kingdom, type, age), lam()); else { const m = unitGeometry(kingdom, type, age), t = lam(); t.color.set(color); put(m.tint, t); put(m.fixed, lam()); }
+  if (type === 'mistik') put(buildingGeometry(kingdom, type, age), lam()); else { const m = unitGeometry(kingdom, type, age), t = type === 'dragon' ? walkMaterial() : lam(); tm = t; t.color.set(Array.isArray(color) ? color[0] : color); put(m.tint, t); put(m.fixed, type === 'dragon' ? walkMaterial() : lam()); }
   const box = new THREE.Box3().setFromObject(g), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), k = 1 / Math.max(size.x * 0.9, size.y, size.z * 0.8); g.scale.setScalar(k); g.position.set(-c.x * k, -box.min.y * k, -c.z * k); const turn = new THREE.Group(); s.add(turn); turn.add(g);
   // stone hex under it with a ring of light
   const st = add(new THREE.CylinderGeometry(0.78, 0.86, 0.1, 6), new THREE.MeshLambertMaterial({ color: 0x3a3350, flatShading: true })); st.position.y = -0.051; const ring = add(new THREE.TorusGeometry(0.72, 0.011, 4, 6), new THREE.MeshBasicMaterial({ color: spark })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.004; ring.rotation.z = st.rotation.y = 0; ring.rotation.z = Math.PI / 6; 
   const n = 34, pos = new Float32Array(n * 3), sp = Array.from({ length: n }, (_, i) => [Math.random() * 6.28, 0.35 + Math.random() * 0.65, Math.random(), 0.05 + Math.random() * 0.12]), pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const pm = new THREE.PointsMaterial({ color: spark, size: 0.03, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }); own.push(pg, pm); const pt = new THREE.Points(pg, pm); pt.frustumCulled = false; s.add(pt);
-  const cam = new THREE.PerspectiveCamera(26, 1, 0.05, 50);
-  return { s, cam, own, type, step(t) { turn.rotation.y = (type === 'golem' ? 0.35 : type === 'dragon' ? 0.6 : 0.4) + Math.sin(t * 0.5) * 0.5; turn.position.y = type === 'dragon' ? 0.05 + Math.sin(t * 1.6) * 0.035 : 0; if (type === 'golem') turn.scale.set(1, 1 + Math.sin(t * 1.4) * 0.012, 1); ring.material.color.setHex(spark).multiplyScalar(0.7 + 0.3 * Math.sin(t * 2)); sp.forEach(([a, r, h, v], i) => { const y = (h + t * v) % 1; pos[i * 3] = Math.cos(a + y * 1.5) * r; pos[i * 3 + 1] = y * 1.25; pos[i * 3 + 2] = Math.sin(a + y * 1.5) * r; }); pg.attributes.position.needsUpdate = true; } };
+  const cam = new THREE.PerspectiveCamera(26, 1, 0.05, 50), many = Array.isArray(color) && color.map(c => new THREE.Color(c));
+  return { s, cam, own, type, step(t) { clock.value = t % 3600; if (many) { const i = Math.floor(t / 2.2), u = Math.min(1, (t / 2.2 - i) * 5); tm.color.copy(many[i % many.length]).lerp(many[(i + 1) % many.length], u); } turn.rotation.y = (type === 'golem' ? 0.35 : type === 'dragon' ? 0.6 : 0.4) + Math.sin(t * 0.5) * 0.5; turn.position.y = 0; if (type !== 'mistik') turn.scale.set(1, 1 + Math.sin(t * 1.4) * 0.012, 1); ring.material.color.setHex(spark).multiplyScalar(0.7 + 0.3 * Math.sin(t * 2)); sp.forEach(([a, r, h, v], i) => { const y = (h + t * v) % 1; pos[i * 3] = Math.cos(a + y * 1.5) * r; pos[i * 3 + 1] = y * 1.25; pos[i * 3 + 2] = Math.sin(a + y * 1.5) * r; }); pg.attributes.position.needsUpdate = true; } };
 }
 // draw these canvases until they leave the page: [[canvas, kingdom, type, age, colour], ...]
 export function showLive(list) {
