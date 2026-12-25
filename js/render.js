@@ -260,7 +260,7 @@ export class Renderer {
     this.computeVision();
     this.layoutBuildings(); this.life.update(snap); this.clearLand();
     for (const e of snap.ev || []) this.onEvent(e);
-    if (first) { const ist = snap.b.find(b => b[1] === 'istana' && b[2] === this.meta.me); if (ist) this.focusHex(ist[3], window.innerWidth < window.innerHeight ? 11 : 7.5); }
+    if (first) { const ist = snap.b.find(b => b[1] === 'istana' && b[2] === this.meta.me); if (ist) this.focusHex(ist[3], window.innerWidth < window.innerHeight ? 11 : window.innerHeight <= 500 ? 9.5 : 7.5); }
   }
   computeVision() {
     const m = this.map, s = this.snap; const vis = new Uint8Array(m.n);

@@ -115,8 +115,6 @@ h1,h2,h3{margin:0}
 body.panel-open .tip{display:none!important}
 #buildBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;background:rgba(22,17,11,.92);border:1px solid #7dde6a;border-radius:10px;padding:5px 6px 5px 12px;font-size:12px;z-index:8;max-width:calc(100vw - 340px)}
 #buildBar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:900px){ #buildBar{bottom:auto;top:calc(46px + env(safe-area-inset-top));max-width:calc(100vw - 20px)} }
-@media (max-width:720px){ #buildBar{top:calc(86px + env(safe-area-inset-top))} }
 /* screens never cut their card on short phones */
 .screen{align-items:flex-start}
 .screen>.menu-card,.screen>.lobby-card{margin:auto}
@@ -259,8 +257,6 @@ body.panel-open #actions,body.panel-open #tools{display:none}
 @media (max-width:700px){#tools .tool{font-size:12px;padding:5px 7px}}
 /* messages, tips and the "tap here" bar never cover each other */
 @media (max-width:1100px){#toasts{top:calc(96px + env(safe-area-inset-top))}}
-@media (max-width:900px){#buildBar{top:calc(96px + env(safe-area-inset-top))}#buildBar:not(.hidden)~#toasts{top:calc(148px + env(safe-area-inset-top))}}
-@media (min-width:901px){#buildBar{bottom:calc(66px + var(--sB))}}
 .tip{left:50%;top:auto;transform:translateX(-50%);bottom:calc(10px + var(--sB));width:min(300px,calc(100vw - 372px));min-width:220px;z-index:6}
 #buildBar:not(.hidden)~.tip,body.sel .tip,body.panel-open .tip{display:none!important}
 /* phone held upright: map above the strip */
@@ -283,3 +279,41 @@ body.panel-open #actions,body.panel-open #tools{display:none}
 @media (max-width:800px) and (min-width:561px){.tip{bottom:calc(62px + var(--sB));left:auto;right:6px;transform:none}}
 .bar{position:relative}
 @media (max-width:560px){body.sel:not(.panel-open):has(#tExtra:not(.hidden)) #mapBox{bottom:calc(154px + var(--sB))}}
+
+/* placing a building: the bar with Cancel sits at the bottom right, in the place of the Build buttons, under the thumb */
+#buildBar{left:auto;transform:none;right:calc(var(--edge) + var(--sR));bottom:calc(var(--edge) + var(--sB));max-width:min(420px,calc(100vw - var(--map) - 40px - var(--sL) - var(--sR)))}
+#buildBar span{white-space:normal;line-height:1.25}
+#buildBar button{min-height:40px;padding:4px 16px;font-size:13px;flex:none}
+#hud:has(#buildBar:not(.hidden)) #actions{display:none}
+/* ===== phone held sideways: everything smaller, more map ===== */
+@media (max-height:500px) and (orientation:landscape){
+  :root{--map:80px;--edge:4px}
+  .top-left{top:calc(4px + env(safe-area-inset-top));left:calc(4px + env(safe-area-inset-left))}
+  .top-right{top:calc(4px + env(safe-area-inset-top));right:calc(4px + env(safe-area-inset-right));gap:4px}
+  .bottom-left{bottom:calc(4px + var(--sB));left:calc(4px + var(--sL))}.bottom-right{bottom:calc(4px + var(--sB));right:calc(4px + var(--sR))}
+  #resBar{padding:2px 4px;gap:5px;border-radius:8px}.res{gap:6px;font-size:10.5px}.res svg{width:12px;height:12px}
+  #resBar .age-chip{font-size:8.5px;letter-spacing:.02em;padding:2px 4px}#resBar .timer{font-size:10.5px;min-width:0}#resBar .fold{min-height:24px;min-width:18px}
+  .icon-btn{width:32px;height:32px;min-height:0;font-size:15px}
+  #banners.top-center,.unfold.top-center{top:calc(4px + env(safe-area-inset-top));right:calc(78px + env(safe-area-inset-right));max-width:calc(100vw - 420px)}
+  #banners{padding:1px 3px;gap:3px}#bannerList{overflow-x:auto;scrollbar-width:none}.banner{width:24px;height:28px;font-size:10px;flex:none}#banners .fold{min-height:24px;min-width:18px}
+  #mapBox{padding:3px}#mapBox .fold{top:2px;right:2px;min-height:22px;min-width:20px}
+  #panel,#tools{left:calc(var(--edge) + var(--map) + 14px + var(--sL))}
+  .act-row{gap:4px}#actions .act{min-height:36px;padding:4px 10px;font-size:12px}
+  #toasts{top:calc(44px + env(safe-area-inset-top))}
+  #sqInfo{padding:4px 8px;font-size:11px}#tools{gap:4px}#tools .tool{min-height:36px;font-size:11.5px;padding:4px 9px}
+  .bar{margin:0 34px 3px 0;padding:1px}.bar button{min-height:29px;padding:2px 8px;font-size:11px}.bar .ttl{font-size:12px;padding:5px 8px}.bar .note{padding:5px 8px;font-size:11px}.bar .note.auto{min-height:29px;padding:2px 8px}.bar .q button{min-height:23px}.bar>.cost{padding:5px 7px}
+  #panel .close{width:30px;height:31px}
+  .about{gap:4px;margin:0 0 3px}.use{font-size:11px;padding:3px 7px}.about .down{min-height:28px;padding:2px 8px;font-size:11px}
+  .cards{gap:4px;padding:1px}.cards .card{min-height:78px;padding:4px 5px}
+  .cards .card .t{font-size:11px}
+  .card.mini{display:grid;grid-template-columns:42px minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:5px;align-items:center;text-align:left}
+  .cards.build .card.mini{flex-basis:140px;grid-template-rows:32px 1fr auto}
+  .card.mini>img{width:42px;height:32px}.cards .card.mini .cost{grid-column:1/-1;justify-content:flex-start}
+  .cards.build .card .d{grid-column:1/-1;align-self:start;font-size:10px;line-height:1.15}.cards.build .card .why{grid-column:1/-1}
+  .cards .card.mini:not(.trade){flex-basis:128px}.cards.build .card.mini:not(.trade){flex-basis:140px}
+  .card.mini .lock{top:2px;right:3px;font-size:10px}
+  .card.trade{display:flex;min-width:0}.cards .card.trade{flex-basis:74px}
+  .cards .card.unit{flex-basis:132px;grid-template-columns:38px minmax(0,1fr)}.card.unit>img{width:38px;height:38px}.cards .card .btns button{min-height:28px;font-size:12px}
+  .cards .card.wide{flex-basis:148px}.card.wide .stepper button{min-height:29px}.wnum{font-size:18px;min-width:44px}.men i{transform:scale(.8)}
+  .tip{bottom:calc(46px + var(--sB));font-size:11.5px;padding:7px 9px}
+}
