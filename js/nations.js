@@ -1,7 +1,7 @@
 // The nations and the "choose your nation" screen. Open ones can be played now, the others are shown as a preview.
 import { T } from './lang.js';
 import { unitName, unitNote, KINGDOM_IDS, KINGDOMS, bldName, ageName } from './data.js';
-import { pic } from './pics.js';
+import { showLive } from './pics.js';
 import { play } from './audio.js';
 
 const P = p => T(p[0], p[1]), $ = id => document.getElementById(id);
@@ -78,12 +78,23 @@ const SIEGE = ['breaks down walls', 'meruntuhkan tembok'];
 const unitOf = (k, u) => typeof u === 'string' ? [unitName(k, u), unitNote(k, u) || (u === 'siege' ? P(SIEGE) : '')] : [P(u[0]), P(u[1])];
 
 // pictures from the real models: how the army changes, and what comes from the folklore. Only for nations that are made
-const AGES = () => [0, 1, 2, 3].map(ageName), shot = (k, u, a, unit) => `<img alt="" src="${pic(k, u, a, KINGDOMS[k].color, unit)}">`;
+const AGES = () => [0, 1, 2, 3].map(ageName);
 const PAINTED = ['melaka', 'ayutthaya', 'japan', 'majapahit', 'khmer', 'daiviet', 'ming', 'joseon', 'chola', 'mongol']; // assets/ages/*.webp: 4 ages across, foot soldier / archer / rider down
 const ROW = [['Foot soldiers', 'Askar darat'], ['Archers', 'Pemanah'], ['Riders', 'Berkuda'], ['Tank', 'Kereta kebal']];
 const painted = k => `<div class="neras art">${AGES().map(a => `<b>${a}</b>`).join('')}${['sword', 'archer', 'cavalry'].map((u, r) => [0, 1, 2, 3].map(a => { const n = isOpen(k) ? unitName(k, u, a) : P(ROW[r === 2 && a > 1 ? 3 : r]); return `<figure><i role="img" aria-label="${n}" style="background-image:url(assets/ages/${k}.webp);background-position:${a / 3 * 100}% ${r * 50}%"></i><figcaption>${n}</figcaption></figure>`; }).join('')).join('')}</div>`;
 const eras = k => `<h4>${T('Army through the ages', 'Tentera mengikut zaman')}</h4>${painted(k)}
-    <h4>${T('House and creatures of the folklore', 'Rumah dan makhluk mistik')}</h4><div class="neras three"><figure>${shot(k, 'mistik', 1)}<figcaption>${bldName(k, 'mistik')}</figcaption></figure>${['dragon', 'golem'].map(u => `<figure>${shot(k, u, 1, true)}<figcaption>${unitName(k, u, 1)}</figcaption></figure>`).join('')}</div>`;
+    <h4>${T('House and creatures of the folklore', 'Rumah dan makhluk mistik')}</h4><div class="nmyth">${['mistik', 'dragon', 'golem'].map(u => { const [tag, line, what, how] = MYTH[u]; return `<figure class="m-${u}"><canvas data-live="${u}" aria-hidden="true"></canvas><figcaption><small>${P(tag)}</small><b>${u === 'mistik' ? bldName(k, u) : unitName(k, u, 1)}</b><em>${P(LORE[k][u])}</em><span>${P(what)}${u === 'mistik' ? ` <b>${unitName(k, 'shaman')}</b> ${T('and', 'dan')} <b>${unitName(k, 'hero')}</b>.` : ''}</span><span class="how"><i>${P(line)}</i>${P(how)}</span></figcaption></figure>`; }).join('')}</div>`;
+// the folklore house and the two great creatures: tag, title of the last line, what it does, how to get it
+const MYTH = {
+  mistik: [['House', 'Rumah'], ['How to get it', 'Cara dapat'], ['Trains two special people:', 'Melatih dua orang istimewa:'], ['Reach the second age, then Build > Army.', 'Capai zaman kedua, kemudian Bina > Tentera.']],
+  dragon: [['Dragon', 'Naga'], ['How to get it', 'Cara dapat'], ['Breathes fire from far away. Only one at a time.', 'Menyembur api dari jauh. Seekor sahaja pada satu masa.'], ['Beat the guard of the Dragon lair on the map, then train it there.', 'Kalahkan pengawal Sarang Naga di peta, kemudian latih di sana.']],
+  golem: [['Giant', 'Gergasi'], ['How to get it', 'Cara dapat'], ['Hits buildings 3 times harder. Two at most.', 'Pukulan 3 kali lebih kuat pada bangunan. Paling banyak dua.'], ['Beat the guard of the Living stones on the map, then wake it there.', 'Kalahkan pengawal Batu Bernyawa di peta, kemudian bangunkan di sana.']],
+};
+const LORE = {
+  melaka: { mistik: ['A Toyol sleeps in the bottle.', 'Seekor Toyol tidur di dalam botol.'], dragon: ['The crowned guardian of the deep lake.', 'Penjaga bermahkota di tasik yang dalam.'], golem: ['Old rock of the jungle that woke up.', 'Batu tua di rimba yang terjaga.'] },
+  ayutthaya: { mistik: ['A Krasue waits in the golden cage.', 'Seekor Krasue menunggu di sangkar emas.'], dragon: ['Three heads, one river of fire.', 'Tiga kepala, satu sungai api.'], golem: ['The gate guardian with the golden club.', 'Penjaga gerbang dengan belantan emas.'] },
+  japan: { mistik: ['An Oni is locked in the sealed box.', 'Seekor Oni dikurung di dalam kotak azimat.'], dragon: ['It rides the storm and guards a pearl.', 'Ia menunggang ribut dan menjaga mutiara.'], golem: ['A clay warrior that never sleeps.', 'Pahlawan tanah liat yang tidak pernah tidur.'] },
+};
 
 let cur = 'melaka', pick = null, back = null, chosen = null, browse = false, seen = null;
 // o: now (the nation of this player), onPick(k), onBack(), browse (opened from the main menu)
@@ -100,6 +111,7 @@ export function draw() {
     <h4>${T('Folklore power', 'Kuasa mistik')}</h4><div class="nfolk">${[['s', 0, 1], ['g', 2, 4]].map(([c, a, d]) => { const f = FOLK[cur]; return `<figure class="${c}"><img alt="" loading="lazy" src="assets/nations/${cur}_${c}.webp"><figcaption><small>${c === 's' ? T('Shaman', 'Pawang') : T('Ghost', 'Hantu')}</small><b>${P(f[a])}</b>${c === 'g' ? `<em>${T('Steals ', 'Mencuri ')}${P(f[3])}</em>` : ''}<span>${P(f[d])}</span></figcaption></figure>`; }).join('')}</div>
     ${open ? eras(cur) : PAINTED.includes(cur) ? `<h4>${T('Army through the ages', 'Tentera mengikut zaman')}</h4>${painted(cur)}` : ''}
     <h4>${T('Special army', 'Tentera istimewa')}</h4><div class="nunits">${n.units.map((u, i) => { const [a, b] = unitOf(cur, u); return `<figure><img alt="" loading="lazy" src="assets/nations/${cur}_${i}.webp"><figcaption><b>${a}</b><small>${b}</small></figcaption></figure>`; }).join('')}</div>`;
+  const lv = [...D.querySelectorAll('[data-live]')]; showLive(lv.map(c => [c, cur, c.dataset.live, 1, KINGDOMS[cur].color]));
   if (seen !== cur) { D.scrollTop = 0; seen = cur; }
   const g = $('nGo'); g.classList.toggle('unlock', !open); g.textContent = !open ? T(`Unlock for ${PRICE}`, `Buka dengan ${PRICE}`) : browse ? T('Play this nation', 'Main negara ini') : cur === chosen ? T('Keep this nation', 'Kekalkan negara ini') : T('Choose this nation', 'Pilih negara ini');
   $('nNote').textContent = '';

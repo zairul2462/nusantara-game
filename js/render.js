@@ -15,7 +15,7 @@ const v3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quatern
 const BLD_ICON = { istana: '👑', rumah: '🏠', sawah: '🌾', jeti: '🐟', kayu: '🪓', emas: '🪙', besi: '⛏', pasar: '💰', kota: '🏰', pos: '🚩', balai: '📜', berek: '⚔', panah: '🏹', kandang: '🐎', pandai: '💣', pelabuhan: '⚓', menara: '👁', wonder: '⭐', pintu: '🚪', tiang: '🧿', mistik: '🔮' }; for (const k in LAIRS) BLD_ICON[k] = LAIRS[k].icon;
 const RES_ICON = { gold: '🪙', food: '🌾', wood: '🪵', iron: '⛏' };
 const MOONSKY = new THREE.Color(0x3a5488), def0 = isLair, SKY = [new THREE.Color(0xa9cfe0), new THREE.Color(0x141f3a)], SUN = [new THREE.Color(0xffefd0), new THREE.Color(0x8fb0ff)], AIR = [new THREE.Color(0xfff6e6), new THREE.Color(0x7f9ad8)];
-const TALL = { b_garuda: 1.85, b_laut: 1.55, b_ogre: 1.75, dragon: 1.25, golem: 0.98, ogre: 0.85, ponti: 0.8 };
+const TALL = { b_garuda: 1.85, b_laut: 1.55, b_ogre: 1.75, dragon: 1.62, golem: 1.15, ogre: 0.85, ponti: 0.8 };
 const CREATURE = { b_garuda: 2.3, b_laut: 2.1, b_ogre: 2.1, dragon: 1.5, golem: 1.5, ogre: 1.35, ponti: 1.3, tiger: 1.05 };
 export class Renderer {
   constructor(canvas, map, meta) {
