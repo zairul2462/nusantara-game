@@ -1,6 +1,6 @@
 // Host-side simulation. Runs only on the host (or in solo play). Clients get snapshots.
 import {
-  RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD, MIX, TEAM,
+  RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD, MIX, TEAM, LEAD,
   counterMult, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
   repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor, SEM, MAGIC, lootOf, LOOT_FROM, shieldOf, LAIRS, LAIR_IDS, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, isBoss, nightAt, RELIC_FX, TRADER,
 } from './data.js';
@@ -165,14 +165,16 @@ export class Sim {
   reach(s, t) { const st = this.stats(s.owner, t); let r = reachOf(st, t, this.players[s.owner].age); if (st.forestRange && (this.map.terrain[s.hex] === 'forest' || this.map.terrain[s.hex] === 'jungle')) r += st.forestRange; return r; }
   farOf(s) { return Math.max(...this.mixOf(s).map(([t]) => this.reach(s, t))); }
   // who gets hit: men in front cover the archers and cannons behind them
-  aimed(s) { const L = Object.entries(s.parts), front = L.some(([t]) => UNITS[t].range < 2); return L.map(([t, a]) => [t, a.hp * (front && UNITS[t].range >= 2 ? TEAM.back : 1)]); }
+  aimed(s) { const L = Object.entries(s.parts), front = L.some(([t]) => UNITS[t].range < 2); return L.map(([t, a]) => [t, t === 'hero' ? (a.hp > 0 ? this.stats(s.owner, t).hp * LEAD.hit * (this.relic && this.relic.own === s.owner ? RELIC_FX.def : 1) : 0) : a.hp * (front && UNITS[t].range >= 2 ? TEAM.back : 1)]); }
+  heroIn(s) { return s.type === 'hero' || !!(s.parts && s.parts.hero); }
+  heroFall(s, left) { this.ev('herodie', s.owner, s.hex, left ? 1 : 0); if (left) s.sad = this.t + LEAD.time; if (this.relic && this.relic.own === s.owner) { this.relic.own = -1; this.relic.hex = s.hex; this.ev('relicdrop', s.owner, s.hex); } }
   team(s) { if (!s.parts) return false; let f = 0, b = 0; for (const [t, n] of this.mixOf(s)) UNITS[t].range < 2 ? f += n * MIX[t] : b += n * MIX[t]; return f >= TEAM.need && b >= TEAM.need; }
   counter(cls, x) { if (!x.parts) return counterMult(cls, this.stats(x.owner, x.type).cls); let a = 0, b = 0; for (const [t, w] of this.aimed(x)) { a += w * counterMult(cls, UNITS[t].cls); b += w; } return b ? a / b : 1; }
   removeSquad(s, killed = true) {
     if (s.type === 'boat') { const on = this.cargo(s); for (const x of on) this.removeSquad(x, false); if (on.length && killed) this.ev('sunk', s.owner, s.hex, on.length); }
     this.squads.delete(s.id); for (const h of [s.hex, s.rsv]) if (h >= 0 && this.occ[h] === s.id) this.occ[h] = 0;
     if (killed) this.ev('sdie', s.hex, s.type, s.owner, s.id);
-    if (s.type === 'hero') { this.ev('herodie', s.owner); if (killed && this.relic && this.relic.own === s.owner) { this.relic.own = -1; this.relic.hex = s.hex; this.ev('relicdrop', s.owner, s.hex); } }
+    if (killed && this.heroIn(s)) this.heroFall(s, false);
   }
   passFor(s) {
     const m = this.map; const naval = !!this.stats(s.owner, s.type).naval;
@@ -453,7 +455,7 @@ export class Sim {
       if (u === 'siege' && p.research.mil < 2) return 'Needs Ketenteraan 2';
       if (st.minAge && p.age < st.minAge) return 'Needs next age';
       if (st.max) {
-        let have = 0; for (const s of this.squads.values()) if (s.owner === p.id && s.type === u) have++;
+        let have = 0; for (const s of this.squads.values()) if (s.owner === p.id && this.mixOf(s).some(x => x[0] === u)) have++;
         for (const x of this.buildings.values()) if (x.owner === p.id) for (const q of x.queue) if (q.u === u) have++;
         if (have >= st.max) return 'Only ' + st.max + ' at a time';
         if (n > 1) return 'One at a time';
@@ -783,15 +785,15 @@ export class Sim {
     const p = this.players[s.owner]; const st = this.stats(s.owner, s.type);
     let d = amount * 0.8 / AGE_UNIT_MULT[p.age] / (1 + 0.1 * p.research.mil) / FORM[s.form].def; // 0.8: fights last long enough to watch and to move in
     if (byCls === 'archer') for (const [t, n] of this.mixOf(s)) { const k = this.stats(s.owner, t).arrowDodge; if (k) d *= 1 - k * n / s.count; }
-    s.hitT = this.t; if (bySquad) s.hitBy = bySquad.id; if (s.type === 'hero' && this.relic && this.relic.own === s.owner) d *= RELIC_FX.def; if (s.boss && byOwner !== undefined) s.by[byOwner] = (s.by[byOwner] || 0) + Math.min(d, Math.max(0, s.hp));
+    s.hitT = this.t; if (bySquad) s.hitBy = bySquad.id; if (s.type === 'hero' && !s.parts && this.relic && this.relic.own === s.owner) d *= RELIC_FX.def; if (s.boss && byOwner !== undefined) s.by[byOwner] = (s.by[byOwner] || 0) + Math.min(d, Math.max(0, s.hp));
     if (s.ward > this.t) { const floor = Math.min(s.hp, Math.min(5, s.count) * this.fullHp(s) / s.count); s.hp = Math.max(floor, s.hp - d); } else s.hp -= d;
     this.countMen(s, st, byOwner, byCls);
   }
   countMen(s, st, byOwner, cls) {
     if (s.parts && s.hp > 0.001) { // share the loss: the kind this enemy is good against loses more
-      const P = s.parts, was = s.count; let loss = Object.values(P).reduce((a, x) => a + x.hp, 0) - s.hp;
+      const P = s.parts, was = s.count, led = !!P.hero; let loss = Object.values(P).reduce((a, x) => a + x.hp, 0) - s.hp;
       for (let k = 0; k < 6 && loss > 1e-6; k++) { const L = this.aimed(s).map(([t, w]) => [t, w * (cls ? counterMult(cls, UNITS[t].cls) : 1)]).filter(x => x[1] > 0), sum = L.reduce((a, x) => a + x[1], 0); if (!sum) break; let done = 0; for (const [t, w] of L) { const d = Math.min(P[t].hp, loss * w / sum); P[t].hp -= d; done += d; } loss -= done; }
-      for (const t in P) P[t].n = Math.min(P[t].n, Math.max(0, Math.ceil(P[t].hp / this.stats(s.owner, t).hp - 1e-6))); this.setParts(s, P); if (s.count < was) this.fallen(s.hex, was - s.count); if (s.count > 0) return;
+      for (const t in P) P[t].n = Math.min(P[t].n, Math.max(0, Math.ceil(P[t].hp / this.stats(s.owner, t).hp - 1e-6))); this.setParts(s, P); if (led && !this.heroIn(s)) this.heroFall(s, s.count > 0); if (s.count < was) this.fallen(s.hex, was - s.count); if (s.count > 0) return;
     }
     const p = this.players[s.owner], nc = s.boss ? (s.hp > 0 ? 1 : 0) : Math.max(0, Math.ceil(s.hp / st.hp - 1e-6));
     if (nc < s.count) { if (s.type !== 'ghost') this.fallen(s.hex, s.count - nc); s.count = nc; }
@@ -809,10 +811,10 @@ export class Sim {
     const p = this.players[s.owner]; const st = this.stats(s.owner, type);
     let a = n * st.atk * AGE_UNIT_MULT[p.age] * FORM[s.form].atk;
     if (p.kingdom === 'japan' && s.count <= 12 && st.maxSquad === undefined) a *= 1.15;
-    if (this.team(s)) a *= TEAM.atk; if (this.hasBuilt(s.owner, 'pandai')) a *= 1.1; if (s.type === 'hero' && this.relic && this.relic.own === s.owner) a *= RELIC_FX.atk;
+    if (this.team(s)) a *= TEAM.atk; if (this.hasBuilt(s.owner, 'pandai')) a *= 1.1; if (type === 'hero' && this.relic && this.relic.own === s.owner) a *= RELIC_FX.atk; if (s.parts && s.parts.hero) a *= LEAD.atk; if (s.sad > this.t) a *= LEAD.sad;
     // auras
     for (const j of this.map.within(s.hex, 1)) {
-      const o = this.occ[j]; if (!o || o === s.id) continue; const x = this.squads.get(o); if (!x || x.type !== 'hero' || x.hex !== j) continue;
+      const o = this.occ[j]; if (!o || o === s.id) continue; const x = this.squads.get(o); if (!x || !this.heroIn(x) || x.hex !== j) continue;
       const hs = this.stats(x.owner, 'hero');
       if (x.owner === s.owner && hs.aura) a *= 1 + hs.aura;
       if (this.enemies(x.owner, s.owner) && hs.fear) a *= 1 - hs.fear;
@@ -1028,7 +1030,7 @@ export class Sim {
       bs: Object.keys(this.boss).map(k => [k, this.boss[k].id, this.boss[k].id || !this.boss[k].next ? -1 : Math.max(0, Math.ceil(this.boss[k].next - this.t))]),
       st: this.strikes.map(x => [x.k, x.by, x.to, x.hex, r1(x.t - this.t)]), rl: this.relic ? [this.relic.hex, this.relic.own] : 0,
       tr: this.trader ? [this.trader.hex, this.trader.u, this.trader.n, this.trader.gold, this.trader.t, this.trader.end, this.trader.path, this.trader.by] : 0,
-      fx: [...this.squads.values()].map(s => [s.id, (s.poi > this.t ? 1 : 0) + (s.ward > this.t ? 2 : 0) + (s.ice > this.t ? 4 : 0) + (this.t - (s.busy ?? -9) < 1 ? 8 : 0) + (s.type === 'hero' && this.relic && this.relic.own === s.owner ? 16 : 0)]).filter(a => a[1]),
+      fx: [...this.squads.values()].map(s => [s.id, (s.poi > this.t ? 1 : 0) + (s.ward > this.t ? 2 : 0) + (s.ice > this.t ? 4 : 0) + (this.t - (s.busy ?? -9) < 1 ? 8 : 0) + (this.heroIn(s) && this.relic && this.relic.own === s.owner ? 16 : 0) + (s.sad > this.t ? 32 : 0)]).filter(a => a[1]),
       mx: [...this.squads.values()].filter(s => s.parts).map(s => [s.id, this.mixOf(s)]),
       pd: [...this.buildings.values()].filter(b => b.paid && this.oddPrice(b)).map(b => [b.id, b.paid]),
       ev: key === 'net' ? this.netEvents : this.events,

@@ -106,6 +106,12 @@ const TROPHY = {
 };
 export const trophyModel = k => { const b = new Kit(29); b.box(0x8e887c, 0, 0, 0, 0.17, 0.045, 0.13, { tx: 0.9, tz: 0.9 }); b.box(0x4d3222, 0, 0.045, 0, 0.11, 0.075, 0.08); b.box(GOLD, 0, 0.066, 0.041, 0.07, 0.03, 0.006); TROPHY[k](b); return b.geometry(); };
 
+// the war flag of a hero who leads an army: pole and gold are fixed, the cloth takes the colour of the player
+export function leadModel() {
+  const f = new Kit(41), t = new Kit(43, true); f.cyl(0x4d3222, 0, 0, 0, 0.007, 0.5, 5); f.cone(GOLD, 0, 0.5, 0, 0.014, 0.045, 5); f.beam(0x4d3222, [0, 0.485, 0], [0.13, 0.485, 0], 0.008);
+  const Y = [0.48, 0.41, 0.34, 0.27], Z = [0, 0.012, -0.008, 0.01]; for (let i = 0; i < 3; i++) t.quad(V(0.008, Y[i + 1], Z[i + 1]), V(0.125, Y[i + 1], Z[i + 1]), V(0.125, Y[i], Z[i]), V(0.008, Y[i], Z[i]), 0xffffff, 0.95, 1.05); t.tri(V(0.008, 0.27, 0.01), V(0.066, 0.215, 0), V(0.125, 0.27, 0.01), 0xffffff, 1); f.lathe(GOLD, 0.066, 0.375, 0.0, [[0.022, 0], [0.022, 0.006]], 8); return { fixed: f.geometry(), tint: t.geometry() };
+}
+
 // ---------- the trader's junk and the hidden weapon ----------
 export function traderModel() {
   const b = new Kit(31); b.boat(0, 0, 0, 1.25, 0, { c: 0x8a4a2a, trim: 0xd8a83a }); b.box(0x7a3a24, 0, 0.12, -0.24, 0.16, 0.12, 0.16); b.roof({ x: 0, y: 0.24, z: -0.24, len: 0.22, dep: 0.24, h: 0.09, mat: 'tile', ry: PI / 2 });

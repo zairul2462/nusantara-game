@@ -374,3 +374,4 @@ body.panel-open #actions,body.panel-open #tools{display:none}
 #splitKinds label{display:grid;grid-template-columns:minmax(96px,1.1fr) 2fr 46px;gap:8px;align-items:center;margin:4px 0;font-size:13px}#splitKinds input{width:100%;min-width:0;min-height:32px}#splitKinds output{text-align:right;font-variant-numeric:tabular-nums}
 #splitDlg{width:min(360px,94vw);box-sizing:border-box}
 @media (max-width:560px){#splitDlg{padding:12px 10px}#splitKinds label{grid-template-columns:128px 1fr 40px;font-size:12px}#sqInfo{gap:6px;padding:5px 7px;font-size:11px}#sqInfo .kinds{gap:4px}#sqInfo i{min-width:24px;width:24px}}
+#sqInfo .team.low{color:#ff8a7a}

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildingGeometry, unitGeometry, decoGeometry } from './models.js';
 import { MIX, MIX_ICON, BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MAGIC, LAIRS, isLair, reachOf, BOSSES, BOSS_IDS, isBoss, nightAt } from './data.js';
-import { homeModel, trophyModel, traderModel, relicModel } from './bosses.js';
+import { leadModel, homeModel, trophyModel, traderModel, relicModel } from './bosses.js';
 import { Life } from './life.js';
 import { climb } from './hex.js';
 import { walkMaterial, walkMesh, moveList, gaitOf, stride } from './walk.js';
@@ -382,7 +382,7 @@ export class Renderer {
     const at = (hex) => { const [x, z] = m.world(hex); return new THREE.Vector3(x, Math.max(m.height[hex], 0) + 0.2, z); };
     if (k === 'arrow') { this.hurt(e[2]); if (this.seen(e[1]) || this.seen(e[2])) this.volley(e); }
     else if (k === 'clash') { this.hurt(e[2]); const st = this.sqState.get(e[4]); if (st) st.hit = this.time; if (this.seen(e[1])) { const a = at(e[1]), b = at(e[2]); a.lerp(b, 0.5); for (let i = 0; i < 3; i++) this.puff(a.x + (Math.random() - 0.5) * 0.7, a.y - 0.14, a.z + (Math.random() - 0.5) * 0.7, 0xcdb98a, 0.05, 0.45); } }
-    else if (k === 'sdie') { const st = this.sqState.get(e[4]); if (st) { this.fall(st, 0); this.sqState.delete(e[4]); } if (st && e[2] === 'boat' || e[2] === 'ship') this.spawnPuff(at(e[1]), 0xbfe4f0, 0.5, 1); }
+    else if (k === 'sdie') { const st = this.sqState.get(e[4]); if (st) { for (const f of st.fig) this.fall(st, f); this.sqState.delete(e[4]); } if (st && e[2] === 'boat' || e[2] === 'ship') this.spawnPuff(at(e[1]), 0xbfe4f0, 0.5, 1); }
     else if (k === 'bdie' && this.seen(e[1])) { const p = at(e[1]); for (let i = 0; i < 14; i++) this.puff(p.x + (Math.random() - 0.5) * 1.1, p.y + Math.random() * 0.5 - 0.1, p.z + (Math.random() - 0.5) * 1.1, i % 3 ? 0x8d8375 : 0x5c5650, 0.16 + Math.random() * 0.16, 1.3 + Math.random()); }
     else if (k === 'built' && this.seen(e[1])) this.spawnPuff(at(e[1]), 0xd8c8a0, 0.35, 0.7);
     else if (k === 'age') { const ist = this.snap.b.find(b => b[1] === 'istana' && b[2] === e[1]); if (ist && this.seen(ist[3])) this.spawnPuff(at(ist[3]), 0xffd24a, 1.2, 1.4); }
@@ -475,7 +475,7 @@ export class Renderer {
     const s = this.snap; if (!s) return;
     const m = this.map; const groups = new Map();
     const alive = new Set();
-    this.mix = new Map(s.mx || []); this.drawnSquads = []; const onHex = new Map(), work = []; for (const q of s.s) if (q[8] !== 'in') { onHex.set(q[3], q[0]); }
+    this.leads = []; this.mix = new Map(s.mx || []); this.drawnSquads = []; const onHex = new Map(), work = []; for (const q of s.s) if (q[8] !== 'in') { onHex.set(q[3], q[0]); }
     for (const q of s.s) {
       const [id, owner, type, hex, next, prog, count, hpPct, ck, form, fhex] = q;
       if (ck === 'in') continue; const visible = this.allies.has(owner) || (this.seen(hex) && !this.ninjaHidden(q));
@@ -499,7 +499,7 @@ export class Renderer {
       const slots = MX ? this.rows(KN, form) : nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => type === 'siege' || naval || type === 'cavalry' || type === 'tiger' || type === 'ponti' ? [a * 1.75, b * (tank ? 2.2 : 1.9)] : [a * 1.02, b * 1.02]);
       const cos = Math.cos(st.face), sin = Math.sin(st.face);
       const fighting = fhex >= 0, moving = next >= 0, close1 = t => fighting && !moving && reachOf(unitStats(pk.kingdom, t), t, age) < 2, scOf = type => CREATURE[type] || (type === 'mecha' || type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : type === 'wagon' ? 1.15 : type === 'shaman' ? 1.3 : type === 'ghost' ? (pk.kingdom === 'japan' ? 1.15 : 1.4) : 1);
-      const Q = []; for (const [t, n] of KN) { const k = pk.kingdom + '|' + t + '|' + age, sc = scOf(t); if (!groups.has(k)) groups.set(k, []); const o = { type: t, tank: tankOf(t), key: k, sc, US: sc * this.US, G: gaitOf(pk.kingdom, t, age), melee: close1(t), cls: UNITS[t].cls, big: ['cavalry', 'golem', 'ogre', 'tiger', 'hero', 'mecha'].includes(t) ? 0.1 : 0 }; for (let i = 0; i < n; i++) Q.push(o); }
+      const Q = []; for (const [t, n] of KN) { const k = pk.kingdom + '|' + t + '|' + age, sc = scOf(t) * (t === 'hero' && KN.length > 1 ? 1.25 : 1); if (!groups.has(k)) groups.set(k, []); const o = { type: t, tank: tankOf(t), key: k, sc, US: sc * this.US, G: gaitOf(pk.kingdom, t, age), melee: close1(t), cls: UNITS[t].cls, big: ['cavalry', 'golem', 'ogre', 'tiger', 'hero', 'mecha'].includes(t) ? 0.1 : 0 }; for (let i = 0; i < n; i++) Q.push(o); }
       const melee = Q.some(o => o.melee); Object.assign(st, { key, owner, boat: naval });
       // men who fell since the last picture
       const hurt = fighting || this.hurtAt && this.time - Math.max(this.hurtAt.get(hex) ?? -9, this.hurtAt.get(next) ?? -9) < 1.5; { const have = new Map(); for (const f of st.fig) { if (!have.has(f.key)) have.set(f.key, []); have.get(f.key).push(f); } st.fig = Q.map(o => { const f = have.get(o.key)?.shift() || {}; f.key = o.key; f.sc = o.sc; f.cls = o.cls; return f; }); if (hurt) for (const l of have.values()) for (const f of l) this.fall(st, f); }
@@ -519,7 +519,7 @@ export class Renderer {
         if (isBoss(type)) { const u = this.time - st.shot; F.wp = ((F.wp || 0) + dt * (type === 'b_garuda' ? 0.8 : 0.42)) % 1; F.wu = 0.6; F.wa = u < 0.6 ? -Math.sin(u / 0.6 * Math.PI) : 0.85; pitch = 0; fwd = 0; }
         const air = type === 'scout' && age >= 2; let bob = air ? 0.28 + Math.sin(this.time * 1.6 + id) * 0.05 : !G && !naval ? Math.sin(this.time * 2.2 + i) * 0.008 : 0;
         F.y = nFig > 1 && !naval && (slope || melee || run) ? Math.max(this.floor(wx, wz), st.y < -0.05 || this.dry(m.pick(wx, wz)) ? -9 : -0.05) : st.y;
-        list.push([wx + Math.sin(face) * fwd, F.y + bob + (naval ? Math.sin(this.time * 2 + i) * 0.01 : 0), wz + Math.cos(face) * fwd, face, owner, sc, pitch, 0, F.wp || 0, F.wu || 0.6, F.wa > 0.02 ? F.wa : -hit, F.wd || 0]);
+        if (type === 'hero' && nFig > 1) this.leads.push([wx, F.y, wz, face, owner]); list.push([wx + Math.sin(face) * fwd, F.y + bob + (naval ? Math.sin(this.time * 2 + i) * 0.01 : 0), wz + Math.cos(face) * fwd, face, owner, sc, pitch, 0, F.wp || 0, F.wu || 0.6, F.wa > 0.02 ? F.wa : -hit, F.wd || 0]);
       }); });
       const D = { q, x: st.x, y: st.y, z: st.z }; this.drawnSquads.push(D); // the number floats above the men, also when they run forward
       if (melee) work.push(() => { const L = st.fig; if (!L.length) return; let x = 0, z = 0; for (const f of L) { x += f.x; z += f.z; } D.lx = x / L.length * 0.8 + st.x * 0.2; D.lz = z / L.length * 0.8 + st.z * 0.2; });
@@ -538,6 +538,7 @@ export class Renderer {
       list.forEach(([x, y, z, face, owner, sc, pitch, roll, wp = 0, wu = 0.6, wa = 0, wd = 0], j) => { const A = g.w.array, o = j * 4; A[o] = wp; A[o + 1] = wu; A[o + 2] = wa; A[o + 3] = wd; q4.setFromAxisAngle(yAxis, face + (roll || 0)); if (pitch) q4.multiply(q5.setFromAxisAngle(xAxis, pitch)); const us = sc * this.US; m4.compose(v3.set(x, y, z), q4, s3.set(us, us, us)); g.t.setMatrixAt(j, m4); g.f.setMatrixAt(j, m4); g.t.setColorAt(j, this.pcol[owner]); });
       g.t.count = list.length; g.f.count = list.length; g.w.needsUpdate = g.t.instanceMatrix.needsUpdate = g.f.instanceMatrix.needsUpdate = true; if (g.t.instanceColor) g.t.instanceColor.needsUpdate = true;
     }
+    this.leads.slice(0, 40).forEach(([x, y, z, face, o], j) => { m4.compose(v3.set(x - Math.sin(face) * 0.07 + Math.cos(face) * 0.05, y, z - Math.cos(face) * 0.07 - Math.sin(face) * 0.05), q4.setFromAxisAngle(yAxis, Math.sin(this.time * 1.4 + j) * 0.18), s3.setScalar(this.US)); this.leadPole.setMatrixAt(j, m4); this.leadFlag.setMatrixAt(j, m4); this.leadFlag.setColorAt(j, this.pcol[o]); }); for (const g of [this.leadPole, this.leadFlag]) { g.count = Math.min(40, this.leads.length); g.instanceMatrix.needsUpdate = true; if (g.instanceColor) g.instanceColor.needsUpdate = true; } // the hero carries the flag of the kingdom
     // selection rings
     let k = 0;
     for (const d of this.drawnSquads) if (this.selected.has(d.q[0]) && k < 64) { m4.makeTranslation(d.x, d.y + 0.03, d.z); this.selMesh.setMatrixAt(k++, m4); }
@@ -577,6 +578,7 @@ export class Renderer {
     const m = this.map; this.homes = {}; const one = (g, x, y, z) => { const o = new THREE.Mesh(g, this.matV); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; this.scene.add(o); return o; };
     for (const k in m.sites) { const h = m.sites[k], [x, z] = m.world(h); this.homes[k] = one(homeModel(k), x, k === 'laut' ? -0.12 : m.height[h], z); this.homes[k].visible = false; if (k === 'ogre') this.waterMat.userData.hole.value.set(x, z, 3.95); }
     this.ship = one(traderModel(), 0, 0, 0); this.ship.visible = false; this.blade = one(relicModel(), 0, 0, 0); this.blade.scale.setScalar(1.5); this.blade.visible = false;
+    { const L = leadModel(); this.leadPole = this.inst(L.fixed, this.matV, 40); this.leadFlag = this.inst(L.tint, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 40); this.leadPole.castShadow = this.leadFlag.castShadow = true; }
     this.trophy = BOSS_IDS.map(k => { const g = this.inst(trophyModel(k), this.matV, 24); g.castShadow = true; return g; });
     // warm light in every house at night
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,214,130,1)'); gr.addColorStop(0.35, 'rgba(255,170,70,.42)'); gr.addColorStop(1, 'rgba(255,140,40,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
@@ -672,7 +674,7 @@ export class Renderer {
       const q = d.q; const [sx, sy, sz] = proj(d.lx ?? d.x, d.y + (TALL[q[2]] ? TALL[q[2]] : q[2] === 'mecha' ? 1.05 : q[2] === 'ghost' ? (this.meta.players[q[1]].kingdom === 'melaka' ? 0.5 : 0.85) : q[2] === 'shaman' ? 0.72 : q[2] === 'scout' ? 0.85 : 0.52), d.lz ?? d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
       const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + BOAT_CAP : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : q[2] === 'shaman' ? '🔮' : q[2] === 'ghost' ? '👻 ' + q[6] : q[2] === 'dragon' ? '🐉' : q[2] === 'golem' ? '🗿' : q[2] === 'ogre' ? '👹' : isBoss(q[2]) ? BOSSES[UNITS[q[2]].boss].icon : (this.dist < 17 && this.mix && this.mix.has(q[0]) ? this.mix.get(q[0]).map(x => MIX_ICON[x[0]]).join('') + ' ' : '') + q[6];
       if (isBoss(q[2])) { ctx.save(); ctx.font = '22px system-ui, "Segoe UI Emoji", sans-serif'; ctx.fillText(txt, sx, sy - 16); ctx.restore(); ctx.fillStyle = '#160c08'; ctx.fillRect(sx - 41, sy - 3, 82, 9); ctx.fillStyle = q[7] > 50 ? '#e8483a' : q[7] > 25 ? '#f08a24' : '#ffd84a'; ctx.fillRect(sx - 39.5, sy - 1.5, 79 * q[7] / 100, 6); continue; }
-      const fl = this.fxOf.get(q[0]) || 0, g = groupOf ? groupOf(q[0]) : 0, mark = (fl & 1 ? '☠' : '') + (fl & 2 ? '🛡' : '') + (fl & 4 ? '❄' : '') + (fl & 16 ? '✨' : '') + (fl & 8 ? RES_ICON[unitStats(this.meta.players[q[1]].kingdom, 'ghost').steal] || '💰' : '');
+      const fl = this.fxOf.get(q[0]) || 0, g = groupOf ? groupOf(q[0]) : 0, mark = (fl & 1 ? '☠' : '') + (fl & 2 ? '🛡' : '') + (fl & 4 ? '❄' : '') + (fl & 16 ? '✨' : '') + (fl & 32 ? '😨' : '') + (fl & 8 ? RES_ICON[unitStats(this.meta.players[q[1]].kingdom, 'ghost').steal] || '💰' : '');
       const w = Math.max(18, ctx.measureText(txt).width + 8) + (g ? 12 : 0);
       ctx.fillStyle = 'rgba(20,16,12,0.78)'; roundRect(ctx, sx - w / 2, sy - 8, w, 16, 8); ctx.fill();
       ctx.fillStyle = col; roundRect(ctx, sx - w / 2, sy - 8, 5, 16, 3); ctx.fill();

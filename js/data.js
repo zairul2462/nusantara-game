@@ -66,9 +66,10 @@ export const UNITS = {
 };
 export const MAX_SQUAD = 50; // men on one tile
 // soldiers who can march together in one army, and how much room one takes. From the front row to the back row
-export const MIX = { spear: 1, sword: 1, pirate: 1, tiger: 2, cavalry: 1, archer: 1, siege: 5 };
+export const MIX = { hero: 1, spear: 1, sword: 1, pirate: 1, tiger: 2, cavalry: 1, archer: 1, siege: 5 };
 export const TEAM = { back: 0.25, atk: 1.2, need: 5 }; // men behind a front row are hit much less; at least 5 in front and 5 behind: +20% attack
-export const MIX_ICON = { spear: '🔱', sword: '⚔️', pirate: '🏴‍☠️', tiger: '🐅', cavalry: '🐎', archer: '🏹', siege: '💣' };
+export const LEAD = { atk: 1.25, sad: 0.8, time: 20, hit: 1.7 }; // a hero in front makes the army braver; when the hero falls it loses heart for a while
+export const MIX_ICON = { hero: '⭐', spear: '🔱', sword: '⚔️', pirate: '🏴‍☠️', tiger: '🐅', cavalry: '🐎', archer: '🏹', siege: '💣' };
 export const BOAT_CAP = 4;
 export const SQUAD_TYPES = ['sword', 'spear', 'archer', 'cavalry', 'siege', 'ship', 'scout', 'hero', 'mecha', 'boat', 'wagon', 'shaman', 'ghost', 'pirate', 'ponti', 'dragon', 'golem', 'tiger'];
 
