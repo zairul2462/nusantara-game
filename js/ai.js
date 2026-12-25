@@ -115,7 +115,7 @@ class AI {
     if (this.mine('tiang').length < p.age && p.res.wood > 200 && !this.underConstruction('tiang')) this.build('tiang');
     if (!sh) return;
     if (p.sem >= M.cost && p.cool <= sim.t) for (const j of m.within(sh.hex, SEM.reach)) { const s = sim.squads.get(sim.occ[j]); if (!s || s.hex !== j) continue; if (M.foe ? sim.enemies(s.owner, this.pid) && s.count >= 3 && !sim.hiddenTo(s, this.pid) : s.owner === this.pid && s.count >= 4 && s.fight) { this.cmd({ type: 'power', hex: j }); break; } }
-    if (threat || p.sem < M.ghost + 10 || sim.ghostsOf(this.pid) >= SEM.most || Math.random() > 0.12 * this.L.army) return; // now and then a thief
+    if (threat || !sim.isMoon() && p.sem < M.ghost + 10 || sim.ghostsOf(this.pid) >= SEM.most || Math.random() > (sim.isMoon() ? 0.4 : 0.12) * this.L.army) return; // now and then a thief
     const want = LOOT_FROM[unitStats(p.kingdom, 'ghost').steal], list = [...sim.buildings.values()].filter(b => sim.enemies(b.owner, this.pid) && b.built >= 1 && b.n === undefined && !isLair(b.type)).sort((a, b) => want.includes(b.type) - want.includes(a.type) || m.dist(a.hex, home.hex) - m.dist(b.hex, home.hex));
     for (const b of list.slice(0, 12)) { const h = m.within(b.hex, 2).find(i => sim.canSummon(p, i) === true); if (h !== undefined) { this.cmd({ type: 'summon', hex: h }); return; } }
   }
@@ -172,7 +172,7 @@ class AI {
   }
   enemiesInLand() {
     const sim = this.sim; const list = [];
-    for (const s of sim.squads.values()) if (sim.enemies(s.owner, this.pid) && sim.hexOwner[s.hex] === this.pid && !sim.hiddenTo(s, this.pid)) list.push(s);
+    for (const s of sim.squads.values()) if (sim.enemies(s.owner, this.pid) && sim.hexOwner[s.hex] === this.pid && !sim.hiddenTo(s, this.pid) && sim.spots(s, this.pid)) list.push(s);
     return list.length ? list : null;
   }
   manageArmy(threat) {
@@ -227,7 +227,7 @@ class AI {
       const b = sim.lairs.filter(b => sim.enemies(b.owner, this.pid) && m.comp[b.hex] === m.comp[home.hex] && m.dist(b.hex, home.hex) <= 16).sort((x, y) => m.dist(x.hex, home.hex) - m.dist(y.hex, home.hex))[0];
       if (b) { const men = army.filter(s => !s.in && s.type !== 'siege').sort((x, y) => y.count - x.count).slice(0, 4); this.hunt = { id: b.id, ids: new Set(men.map(s => s.id)), n: men.reduce((a, s) => a + s.count, 0), end: sim.t + 100 }; this.cmd({ type: 'order', sq: men.map(s => s.id), hex: b.hex }); return; }
     }
-    const need = L.attackAt * (1 + this.wave * 0.25);
+    const need = L.attackAt * (1 + this.wave * 0.25) * (L.mix && sim.isNight() ? 0.8 : 1); // the better ones like to come in the dark
     if (sim.t > L.firstAttack && soldiers >= Math.min(need, 160)) {
       const tgt = this.pickTarget(home.hex); if (!tgt) return;
       let send = army.filter(s => !s.in);

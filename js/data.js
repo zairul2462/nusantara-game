@@ -87,7 +87,7 @@ export function counterMult(a, d = '') {
 // ---------- buildings ----------
 // on: allowed terrain. slots: max Rakyat. prod: per Rakyat per second.
 export const BUILDINGS = {
-  istana:   { name: 'Istana', en: 'Palace', hp: 1500, cost: {}, time: 0, slots: 0, pop: 10, sight: 3, shoot: { range: 1, dps: 5 }, on: ['plains'], start: true, city: true },
+  istana:   { name: 'Istana', en: 'Palace', hp: 1500, cost: {}, time: 0, slots: 0, pop: 10, sight: 3, shoot: { range: 1, dps: 5 }, light: 3, on: ['plains'], start: true, city: true },
   rumah:    { name: 'Rumah', en: 'House', hp: 200, cost: { wood: 40 }, time: 8, pop: 8, on: ['plains', 'hills'] },
   sawah:    { name: 'Sawah', en: 'Rice field', hp: 150, cost: { wood: 40 }, time: 10, slots: 5, prod: { food: 0.6 }, on: ['plains'] },
   jeti:     { name: 'Jeti Nelayan', en: 'Fishing pier', hp: 150, cost: { wood: 50 }, time: 10, slots: 3, prod: { food: 0.65 }, on: ['plains', 'hills'], coast: true },
@@ -95,14 +95,14 @@ export const BUILDINGS = {
   emas:     { name: 'Lombong Emas', en: 'Gold mine', hp: 250, cost: { wood: 80 }, time: 14, slots: 4, prod: { gold: 0.35 }, on: ['hills'], deposit: 'gold' },
   besi:     { name: 'Lombong Besi', en: 'Iron mine', hp: 250, cost: { wood: 80, gold: 20 }, time: 14, slots: 4, prod: { iron: 0.3 }, on: ['hills'], deposit: 'iron', req: { trade: 1 } },
   pasar:    { name: 'Pasar', en: 'Market', hp: 300, cost: { wood: 100, gold: 30 }, time: 16, passive: { gold: 0.5 }, on: ['plains', 'hills'], req: { trade: 1 } },
-  kota:     { name: 'Kota', en: 'Town', hp: 800, cost: { food: 100, wood: 150, gold: 50 }, time: 25, pop: 5, sight: 3, shoot: { range: 1, dps: 3 }, on: ['plains', 'hills'], req: { civic: 1 }, city: true },
+  kota:     { name: 'Kota', en: 'Town', hp: 800, cost: { food: 100, wood: 150, gold: 50 }, time: 25, pop: 5, sight: 3, shoot: { range: 1, dps: 3 }, light: 3, on: ['plains', 'hills'], req: { civic: 1 }, city: true },
   balai:    { name: 'Balai Ilmu', en: 'Hall of learning', hp: 400, cost: { wood: 100, gold: 40 }, time: 15, on: ['plains', 'hills'], max: 1 },
   berek:    { name: 'Berek', en: 'Barracks', hp: 400, cost: { wood: 80 }, time: 14, on: ['plains', 'hills'] },
   panah:    { name: 'Rumah Panah', en: 'Archery range', hp: 350, cost: { wood: 80, food: 20 }, time: 14, on: ['plains', 'hills'] },
   kandang:  { name: 'Kandang', en: 'Stable', hp: 400, cost: { wood: 100, gold: 40 }, time: 16, on: ['plains', 'hills'], req: { mil: 1 } },
   pandai:   { name: 'Bengkel Kepung', en: 'Siege workshop', hp: 450, cost: { wood: 120, gold: 60 }, time: 18, on: ['plains', 'hills'], req: { mil: 2 } },
   pelabuhan:{ name: 'Pelabuhan', en: 'Dock', hp: 450, cost: { wood: 120 }, time: 16, slots: 3, prod: { food: 0.5 }, on: ['plains', 'hills'], coast: true, req: { sci: 1 } },
-  menara:   { name: 'Menara', en: 'Watchtower', hp: 400, cost: { wood: 60, gold: 20 }, time: 12, sight: 4, shoot: { range: 2, dps: 3 }, on: ['plains', 'hills'], req: { sci: 1 } },
+  menara:   { name: 'Menara', en: 'Watchtower', hp: 400, cost: { wood: 60, gold: 20 }, time: 12, sight: 4, light: 4, shoot: { range: 2, dps: 3 }, on: ['plains', 'hills'], req: { sci: 1 } },
   kubu:     { name: 'Kubu', en: 'Wall', hp: 300, cost: { wood: 10 }, time: 5, on: ['plains', 'hills', 'jungle', 'forest'], wall: true },
   pintu:    { name: 'Pintu Kota', en: 'Town gate', hp: 500, from: 'kubu', cost: { gold: 40 }, time: 8, on: ['plains', 'hills', 'jungle', 'forest'], wall: true, gate: true },
   mistik:   { name: 'Rumah Mistik', en: 'Folklore house', hp: 450, cost: { wood: 120, gold: 50 }, time: 16, sight: 3, on: ['plains', 'hills'], minAge: 1, max: 1 },
@@ -114,7 +114,7 @@ export const BUILDINGS = {
   l_rimau:  { name: 'Gua Harimau Jadian', en: 'Weretiger cave', lair: true, hp: 100, cost: {}, time: 1, on: [], passive: { food: 1.0 } },
   l_emas:   { name: 'Harta Gergasi', en: 'Giant\'s treasure', lair: true, hp: 100, cost: {}, time: 1, on: [], passive: { gold: 2.0 } },
   l_bunian: { name: 'Kampung Bunian', en: 'Hidden village', lair: true, hp: 100, cost: {}, time: 1, on: [], boon: 0.1 },
-  tiang:    { name: 'Tiang Penangkal', en: 'Ward post', hp: 250, cost: { wood: 60, gold: 25 }, time: 8, sight: 2, on: ['plains', 'hills'], minAge: 1, ward: 2 },
+  tiang:    { name: 'Tiang Penangkal', en: 'Ward post', hp: 250, cost: { wood: 60, gold: 25 }, time: 8, sight: 2, on: ['plains', 'hills'], minAge: 1, ward: 2, light: 3 },
   wonder:   { name: 'Keajaiban Agung', en: 'Wonder', hp: 3000, cost: { food: 800, wood: 800, gold: 950, iron: 280 }, time: 90, pop: 20, on: ['plains'], req: { sci: 2 }, minAge: 2, max: 1 },
 };
 // what each building does: [English, Malay], and where it goes when the place is special
@@ -134,10 +134,10 @@ const BLD_USE = {
   kandang: ['Trains cavalry, your fast riders.', 'Latih askar berkuda yang laju.'],
   pandai: ['Heavy army: siege weapons and giant robot. All attack +10%.', 'Tentera berat: jentera kepung dan robot gergasi. Serangan +10%.'],
   pelabuhan: ['Builds boats and warships. Also catches fish.', 'Bina bot dan kapal perang. Juga tangkap ikan.'],
-  menara: ['Sees far and shoots enemies.', 'Nampak jauh dan memanah musuh.'],
+  menara: ['Sees far and shoots enemies. Its torches light up the land at night.', 'Nampak jauh dan memanah musuh. Obornya menerangi tanah pada waktu malam.'],
   kubu: ['Keeps enemies out. Tap a wall to make a gate.', 'Halang musuh. Tekan tembok untuk jadikan pintu.'],
   pintu: ['Your army walks through. Enemies must break it.', 'Tentera anda boleh lalu. Musuh perlu memecahkannya.'],
-  tiang: ['Ghosts cannot appear within 2 tiles. Shows hidden ghosts and hurts them.', 'Hantu tidak boleh muncul dalam 2 petak. Nampakkan hantu halimunan dan mencederakannya.'],
+  tiang: ['Ghosts cannot appear within 2 tiles. Shows hidden ghosts and hurts them. Gives light at night.', 'Hantu tidak boleh muncul dalam 2 petak. Nampakkan hantu halimunan dan mencederakannya. Beri cahaya pada waktu malam.'],
   mistik: ['Home of the shaman and the hero. Zoom in and look inside!', 'Rumah pawang dan wira. Zum dekat dan lihat isinya!'],
   l_lanun: ['Makes gold and trains pirates.', 'Hasilkan emas dan latih lanun.'],
   l_pokok: ['Gives Spirit and calls Pontianak, who fly over walls.', 'Beri Semangat dan panggil Pontianak yang terbang melepasi tembok.'],
@@ -260,6 +260,13 @@ export const isBoss = u => !!(UNITS[u] && UNITS[u].boss);
 // ---------- night, hidden weapon, trader ----------
 const DAY = 200, NIGHT = 100;
 export function nightAt(t) { const u = t % (DAY + NIGHT); return u < DAY ? 0 : Math.max(0, Math.min(1, (u - DAY) / 10, (DAY + NIGHT - u) / 10)); } // 0 day .. 1 night
+export const isDark = t => nightAt(t) > 0.5, nightNo = t => Math.floor(t / (DAY + NIGHT)); // nightNo: 0 for the first night
+// how far somebody sees: one tile less in the dark, but buildings with torches (light) keep their circle
+export const sightOf = (d, dark) => dark ? d.light || Math.max(1, (d.sight || 2) - 1) : d.sight || 2;
+// who is stronger in the dark. all: every soldier of that nation
+export const NIGHT_FX = { ghost: { atk: 1.3, def: 0.7, spd: 1.2 }, ponti: { atk: 1.3, def: 0.7, spd: 1.2 }, japan: { hero: { atk: 1.4, def: 0.8, spd: 1.15 } }, daiviet: { all: { atk: 1.15, def: 1, spd: 1 } } };
+export const nightFx = (kingdom, type) => NIGHT_FX[type] || (NIGHT_FX[kingdom] || {})[type] || (NIGHT_FX[kingdom] || {}).all || null;
+export const MOON = { warn: 30, wait: 4 }; // one full moon in a match: ghosts cost no Spirit. wait: seconds between two free calls
 const RELIC = { melaka: ['Taming Sari keris', 'Keris Taming Sari'], ayutthaya: ['Sword of Naresuan', 'Pedang Naresuan'], japan: ['Muramasa blade', 'Pedang Muramasa'] };
 export const relicName = k => P(RELIC[k] || RELIC.melaka), RELIC_FX = { atk: 1.6, def: 0.6 };
 export const TRADER = { first: 240, stay: 90, again: 210, offers: [['tiger', 6, 260], ['ponti', 3, 280], ['pirate', 14, 240], ['golem', 1, 420], ['dragon', 1, 600]] };

@@ -1,7 +1,7 @@
 // three.js view of the match: terrain, fog, borders, buildings, squads, labels, effects.
 import * as THREE from 'three';
 import { buildingGeometry, unitGeometry, decoGeometry } from './models.js';
-import { MIX, MIX_ICON, BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MAGIC, LAIRS, isLair, reachOf, BOSSES, BOSS_IDS, isBoss, nightAt } from './data.js';
+import { MIX, MIX_ICON, BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MAGIC, LAIRS, isLair, reachOf, BOSSES, BOSS_IDS, isBoss, nightAt, isDark, sightOf } from './data.js';
 import { leadModel, homeModel, trophyModel, traderModel, relicModel } from './bosses.js';
 import { Life } from './life.js';
 import { climb } from './hex.js';
@@ -14,7 +14,7 @@ const v3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quatern
 
 const BLD_ICON = { istana: '👑', rumah: '🏠', sawah: '🌾', jeti: '🐟', kayu: '🪓', emas: '🪙', besi: '⛏', pasar: '💰', kota: '🏰', balai: '📜', berek: '⚔', panah: '🏹', kandang: '🐎', pandai: '💣', pelabuhan: '⚓', menara: '👁', wonder: '⭐', pintu: '🚪', tiang: '🧿', mistik: '🔮' }; for (const k in LAIRS) BLD_ICON[k] = LAIRS[k].icon;
 const RES_ICON = { gold: '🪙', food: '🌾', wood: '🪵', iron: '⛏' };
-const def0 = isLair, SKY = [new THREE.Color(0xa9cfe0), new THREE.Color(0x141f3a)], SUN = [new THREE.Color(0xffefd0), new THREE.Color(0x8fb0ff)], AIR = [new THREE.Color(0xfff6e6), new THREE.Color(0x7f9ad8)];
+const MOONSKY = new THREE.Color(0x3a5488), def0 = isLair, SKY = [new THREE.Color(0xa9cfe0), new THREE.Color(0x141f3a)], SUN = [new THREE.Color(0xffefd0), new THREE.Color(0x8fb0ff)], AIR = [new THREE.Color(0xfff6e6), new THREE.Color(0x7f9ad8)];
 const TALL = { b_garuda: 1.85, b_laut: 1.55, b_ogre: 1.75, dragon: 1.25, golem: 0.98, ogre: 0.85, ponti: 0.8 };
 const CREATURE = { b_garuda: 2.3, b_laut: 2.1, b_ogre: 2.1, dragon: 1.5, golem: 1.5, ogre: 1.35, ponti: 1.3, tiger: 1.05 };
 export class Renderer {
@@ -287,10 +287,10 @@ export class Renderer {
     if (first) { const ist = snap.b.find(b => b[1] === 'istana' && b[2] === this.meta.me); if (ist) this.focusHex(ist[3], window.innerWidth < window.innerHeight ? 11 : window.innerHeight <= 500 ? 9.5 : 7.5); }
   }
   computeVision() {
-    const m = this.map, s = this.snap; const vis = new Uint8Array(m.n);
+    const m = this.map, s = this.snap; const vis = new Uint8Array(m.n), dark = this.nightOn && isDark(s.t);
     const sightBonus = (pid) => { const p = s.p[pid]; return p && p[7][3] >= 3 ? 1 : 0; };
-    for (const b of s.b) if (this.allies.has(b[2])) { const r = (BUILDINGS[b[1]].sight || 2) + sightBonus(b[2]); for (const j of m.within(b[3], r)) vis[j] = 1; }
-    for (const q of s.s) if (this.allies.has(q[1])) { const r = (UNITS[q[2]].sight || 2) + sightBonus(q[1]); for (const j of m.within(q[3], r)) vis[j] = 1; }
+    for (const b of s.b) if (this.allies.has(b[2])) { const r = sightOf(BUILDINGS[b[1]], dark && b[5] >= 100) + sightBonus(b[2]); for (const j of m.within(b[3], r)) vis[j] = 1; }
+    for (const q of s.s) if (this.allies.has(q[1])) { const r = sightOf(UNITS[q[2]], dark) + sightBonus(q[1]); for (const j of m.within(q[3], r)) vis[j] = 1; }
     for (const [h, until] of this.reveal) { if (this.time > until) { this.reveal.delete(h); continue; } for (const j of m.within(h, 3)) vis[j] = 1; } // look at the place a power hits
     let changed = false;
     for (let i = 0; i < m.n; i++) { if (vis[i] !== this.visible[i]) changed = true; if (vis[i] && !this.explored[i]) { this.explored[i] = 1; changed = true; } }
@@ -583,6 +583,8 @@ export class Renderer {
     // warm light in every house at night
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,214,130,1)'); gr.addColorStop(0.35, 'rgba(255,170,70,.42)'); gr.addColorStop(1, 'rgba(255,140,40,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(900), 3)); g.setDrawRange(0, 0); this.lamps = new THREE.Points(g, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: 1.5, transparent: true, opacity: 0, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending })); this.lamps.frustumCulled = false; this.lamps.visible = false; this.scene.add(this.lamps);
+    // the circle of torch light around palaces, towns, watchtowers and ward posts
+    { const [ax, az] = m.world(0), [bx, bz] = m.world(m.nb(0)[0]); this.tileW = Math.hypot(ax - bx, az - bz); const pg = new THREE.PlaneGeometry(2, 2); pg.rotateX(-Math.PI / 2); this.torch = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: this.lamps.material.map, color: 0xffa850, transparent: true, opacity: 0, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false }), 120); this.torch.count = 0; this.torch.frustumCulled = false; this.torch.renderOrder = 1; this.torch.visible = false; this.scene.add(this.torch); }
     // meteor and storm
     this.rockM = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: 0xff7a1a })); this.rockM.visible = false; this.scene.add(this.rockM);
     this.storm = new THREE.Group(); for (let i = 0; i < 11; i++) { const r = 0.1 + i * i * 0.0125, o = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.09, r, 0.42, 14, 1, true), new THREE.MeshLambertMaterial({ color: i % 2 ? 0xb8c4cc : 0x8794a0, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, flatShading: true })); o.position.y = 0.16 + i * 0.33; this.storm.add(o); } this.storm.visible = false; this.scene.add(this.storm);
@@ -590,14 +592,15 @@ export class Renderer {
   }
   // called when the list of buildings changes: lamps and trophies
   layWorld() {
-    const A = this.lamps.geometry.attributes.position; let n = 0; const count = this.trophy.map(() => 0);
+    const A = this.lamps.geometry.attributes.position; let n = 0, tn = 0; const count = this.trophy.map(() => 0);
     for (const b of this.snap.b) { const p = this.place.get(b[0]); if (!p || b[5] < 100 || b[10] !== undefined) continue; if (n < 300 && b[1] !== 'sawah') A.setXYZ(n++, p.x, p.y + Math.min(0.5, p.top * 0.45), p.z);
+      const L = BUILDINGS[b[1]].light; if (L && tn < 120) { const w = (L + 0.6) * this.tileW * 1.25; m4.compose(v3.set(p.x, p.y + 0.06, p.z), q4.identity(), s3.set(w, 1, w)); this.torch.setMatrixAt(tn++, m4); }
       const T = b[1] === 'istana' && this.snap.p[b[2]] && this.snap.p[b[2]][18]; if (!T) continue; let q = 0; T.forEach((v, i) => { for (let j = 0; j < Math.min(3, v); j++, q++) if (count[i] < 24) { m4.compose(v3.set(p.x - 0.52 + (q % 5) * 0.26, p.y, p.z + 0.78 - Math.floor(q / 5) * 0.2), q4.identity(), s3.set(0.95, 0.95, 0.95)); this.trophy[i].setMatrixAt(count[i]++, m4); } }); }
-    A.needsUpdate = true; this.lamps.geometry.setDrawRange(0, n); this.trophy.forEach((g, i) => { g.count = count[i]; g.instanceMatrix.needsUpdate = true; });
+    this.torch.count = tn; this.torch.instanceMatrix.needsUpdate = true; A.needsUpdate = true; this.lamps.geometry.setDrawRange(0, n); this.trophy.forEach((g, i) => { g.count = count[i]; g.instanceMatrix.needsUpdate = true; });
   }
   stepWorld(dt, now) {
-    const s = this.snap, m = this.map; if (!s) return; const T = s.t + Math.min(1, (now - this.snapT) / 1000), k = this.nightOn ? nightAt(T) : 0;
-    if (Math.abs(k - this.dark) > 0.003 || k !== this.dark && (k === 0 || k === 1)) { this.dark = k; this.scene.background.lerpColors(SKY[0], SKY[1], k); this.scene.fog.color.copy(this.scene.background); this.sun.color.lerpColors(SUN[0], SUN[1], k); this.sun.intensity = 1.9 - k * 1.1; this.hemi.color.lerpColors(AIR[0], AIR[1], k); this.hemi.intensity = 1.5 - k * 0.45; this.lamps.material.opacity = k * 0.62; this.lamps.visible = k > 0.02; }
+    const s = this.snap, m = this.map; if (!s) return; const T = s.t + Math.min(1, (now - this.snapT) / 1000), k = this.nightOn ? nightAt(T) : 0; this.moon = this.moon || 0; const mo = this.moon + Math.max(-dt * 0.4, Math.min(dt * 0.4, (s.mn ? 1 : 0) - this.moon)), moved = mo !== this.moon; this.moon = mo;
+    if (moved || Math.abs(k - this.dark) > 0.003 || k !== this.dark && (k === 0 || k === 1)) { this.dark = k; this.scene.background.lerpColors(SKY[0], SKY[1], k).lerp(MOONSKY, mo * k); this.scene.fog.color.copy(this.scene.background); this.sun.color.lerpColors(SUN[0], SUN[1], k); this.sun.intensity = 1.9 - k * 1.1 + mo * k * 0.75; this.hemi.color.lerpColors(AIR[0], AIR[1], k); this.hemi.intensity = 1.5 - k * 0.45; this.lamps.material.opacity = k * 0.62; this.lamps.visible = k > 0.02; this.torch.material.opacity = k * 0.45; this.torch.visible = k > 0.02; }
     const tr = s.tr; this.ship.visible = !!tr; if (tr) { // sails in from the edge of the map, waits, and leaves the same way
       const P = tr[6], n = P.length - 1, u = Math.max(0, Math.min(n, (T - tr[4]) * 0.9, (tr[5] - T) * 0.9)), i = Math.min(n - 1, Math.floor(u)), away = (tr[5] - T) * 0.9 < n; if (n > 0) { const [a, b] = m.world(P[i]), [c, d] = m.world(P[i + 1]), f = u - i, w = away ? -1 : 1; this.ship.position.set(a + (c - a) * f, -0.1 + Math.sin(this.time * 1.6) * 0.02, b + (d - b) * f); const g = Math.atan2((c - a) * w, (d - b) * w); let df = g - this.ship.rotation.y; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; this.ship.rotation.y += df * Math.min(1, dt * 2); this.ship.rotation.z = Math.sin(this.time * 1.3) * 0.04; } else { const [a, b] = m.world(P[0]); this.ship.position.set(a, -0.1, b); }
       this.ship.visible = this.meta.spectate || !!this.explored[m.pick(this.ship.position.x, this.ship.position.z)]; }
