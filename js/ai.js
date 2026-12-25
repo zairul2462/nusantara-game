@@ -1,5 +1,5 @@
 // AI kingdoms. Run inside the host simulation and act only through sim.command().
-import { BUILDINGS, RESEARCH_IDS, AGE_UP, MAX_SQUAD, UNITS, BOAT_CAP, MAGIC, SEM, unitStats, LOOT_FROM, LAIRS, isLair, TRAINS, BOSS_IDS } from './data.js';
+import { BUILDINGS, RESEARCH_IDS, AGE_UP, UNITS, BOAT_CAP, MAGIC, SEM, unitStats, LOOT_FROM, LAIRS, isLair, TRAINS, BOSS_IDS } from './data.js';
 
 const LEVELS = {
   easy:   { think: 3.0, rakyat: [14, 20, 26, 30], attackAt: 45, firstAttack: 600, army: 0.55, mix: false },
@@ -145,12 +145,12 @@ class AI {
     if (!threat && sim.t < 900 && resLv < (p.age + 1) * 2 && res.gold < 250) return;
     if (Math.random() > L.army) return;
     this.dbgTrain = (this.dbgTrain || 0) + 1;
-    const counts = {}; for (const s of this.squads()) counts[s.type] = (counts[s.type] || 0) + s.count;
+    const counts = {}; for (const s of this.squads()) for (const [t, n] of sim.mixOf(s)) counts[t] = (counts[t] || 0) + n;
     const mix = [['sword', 0.3, 'berek'], ['spear', 0.22, 'berek'], ['archer', 0.3, 'panah'], ['cavalry', 0.18, 'kandang']];
     let tot = 1; for (const [t] of mix) tot += counts[t] || 0;
     // counter the enemy's main class (normal / hard)
     if (L.mix) {
-      const ec = {}; for (const s of sim.squads.values()) if (sim.enemies(s.owner, this.pid) && s.owner !== sim.wild) ec[s.type] = (ec[s.type] || 0) + s.count;
+      const ec = {}; for (const s of sim.squads.values()) if (sim.enemies(s.owner, this.pid) && s.owner !== sim.wild) for (const [t, n] of sim.mixOf(s)) ec[t] = (ec[t] || 0) + n;
       const top = Object.keys(ec).sort((a, b) => ec[b] - ec[a])[0];
       const cnt = { cavalry: 'spear', archer: 'cavalry', spear: 'archer', sword: 'archer' }[top];
       if (cnt) for (const row of mix) if (row[0] === cnt) row[1] += 0.2;
@@ -183,7 +183,8 @@ class AI {
     const idleHome = army.filter(s => s.cmd.k === 'idle' && !s.path.length && m.dist(s.hex, home.hex) <= 4);
     for (const s of idleHome) {
       if (s.count >= 15) continue;
-      const mate = idleHome.find(o => o !== s && o.type === s.type && o.count + s.count <= MAX_SQUAD && o.id < s.id && m.dist(o.hex, s.hex) <= 3);
+      const fits = o => sim.canJoin(s, o) && sim.roomIn(o) + sim.roomIn(s) <= sim.capOf(o) && o.id < s.id && m.dist(o.hex, s.hex) <= 3, slow = o => sim.mixOf(o).some(x => x[0] === 'siege');
+      const mate = idleHome.find(o => fits(o) && o.type === s.type) || L.mix && s.count <= 10 && !slow(s) && idleHome.find(o => fits(o) && !slow(o)); // the clever ones also mix what is left of small squads
       if (mate) { this.cmd({ type: 'order', sq: [s.id], hex: mate.hex }); break; }
     }
     // defend

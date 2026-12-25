@@ -1,7 +1,7 @@
 // three.js view of the match: terrain, fog, borders, buildings, squads, labels, effects.
 import * as THREE from 'three';
 import { buildingGeometry, unitGeometry, decoGeometry } from './models.js';
-import { BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MAGIC, LAIRS, isLair, reachOf, BOSSES, BOSS_IDS, isBoss, nightAt } from './data.js';
+import { MIX, MIX_ICON, BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MAGIC, LAIRS, isLair, reachOf, BOSSES, BOSS_IDS, isBoss, nightAt } from './data.js';
 import { homeModel, trophyModel, traderModel, relicModel } from './bosses.js';
 import { Life } from './life.js';
 import { climb } from './hex.js';
@@ -404,7 +404,7 @@ export class Renderer {
   // every archer lets go of an arrow; the cannon fires a ball. They fly to the spot the simulation aimed at.
   volley(e) {
     const [, from, , owner, sid, cls, fly, tx, tz] = e, m = this.map, age = this.snap.p[owner] ? this.snap.p[owner][2] : 0, st = this.sqState.get(sid), [hx, hz] = m.world(from), base = Math.max(m.height[from], 0), boss = isBoss(cls), big = cls === 'siege' || cls === 'ship' || cls === 'mecha' || boss;
-    if (st) st.shot = this.time; let src = st && st.fig.length ? st.fig.map(f => [f.x, (f.y || base) + 0.14, f.z]) : [[hx, base + (cls === 'tower' ? 1.05 : 0.2), hz]]; if (!st && cls === 'tower') src = [0, 1, 2].map(i => [hx + (i - 1) * 0.08, base + 1.05, hz]);
+    if (st) st.shot = this.time; let src = st && st.fig.length ? (st.fig.some(f => f.cls === cls) ? st.fig.filter(f => f.cls === cls) : st.fig).map(f => [f.x, (f.y || base) + 0.14, f.z]) : [[hx, base + (cls === 'tower' ? 1.05 : 0.2), hz]]; if (!st && cls === 'tower') src = [0, 1, 2].map(i => [hx + (i - 1) * 0.08, base + 1.05, hz]);
     if (boss) src = src.flatMap(([x, y, z]) => [-0.25, 0, 0.25].map(o => [x + o, Math.max(m.height[from], -0.1) + 1.2, z + 0.2]));
     const n = cls === 'dragon' || cls === 'cavalry' ? 9 : big ? Math.min(3, src.length) : Math.min(14, src.length), kind = big ? 'ball' : cls === 'shaman' || cls === 'dragon' ? 'ray' : age >= 3 ? 'ray' : age === 2 ? 'bullet' : 'arrow', d = Math.hypot(tx - hx, tz - hz);
     for (let i = 0; i < n; i++) {
@@ -414,7 +414,7 @@ export class Renderer {
     }
   }
   // soldiers who are hit fall over and lie there for a moment
-  fall(st, keep) { while (st.fig.length > keep) { const f = st.fig.pop(); if (this.dead.length < 140 && f.x !== undefined && !st.boat) this.dead.push({ key: st.key, x: f.x, y: f.y, z: f.z, face: f.face, owner: st.owner, sc: st.sc, t: 0, side: Math.random() < 0.5 ? -1 : 1 }); } }
+  fall(st, f) { if (this.dead.length < 140 && f.x !== undefined && f.key && !st.boat) this.dead.push({ key: f.key, x: f.x, y: f.y, z: f.z, face: f.face, owner: st.owner, sc: f.sc, t: 0, side: Math.random() < 0.5 ? -1 : 1 }); }
   // everything in the air, smoke and dust
   stepBattle(dt) {
     let a = 0, b = 0, k = 0; const next = [];
@@ -460,16 +460,22 @@ export class Renderer {
   }
   formation(n, form) {
     const out = [];
-    if (form === 'line') { const per = Math.ceil(n / 2); for (let i = 0; i < n; i++) out.push([(i % per - (per - 1) / 2) * 0.17, (Math.floor(i / per) - 0.5) * 0.2]); }
+    if (form === 'line') { const ranks = n > 14 ? 3 : 2, per = Math.ceil(n / ranks); for (let i = 0; i < n; i++) out.push([(i % per - (per - 1) / 2) * 0.17, (Math.floor(i / per) - (ranks - 1) / 2) * 0.2]); }
+    else if (form === 'square' && n > 14) { const o = Math.ceil(n * 0.64); for (let i = 0; i < n; i++) { const w = i < o, a = (w ? i / o : (i - o) / (n - o)) * Math.PI * 2, q = w ? 0.48 : 0.25; out.push([Math.cos(a) * q, Math.sin(a) * q]); } }
     else if (form === 'square') { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push([Math.cos(a) * 0.32, Math.sin(a) * 0.32]); } }
     else { const side = Math.ceil(Math.sqrt(n)); for (let i = 0; i < n; i++) out.push([(i % side - (side - 1) / 2) * 0.2, (Math.floor(i / side) - (Math.ceil(n / side) - 1) / 2) * 0.2]); }
     return out;
+  }
+  // a mixed army: every kind has its own rows, the ones who fight close stand in front. K = [[type, figures]] from front to back
+  rows(K, form) {
+    const L = []; for (const [t, n] of K) { const big = t === 'siege' || t === 'cavalry' || t === 'tiger', gx = big ? 0.32 : 0.19, gz = big ? 0.34 : 0.2, per = Math.max(1, Math.floor((form === 'line' ? 1.45 : form === 'square' ? 0.85 : 1.1) / gx)); for (let a = 0; a < n; a += per) L.push([Math.min(per, n - a), gx, gz]); }
+    const deep = L.reduce((a, x) => a + x[2], 0), sq = Math.min(1, 1.45 / deep), out = []; let z = deep / 2; for (const [n, gx, gz] of L) { z -= gz / 2; for (let i = 0; i < n; i++) out.push([(i - (n - 1) / 2) * gx, z * sq]); z -= gz / 2; } return out;
   }
   layoutSquads(dt, now) {
     const s = this.snap; if (!s) return;
     const m = this.map; const groups = new Map();
     const alive = new Set();
-    this.drawnSquads = []; const onHex = new Map(), work = []; for (const q of s.s) if (q[8] !== 'in') { onHex.set(q[3], q[0]); }
+    this.mix = new Map(s.mx || []); this.drawnSquads = []; const onHex = new Map(), work = []; for (const q of s.s) if (q[8] !== 'in') { onHex.set(q[3], q[0]); }
     for (const q of s.s) {
       const [id, owner, type, hex, next, prog, count, hpPct, ck, form, fhex] = q;
       if (ck === 'in') continue; const visible = this.allies.has(owner) || (this.seen(hex) && !this.ninjaHidden(q));
@@ -488,19 +494,19 @@ export class Renderer {
       const pk = this.meta.players[owner]; const age = s.p[owner] ? s.p[owner][2] : 0;
       const key = pk.kingdom + '|' + type + '|' + age;
       const naval = type === 'ship' || type === 'boat', tank = type === 'cavalry' && age >= 2;
-      const nFig = type === 'ghost' ? count : type === 'shaman' || type === 'hero' || type === 'mecha' || type === 'boat' || type === 'wagon' || type === 'dragon' || type === 'golem' || type === 'ogre' || isBoss(type) ? 1 : type === 'ponti' ? count : type === 'tiger' ? Math.min(6, count) : tank ? Math.min(5, Math.ceil(count / 5)) : (type === 'siege' || naval) ? count : Math.min(13, Math.max(1, Math.ceil(count / 2)));
-      const slots = nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => type === 'siege' || naval || type === 'cavalry' || type === 'tiger' || type === 'ponti' ? [a * 1.75, b * (tank ? 2.2 : 1.9)] : [a * 1.02, b * 1.02]);
-      if (!groups.has(key)) groups.set(key, []);
+      const tankOf = t => t === 'cavalry' && age >= 2, figs = (type, count, tank = tankOf(type)) => type === 'ghost' ? count : type === 'shaman' || type === 'hero' || type === 'mecha' || type === 'boat' || type === 'wagon' || type === 'dragon' || type === 'golem' || type === 'ogre' || isBoss(type) ? 1 : type === 'ponti' ? count : type === 'tiger' ? Math.min(10, Math.ceil(count * (count > 6 ? 0.45 : 1))) : tank ? Math.min(8, Math.ceil(count / 5)) : (type === 'siege' || naval) ? count : Math.min(type === 'cavalry' ? 16 : 25, Math.max(1, Math.ceil(count / 2)));
+      const MX = this.mix.get(id), KN = (MX || [[type, count]]).map(([t, n]) => [t, figs(t, n)]), nFig = KN.reduce((a, x) => a + x[1], 0);
+      const slots = MX ? this.rows(KN, form) : nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => type === 'siege' || naval || type === 'cavalry' || type === 'tiger' || type === 'ponti' ? [a * 1.75, b * (tank ? 2.2 : 1.9)] : [a * 1.02, b * 1.02]);
       const cos = Math.cos(st.face), sin = Math.sin(st.face);
-      const fighting = fhex >= 0, moving = next >= 0, melee = fighting && !moving && reachOf(unitStats(pk.kingdom, type), type, age) < 2, sc = CREATURE[type] || (type === 'mecha' || type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : type === 'wagon' ? 1.15 : type === 'shaman' ? 1.3 : type === 'ghost' ? (pk.kingdom === 'japan' ? 1.15 : 1.4) : 1);
-      Object.assign(st, { key, owner, sc, boat: naval }); const G = gaitOf(pk.kingdom, type, age), US = sc * this.US;
+      const fighting = fhex >= 0, moving = next >= 0, close1 = t => fighting && !moving && reachOf(unitStats(pk.kingdom, t), t, age) < 2, scOf = type => CREATURE[type] || (type === 'mecha' || type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : type === 'wagon' ? 1.15 : type === 'shaman' ? 1.3 : type === 'ghost' ? (pk.kingdom === 'japan' ? 1.15 : 1.4) : 1);
+      const Q = []; for (const [t, n] of KN) { const k = pk.kingdom + '|' + t + '|' + age, sc = scOf(t); if (!groups.has(k)) groups.set(k, []); const o = { type: t, tank: tankOf(t), key: k, sc, US: sc * this.US, G: gaitOf(pk.kingdom, t, age), melee: close1(t), cls: UNITS[t].cls, big: ['cavalry', 'golem', 'ogre', 'tiger', 'hero', 'mecha'].includes(t) ? 0.1 : 0 }; for (let i = 0; i < n; i++) Q.push(o); }
+      const melee = Q.some(o => o.melee); Object.assign(st, { key, owner, boat: naval });
       // men who fell since the last picture
-      const hurt = fighting || this.hurtAt && this.time - Math.max(this.hurtAt.get(hex) ?? -9, this.hurtAt.get(next) ?? -9) < 1.5; if (st.fig.length > nFig) { if (hurt) this.fall(st, nFig); else st.fig.length = nFig; } while (st.fig.length < nFig) st.fig.push({});
-      const foeId = onHex.get(fhex), foe = melee && foeId ? this.sqState.get(foeId) : null, ex = fhex >= 0 ? m.world(fhex) : null, big = type === 'cavalry' || type === 'golem' || type === 'ogre' || type === 'tiger' || type === 'hero' || type === 'mecha' ? 0.1 : 0;
+      const hurt = fighting || this.hurtAt && this.time - Math.max(this.hurtAt.get(hex) ?? -9, this.hurtAt.get(next) ?? -9) < 1.5; { const have = new Map(); for (const f of st.fig) { if (!have.has(f.key)) have.set(f.key, []); have.get(f.key).push(f); } st.fig = Q.map(o => { const f = have.get(o.key)?.shift() || {}; f.key = o.key; f.sc = o.sc; f.cls = o.cls; return f; }); if (hurt) for (const l of have.values()) for (const f of l) this.fall(st, f); }
+      const foeId = onHex.get(fhex), foe = melee && foeId ? this.sqState.get(foeId) : null, ex = fhex >= 0 ? m.world(fhex) : null;
       work.push(() => {
-      const list = groups.get(key);
       slots.forEach(([ox, oz], i) => {
-        const F = st.fig[i]; let wx = st.x + ox * cos + oz * sin, wz = st.z - ox * sin + oz * cos, face = st.face, pitch = 0, close = false;
+        const F = st.fig[i], { type, sc, US, G, melee, big } = Q[i], list = groups.get(Q[i].key); let wx = st.x + ox * cos + oz * sin, wz = st.z - ox * sin + oz * cos, face = st.face, pitch = 0, close = false;
         if (F.x === undefined || Math.hypot(F.x - st.x, F.z - st.z) > 3) { F.x = wx; F.z = wz; F.face = face; F.ph = Math.random(); }
         if (melee && ex) { // run up to a man of the other side and fight him
           let gx, gz, gap; const B = foe && foe.key.includes('|b_'), E = foe && foe.fig.length && foe.fig[i % foe.fig.length]; if (B) { const a = Math.atan2(st.x - ex[0], st.z - ex[1]) + ((i + 0.5) / nFig - 0.5) * 1.5, r = (foe.key.includes('laut') ? 0.98 : 0.74) + (i % 3) * 0.17; gx = ex[0] + Math.sin(a) * r; gz = ex[1] + Math.cos(a) * r; gap = 0.02; } else if (E && E.x !== undefined) { const side = Math.floor(i / foe.fig.length) * 0.9 * (i % 2 ? 1 : -1); gx = E.x + Math.cos(face) * side * 0.16; gz = E.z - Math.sin(face) * side * 0.16; gap = 0.16 + big; } else { const a = face + Math.PI + ((i + 0.5) / nFig - 0.5) * 2.4, wall = this.walls.get(m.edge(hex, fhex)); if (wall) { const e = this.edgeAt(hex, fhex), c = ((i % 7) + 0.5) / 7 - 0.5; gx = e.x + e.ux * c * 0.9; gz = e.z + e.uz * c * 0.9; gap = 0.14 + Math.floor(i / 7) * 0.15 + big; } else { gx = ex[0] + Math.sin(a) * 0.58; gz = ex[1] + Math.cos(a) * 0.58; gap = 0.08 + big; } }
@@ -664,7 +670,7 @@ export class Renderer {
     if (this.gain) { this.gain = this.gain.filter(g => this.time - g.t < 1.6); for (const g of this.gain) { const [wx, wz] = m2.world(g.hex), u = this.time - g.t, [sx, sy, sz] = proj(g.x ?? wx, 0.95, g.z ?? wz); if (sz > 1) continue; ctx.save(); ctx.globalAlpha = Math.min(1, (1.6 - u) * 2); ctx.font = '800 15px system-ui, "Segoe UI Emoji", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,8,.85)'; ctx.fillStyle = g.own ? '#a8f088' : '#ff8a7a'; const tx = (g.own ? '+' : '−') + g.n + ' ' + RES_ICON[g.k]; ctx.strokeText(tx, sx, sy - 14 - u * 16); ctx.fillText(tx, sx, sy - 14 - u * 16); ctx.restore(); } } // what a thief takes
     for (const d of this.drawnSquads || []) {
       const q = d.q; const [sx, sy, sz] = proj(d.lx ?? d.x, d.y + (TALL[q[2]] ? TALL[q[2]] : q[2] === 'mecha' ? 1.05 : q[2] === 'ghost' ? (this.meta.players[q[1]].kingdom === 'melaka' ? 0.5 : 0.85) : q[2] === 'shaman' ? 0.72 : q[2] === 'scout' ? 0.85 : 0.52), d.lz ?? d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
-      const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + BOAT_CAP : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : q[2] === 'shaman' ? '🔮' : q[2] === 'ghost' ? '👻 ' + q[6] : q[2] === 'dragon' ? '🐉' : q[2] === 'golem' ? '🗿' : q[2] === 'ogre' ? '👹' : isBoss(q[2]) ? BOSSES[UNITS[q[2]].boss].icon : String(q[6]);
+      const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + BOAT_CAP : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : q[2] === 'shaman' ? '🔮' : q[2] === 'ghost' ? '👻 ' + q[6] : q[2] === 'dragon' ? '🐉' : q[2] === 'golem' ? '🗿' : q[2] === 'ogre' ? '👹' : isBoss(q[2]) ? BOSSES[UNITS[q[2]].boss].icon : (this.dist < 17 && this.mix && this.mix.has(q[0]) ? this.mix.get(q[0]).map(x => MIX_ICON[x[0]]).join('') + ' ' : '') + q[6];
       if (isBoss(q[2])) { ctx.save(); ctx.font = '22px system-ui, "Segoe UI Emoji", sans-serif'; ctx.fillText(txt, sx, sy - 16); ctx.restore(); ctx.fillStyle = '#160c08'; ctx.fillRect(sx - 41, sy - 3, 82, 9); ctx.fillStyle = q[7] > 50 ? '#e8483a' : q[7] > 25 ? '#f08a24' : '#ffd84a'; ctx.fillRect(sx - 39.5, sy - 1.5, 79 * q[7] / 100, 6); continue; }
       const fl = this.fxOf.get(q[0]) || 0, g = groupOf ? groupOf(q[0]) : 0, mark = (fl & 1 ? '☠' : '') + (fl & 2 ? '🛡' : '') + (fl & 4 ? '❄' : '') + (fl & 16 ? '✨' : '') + (fl & 8 ? RES_ICON[unitStats(this.meta.players[q[1]].kingdom, 'ghost').steal] || '💰' : '');
       const w = Math.max(18, ctx.measureText(txt).width + 8) + (g ? 12 : 0);

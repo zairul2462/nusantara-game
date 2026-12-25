@@ -43,7 +43,7 @@ export const UNITS = {
   spear:   { cls: 'spear', hp: 10, atk: 1.0, range: 1, speed: 0.8, sight: 2, pop: 1, cost: { food: 12, wood: 8 }, time: 1.2, at: 'berek' },
   archer:  { cls: 'archer', hp: 7, atk: 0.9, range: 2, speed: 0.8, sight: 3, pop: 1, cost: { food: 10, wood: 12 }, time: 1.3, at: 'panah' },
   cavalry: { cls: 'cavalry', hp: 14, atk: 1.3, range: 1, speed: 1.4, sight: 3, pop: 1, cost: { food: 25, gold: 15 }, time: 1.8, at: 'kandang' },
-  siege:   { cls: 'siege', hp: 30, atk: 2.5, range: 2, speed: 0.45, sight: 2, pop: 2, cost: { wood: 60, iron: 30 }, time: 6, at: 'pandai', maxSquad: 5 },
+  siege:   { cls: 'siege', hp: 30, atk: 2.5, range: 2, speed: 0.45, sight: 2, pop: 2, cost: { wood: 60, iron: 30 }, time: 6, at: 'pandai', maxSquad: 10 },
   ship:    { cls: 'ship', hp: 40, atk: 2.0, range: 2, speed: 1.2, sight: 3, pop: 2, cost: { wood: 80, gold: 30 }, time: 7, at: 'pelabuhan', maxSquad: 5, naval: true },
   boat:    { cls: 'boat', hp: 90, atk: 0, range: 0, speed: 1.3, sight: 3, pop: 1, cost: { wood: 70 }, time: 8, at: 'jeti', max: 4, maxSquad: 1, naval: true }, // carries BOAT_CAP squads
   wagon:   { cls: 'wagon', hp: 140, atk: 0, range: 0, speed: 0.75, sight: 2, pop: 1, cost: {}, time: 0, maxSquad: 1 }, // unpacks into a town
@@ -55,7 +55,7 @@ export const UNITS = {
   ponti:   { cls: 'ponti', hp: 34, atk: 3, range: 1, speed: 1.3, sight: 3, pop: 3, cost: { food: 50, gold: 60 }, time: 6, at: 'l_pokok', maxSquad: 3, scare: 2, over: true }, // flies over walls
   dragon:  { cls: 'dragon', hp: 420, atk: 11, range: 2, speed: 1.0, sight: 4, pop: 8, cost: { food: 400, gold: 400 }, time: 35, at: 'l_naga', max: 1, maxSquad: 1, over: true },
   golem:   { cls: 'golem', hp: 460, atk: 10, range: 1, speed: 0.55, sight: 2, pop: 7, cost: { food: 200, wood: 250, gold: 100 }, time: 30, at: 'l_batu', max: 2, maxSquad: 1, bldMult: 3 },
-  tiger:   { cls: 'tiger', hp: 24, atk: 2.4, range: 1, speed: 1.4, sight: 3, pop: 2, cost: { food: 45, gold: 10 }, time: 3, at: 'l_rimau', maxSquad: 10 },
+  tiger:   { cls: 'tiger', hp: 24, atk: 2.4, range: 1, speed: 1.4, sight: 3, pop: 2, cost: { food: 45, gold: 10 }, time: 3, at: 'l_rimau', maxSquad: 25 },
   ogre:    { cls: 'ogre', hp: 320, atk: 9, range: 1, speed: 0.8, sight: 2, pop: 0, cost: {}, time: 0, maxSquad: 1 },
   elf:     { cls: 'archer', hp: 9, atk: 1, range: 2, speed: 0.9, sight: 3, pop: 0, cost: {}, time: 0 },
   // the three bosses, see BOSSES. They never leave their place
@@ -64,7 +64,11 @@ export const UNITS = {
   b_ogre:   { cls: 'b_ogre', hp: 2400, atk: 17, range: 2, speed: 0, sight: 3, pop: 0, cost: {}, time: 0, maxSquad: 1, boss: 'ogre' },
   mecha:   { cls: 'mecha', hp: 500, atk: 16, range: 2, speed: 0.6, sight: 3, pop: 8, cost: { iron: 340, gold: 380 }, time: 30, at: 'pandai', max: 1, maxSquad: 1 },
 };
-export const MAX_SQUAD = 25;
+export const MAX_SQUAD = 50; // men on one tile
+// soldiers who can march together in one army, and how much room one takes. From the front row to the back row
+export const MIX = { spear: 1, sword: 1, pirate: 1, tiger: 2, cavalry: 1, archer: 1, siege: 5 };
+export const TEAM = { back: 0.25, atk: 1.2, need: 5 }; // men behind a front row are hit much less; at least 5 in front and 5 behind: +20% attack
+export const MIX_ICON = { spear: '🔱', sword: '⚔️', pirate: '🏴‍☠️', tiger: '🐅', cavalry: '🐎', archer: '🏹', siege: '💣' };
 export const BOAT_CAP = 4;
 export const SQUAD_TYPES = ['sword', 'spear', 'archer', 'cavalry', 'siege', 'ship', 'scout', 'hero', 'mecha', 'boat', 'wagon', 'shaman', 'ghost', 'pirate', 'ponti', 'dragon', 'golem', 'tiger'];
 
