@@ -180,7 +180,15 @@ export class Game {
     mm.onpointerdown = (e) => { e.stopPropagation(); mmGo(e); mm.setPointerCapture(e.pointerId); mm.onpointermove = (ev) => mmGo(ev); };
     mm.onpointerup = () => { mm.onpointermove = null; };
   }
+  // every kingdom with its age and score, the best on top
+  drawRanks() {
+    const M = this.meta.players, L = this.P.filter(p => !M[p.id].wild).sort((a, b) => b.alive - a.alive || b.score - a.score || a.id - b.id), sig = T('en', 'bm') + L.map(p => [p.id, +p.alive, p.age, p.score, M[p.id].name].join()).join('|'); if (sig === this._rk) return; this._rk = sig;
+    const old = this.rankAge || {}, now = Date.now(); this.rankAge = {}; this.rankUp = this.rankUp || {}; for (const p of L) { this.rankAge[p.id] = p.age; if (p.id in old && old[p.id] < p.age) this.rankUp[p.id] = now + 6000; }
+    const box = $('rankList'); box.textContent = ''; L.forEach((p, i) => { const d = document.createElement('div'); d.className = 'rk' + (p.id === this.me_id ? ' me' : '') + (p.alive ? '' : ' out') + (this.rankUp[p.id] > now ? ' up' : ''); d.title = M[p.id].name + ' · ' + ageName(p.age) + ' · ' + p.score;
+      const add = (c, t) => { const e = document.createElement('span'); e.className = c; e.textContent = t; d.append(e); return e; }; add('dot', '').style.background = M[p.id].color; add('nm', M[p.id].name); add('ag', p.alive ? ['I', 'II', 'III', 'IV'][p.age] : '✕'); add('sc', (i === 0 && p.alive ? '👑' : '') + p.score); box.append(d); });
+  }
   updateHud() {
+    this.drawRanks();
     const me = this.me; if (!me) return;
     const lowK = this.lowSet();
     $('resList').innerHTML = RES.map(k => `<span title="${resName(k)}" class="${lowK[k] ? 'low' : ''}">${ICON[k]}${me.res[k]}</span>`).join('') + `<span title="${T('Population', 'Penduduk')}">👥${me.pop}/${me.cap}</span>`;
