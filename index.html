@@ -10,6 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="start.css">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -33,6 +34,7 @@
       <button id="btnSolo" class="primary" data-bm="Lawan komputer">Play vs AI</button>
       <button id="btnHost" data-bm="Buka bilik dalam talian">Create online room</button>
       <div class="join-row"><input id="joinCode" placeholder="ROOM CODE" data-bm-ph="KOD BILIK" maxlength="12" autocomplete="off"><button id="btnJoin" data-bm="Masuk">Join</button></div>
+      <button id="btnNations" data-bm="Lihat semua negara">See all nations</button>
       <button id="btnHow" class="ghost" data-bm="Cara bermain">How to play</button>
     </div>
     <p class="tiny" id="menuNote" data-bm="Paling sesuai melintang. Tekan ⛶ untuk skrin penuh.">Best in landscape. Tap ⛶ for full screen.</p>
@@ -49,14 +51,17 @@
     </header>
     <div class="lobby-body">
       <div class="map-pick">
-        <div class="map-head"><b data-bm="Pilih peta">Choose a map</b><span class="tiny" data-bm="Saiz">Size</span><div id="sizes" class="sizes" role="group"></div><button id="btnNewMap" class="small ghost" data-bm="🎲 Peta lain">🎲 Another one</button></div>
+        <div class="map-head"><h3 data-bm="Pilih peta">Choose a map</h3><span class="tiny" data-bm="Saiz">Size</span><div id="sizes" class="sizes" role="group"></div><button id="btnNewMap" class="small ghost" data-bm="🎲 Peta lain">🎲 Another one</button></div>
         <div id="maps" class="maps"></div>
       </div>
-      <div class="slots" id="slots"></div>
+      <div class="who"><h3 data-bm="Pemain dan negara">Players and nations</h3><div class="slots" id="slots"></div></div>
       <aside class="settings">
+        <h3 data-bm="Peraturan">Rules</h3>
         <label class="field"><span data-bm="Pasukan">Teams</span> <select id="setTeams"><option value="ffa" data-bm="Semua lawan semua">Free-for-all</option><option value="2" data-bm="2 pasukan">2 teams</option><option value="custom" data-bm="Pilih sendiri">Custom (pick per slot)</option></select></label>
         <label class="field"><span data-bm="Cara menang">Win by</span> <select id="setWin"><option value="conquest" data-bm="Penaklukan (musnahkan semua istana musuh)">Conquest (destroy every enemy palace)</option><option value="score" data-bm="Markah pada 20:00">Score at 20:00</option><option value="wonder" data-bm="Keajaiban (pertahankan 3 minit)">Wonder (hold 3 min)</option></select></label>
-        <p class="tiny" id="mapInfo"></p>
+        <h3 data-bm="Pertempuran anda">Your battle</h3>
+        <ul class="facts" id="mapInfo"></ul>
+        <div id="myOnlyBox"><h4 data-bm="Kelebihan negara anda">Your nation's bonus</h4><ul class="dash" id="myOnly"></ul></div>
         <p class="tiny" id="lobbyStatus"></p>
       </aside>
     </div>
@@ -66,6 +71,16 @@
     </footer>
   </div>
 </section>
+
+<!-- ===== NATIONS ===== -->
+<section id="nations" class="screen hidden">
+  <div class="lobby-card">
+    <header class="lobby-head"><div><p class="kicker" data-bm="10 negara Asia">10 nations of Asia</p><h2 data-bm="Pilih negara anda">Choose your nation</h2></div></header>
+    <div class="nbody"><div id="nList"></div><div id="nInfo"></div></div>
+    <footer class="lobby-foot"><button id="nBack" class="ghost" data-bm="Kembali">Back</button><span id="nNote" role="status"></span><button id="nGo" class="primary">Choose</button></footer>
+  </div>
+</section>
+<div id="colours" class="hidden"></div>
 
 <!-- ===== HOW TO ===== -->
 <section id="how" class="screen hidden">
