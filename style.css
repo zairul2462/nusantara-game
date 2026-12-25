@@ -332,7 +332,10 @@ body.panel-open #actions,body.panel-open #tools{display:none}
 .card.magic .sp{font-size:13px;font-weight:700;color:#d9bfff}.card.magic .sp.low,.card.magic .cost .low{color:#ff7a6e}
 .card.magic.dim>img{opacity:.75}
 #tools .tool.poor{opacity:.6}#tools #tExtra2{background:#5a3590;border-color:#a06ae0;color:#fff}
-@media (max-width:560px){#aMagic{position:absolute;right:0;bottom:100%;margin-bottom:5px}#actions #aBoss{position:absolute;right:0;bottom:100%;margin-bottom:55px}}
+/* power buttons stand at the right edge, above Age up, so the other buttons never move */
+#actions #aMagic,#actions #aBoss{position:absolute;right:0;bottom:100%;margin-bottom:5px;min-width:44px}#actions:has(#aMagic:not(.hidden)) #aBoss{margin-bottom:55px}
+@media (max-height:500px) and (orientation:landscape){#actions:has(#aMagic:not(.hidden)) #aBoss{margin-bottom:47px}}
+@media (max-height:380px) and (orientation:landscape){#actions:has(#aMagic:not(.hidden)) #aBoss{margin-bottom:5px;right:84px}}
 @media (max-height:500px) and (orientation:landscape){.cards .card.magic{flex-basis:178px;grid-template-columns:40px minmax(0,1fr);column-gap:5px}.card.magic.noimg{grid-template-columns:minmax(0,1fr)!important}.card.magic>img{width:40px;height:46px}.card.magic .d{font-size:10px}.card.magic .foot button{min-height:28px;padding:2px 10px;font-size:12px}}
 @media (max-width:380px){.res{font-size:9.5px;gap:3px}.res svg{width:10px;height:10px}#resBar .age-chip{font-size:7.5px;padding:2px 3px}#resBar .timer{font-size:9.5px}}
 /* wild places and the folklore house */
