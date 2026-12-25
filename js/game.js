@@ -94,7 +94,7 @@ export class Game {
     if (this.selB && !snap.b.some(b => b[0] === this.selB)) { this.selB = 0; if (this.panelKind === 'building') this.closePanel(); }
     this.R.selected = new Set(this.sel); this.R.selBuilding = this.selB;
     this.updateHud();
-    if (snap.over && !this.ended) this.showEnd(snap.over);
+    if (snap.over && !this.ended && !this.overLook) { this.overLook = true; const fell = snap.over.how === 'conquest' && this.lastPalace !== undefined; if (fell) this.R.focusHex(this.lastPalace); setTimeout(() => { if (this.running && !this.ended) this.showEnd(snap.over); }, fell ? 3200 : 600); } // first look at the palace that falls
     if (!this.me.alive && !this.spectating && !this.ended) { this.spectating = true; this.toast(T('Your Palace has fallen. You can keep watching.', 'Istana anda telah tumbang. Anda boleh terus menonton.'), true); this.R.meta.spectate = true; this.R.refreshTiles(); }
     if (this.tipsOn && !this.tipShown) this.nextTip();
     this.refreshPanelSoon();
@@ -110,7 +110,7 @@ export class Game {
   // ---------- events ----------
   onEvent(e) {
     const [k] = e; const mine = (pid) => pid === this.me_id;
-    if (k === 'clash' && this.R.seen(e[1])) play('clash', 0.7);
+    this.R.FX.onSound ||= play; if (k === 'clash' && this.R.seen(e[1])) play('clash', 0.7);
     else if (k === 'arrow' && this.R.seen(e[1])) play(e[5] === 'siege' || e[5] === 'ship' || e[5] === 'mecha' || isBoss(e[5]) ? 'boom' : 'arrow', 0.7);
     else if (k === 'noboat' && mine(e[1])) { play('alert'); const pier = this.countMine('jeti') || this.countMine('pelabuhan'); this.toast(e[2] ? T('Not enough boats: some squads stay here', 'Bot tidak cukup: sebahagian pasukan tinggal') : pier ? T('They need a boat to cross the water. Train a Transport boat at the pier', 'Perlu bot untuk menyeberang. Latih Bot pengangkut di jeti') : T('They need a boat to cross the water. Build a pier first', 'Perlu bot untuk menyeberang. Bina jeti dahulu'), true); }
     else if (k === 'aboard' && mine(e[1])) { const now = performance.now(); if (now - (this._ab || 0) > 9000) { this._ab = now; this.toast(T('Soldiers are getting into the boat', 'Askar sedang menaiki bot')); } }
@@ -118,7 +118,7 @@ export class Game {
     else if (k === 'sunk' && mine(e[1])) { play('alert'); this.toast(T('A boat sank with soldiers on it!', 'Bot karam bersama askar!'), true); }
     else if (k === 'wagon' && mine(e[1])) { play('order'); this.toast(T('The town wagon is on its way', 'Gerabak kota sedang bergerak')); }
     else if (k === 'nosettle' && mine(e[1])) { play('alert'); this.toast(T('The wagon cannot build there. Tap the wagon and move it', 'Gerabak tidak boleh bina di situ. Tekan gerabak dan gerakkan'), true); }
-    else if ((k === 'sdie' || k === 'bdie') && this.R.seen(e[1])) play('die', 0.6);
+    else if ((k === 'sdie' || k === 'bdie') && this.R.seen(e[1])) { play('die', 0.6); if (e[2] === 'istana') { this.lastPalace = e[1]; if (mine(e[3])) this.toast(T('Your Palace was destroyed', 'Istana anda musnah'), true); } }
     else if (k === 'place' && mine(e[3])) play('build');
     else if (k === 'built' && mine(e[3])) { play('done'); this.toast(bldName(this.kingdom(), e[2]) + T(' is ready', ' sudah siap')); }
     else if (k === 'repaired' && mine(e[3])) { play('done'); this.toast(bldName(this.kingdom(), e[2]) + T(' is repaired', ' sudah dibaiki')); }

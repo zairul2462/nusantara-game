@@ -436,7 +436,7 @@ export class Sim {
   }
   paidFor(b) { return b.paid || usualPaid(this.players[b.owner].kingdom, b.type); }
   // still being built: the full price comes back. Finished: half.
-  c_demolish(p, c) { const b = this.buildings.get(c.b); if (b && b.owner === p.id && b.type !== 'istana' && !isLair(b.type)) { refund(p.res, refundFor(this.paidFor(b), b.built >= 1)); p.idle += b.workers; b.workers = 0; this.removeBuilding(b, false); this.ev('bdie', b.hex, b.type, b.owner); } }
+  c_demolish(p, c) { const b = this.buildings.get(c.b); if (b && b.owner === p.id && b.type !== 'istana' && !isLair(b.type)) { refund(p.res, refundFor(this.paidFor(b), b.built >= 1)); p.idle += b.workers; b.workers = 0; this.removeBuilding(b, false); this.ev('bdie', b.hex, b.type, b.owner, 1); } }
   c_train(p, c) {
     const b = this.buildings.get(c.b); if (!b || b.owner !== p.id || b.built < 1) return;
     if (!(TRAINS[b.type] || []).includes(c.u)) return;

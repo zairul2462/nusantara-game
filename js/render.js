@@ -5,6 +5,7 @@ import { MIX, MIX_ICON, BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MA
 import { leadModel, homeModel, trophyModel, traderModel, relicModel } from './bosses.js';
 import { Life } from './life.js';
 import { climb } from './hex.js';
+import { Effects } from './effects.js';
 import { walkMaterial, walkMesh, moveList, gaitOf, stride, clock } from './walk.js';
 import { groundMaterial, waterMaterial, foamMesh } from './ground.js';
 
@@ -234,7 +235,7 @@ export class Renderer {
     this.edgeMesh.count = 0; this.edgeMesh.frustumCulled = false; this.edgeMesh.renderOrder = 4; this.scene.add(this.edgeMesh);
     this.target3 = new THREE.Mesh(ring.clone(), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, depthTest: false }));
     this.target3.visible = false; this.target3.renderOrder = 6; this.scene.add(this.target3);
-    this.fxGeo = new THREE.IcosahedronGeometry(1, 0); this.dead = []; this.air = []; this.puffs = [];
+    this.fxGeo = new THREE.IcosahedronGeometry(1, 0); this.dead = []; this.air = []; this.puffs = []; this.dark = this.dark || 0; this.FX = new Effects(this);
     const many = (g, n) => { const im = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff }), n); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; };
     this.arrowMesh = many(new THREE.BoxGeometry(0.014, 0.014, 0.17), 700); this.ballMesh = many(new THREE.IcosahedronGeometry(0.055, 1), 60); this.puffMesh = new THREE.InstancedMesh(this.fxGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, transparent: true, opacity: 0.72, depthWrite: false }), 460); this.puffMesh.count = 0; this.puffMesh.frustumCulled = false; this.scene.add(this.puffMesh);
     // rally flag: where new soldiers go
@@ -281,6 +282,7 @@ export class Renderer {
     const first = !this.snap;
     this.snap = snap; this.snapT = performance.now(); this.fxOf = new Map(snap.fx || []); // poison 1, ward 2, ice 4, carrying 8
     if (snap.o) { this.owner = Int16Array.from(snap.o); this.ownerDirty = true; }
+    const now = new Set(snap.b.map(b => b[0])); this.gone = []; for (const [id, p] of this.place) if (!now.has(id)) { this.gone.push(p); if (this.allies.has(p.owner)) this.reveal.set(p.hex, this.time + 6); } // they fall down in front of you
     this.computeVision();
     this.layoutBuildings(); this.life.update(snap); this.clearLand();
     for (const e of snap.ev || []) this.onEvent(e);
@@ -327,11 +329,11 @@ export class Renderer {
         g = new THREE.InstancedMesh(geo, this.matV, Math.max(8, list.length * 2)); g.frustumCulled = false; g.castShadow = g.receiveShadow = true; this.scene.add(g); this.bGroups.set(key, g);
       }
       const geoOf = g.geometry; if (!geoOf.boundingBox) geoOf.computeBoundingBox(); list.forEach((b, j) => {
-        if (b.tf) { const f = b.tf; let px = f.x, pz = f.z, sx = f.sx; if (f.fit) { const B = geoOf.boundingBox, o = (B.min.x + B.max.x) / 2; sx = 1 / (B.max.x - B.min.x); px -= Math.cos(f.ry) * o * sx; pz += Math.sin(f.ry) * o * sx; } q4.setFromAxisAngle(yAxis, f.ry); m4.compose(v3.set(px, f.y, pz), q4, s3.set(sx, f.sy * (b[5] < 100 ? 0.25 + 0.75 * b[5] / 100 : 1), f.sz)); (g.items = j ? g.items : []).push({ x: f.x, z: f.z, m: m4.clone() }); if (f.main) this.place.set(b[0], { x: f.x, y: f.y, z: f.z, ry: f.ry, hex: b[3], owner: b[2], built: b[5], top: geoOf.boundingBox.max.y * f.sy }); return; }
+        if (b.tf) { const f = b.tf; let px = f.x, pz = f.z, sx = f.sx; if (f.fit) { const B = geoOf.boundingBox, o = (B.min.x + B.max.x) / 2; sx = 1 / (B.max.x - B.min.x); px -= Math.cos(f.ry) * o * sx; pz += Math.sin(f.ry) * o * sx; } q4.setFromAxisAngle(yAxis, f.ry); m4.compose(v3.set(px, f.y, pz), q4, s3.set(sx, f.sy * (b[5] < 100 ? 0.25 + 0.75 * b[5] / 100 : 1), f.sz)); (g.items = j ? g.items : []).push({ x: f.x, z: f.z, m: m4.clone() }); if (f.main) this.place.set(b[0], { wall: true, type: b[1], geo: geoOf, m: m4.clone(), x: f.x, y: f.y, z: f.z, ry: f.ry, hex: b[3], owner: b[2], built: b[5], top: geoOf.boundingBox.max.y * f.sy }); return; }
         let [x, z] = m.world(b[3]); const y = Math.max(m.height[b[3]], -0.08); const sy = b[5] < 100 ? (b[9] & 4 ? 0.04 : 0.12 + 0.88 * b[5] / 100) : 1;
         const ry = this.facing(b[1], b[3]); if (b[1] === 'jeti' || b[1] === 'pelabuhan') { const d = b[1] === 'jeti' ? 0.26 : 0.36; x += Math.cos(ry) * d; z -= Math.sin(ry) * d; }
         this.place.set(b[0], { x, y, z, ry, type: b[1], site: b[5] < 100, hex: b[3], owner: b[2], built: b[5], smoke: geoOf.userData.smoke, top: geoOf.boundingBox.max.y * this.BS * 1.15 });
-        q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(this.BS, sy * this.BS * 1.15, this.BS)); (g.items = j ? g.items : []).push({ x, z, m: m4.clone() });
+        q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(this.BS, sy * this.BS * 1.15, this.BS)); Object.assign(this.place.get(b[0]), { geo: geoOf, m: m4.clone() }); (g.items = j ? g.items : []).push({ x, z, m: m4.clone() });
       });
     }
     this.layWorld(); this.cullBuildings(); const tk = [...town].join(); if (tk !== this._townKey) { this._townKey = tk; this.townTile = town; this.refreshTiles(); }
@@ -380,19 +382,27 @@ export class Renderer {
   onEvent(e) {
     const m = this.map; const [k] = e;
     const at = (hex) => { const [x, z] = m.world(hex); return new THREE.Vector3(x, Math.max(m.height[hex], 0) + 0.2, z); };
+    const col = o => this.pcol[o] ? this.pcol[o].getHex() : 0xffd84a, home = o => this.snap && this.snap.b.find(b => b[1] === 'istana' && b[2] === o), fx = (n, hex, o) => { const [x, z] = m.world(hex); this.FX.moment(n, x, this.floor(x, z), z, o === undefined ? undefined : col(o)); };
     if (k === 'arrow') { this.hurt(e[2]); if (this.seen(e[1]) || this.seen(e[2])) this.volley(e); }
     else if (k === 'clash') { this.hurt(e[2]); const st = this.sqState.get(e[4]); if (st) st.hit = this.time; if (this.seen(e[1])) { const a = at(e[1]), b = at(e[2]); a.lerp(b, 0.5); for (let i = 0; i < 3; i++) this.puff(a.x + (Math.random() - 0.5) * 0.7, a.y - 0.14, a.z + (Math.random() - 0.5) * 0.7, 0xcdb98a, 0.05, 0.45); } }
-    else if (k === 'sdie') { const st = this.sqState.get(e[4]); if (st) { for (const f of st.fig) this.fall(st, f); this.sqState.delete(e[4]); } if (st && e[2] === 'boat' || e[2] === 'ship') this.spawnPuff(at(e[1]), 0xbfe4f0, 0.5, 1); }
-    else if (k === 'bdie' && this.seen(e[1])) { const p = at(e[1]); for (let i = 0; i < 14; i++) this.puff(p.x + (Math.random() - 0.5) * 1.1, p.y + Math.random() * 0.5 - 0.1, p.z + (Math.random() - 0.5) * 1.1, i % 3 ? 0x8d8375 : 0x5c5650, 0.16 + Math.random() * 0.16, 1.3 + Math.random()); }
-    else if (k === 'built' && this.seen(e[1])) this.spawnPuff(at(e[1]), 0xd8c8a0, 0.35, 0.7);
-    else if (k === 'age') { const ist = this.snap.b.find(b => b[1] === 'istana' && b[2] === e[1]); if (ist && this.seen(ist[3])) this.spawnPuff(at(ist[3]), 0xffd24a, 1.2, 1.4); }
+    else if (k === 'sdie') { const st = this.sqState.get(e[4]); if (st) { for (const f of st.fig) this.fall(st, f); this.sqState.delete(e[4]); } if ((st && e[2] === 'boat' || e[2] === 'ship') && this.seen(e[1])) { const [x, z] = m.world(e[1]); this.spawnPuff(at(e[1]), 0xbfe4f0, 0.5, 1); this.FX.splash(x, z, 24, 1.6); } }
+    else if (k === 'bdie' && this.seen(e[1])) { const p = at(e[1]), i = (this.gone || []).findIndex(o => o.hex === e[1] && o.type === e[2]); if (i >= 0) this.FX.collapse(this.gone.splice(i, 1)[0], !e[4]); if (e[4] || i >= 0) { if (this.onGameEvent) this.onGameEvent(e); return; } for (let i = 0; i < 14; i++) this.puff(p.x + (Math.random() - 0.5) * 1.1, p.y + Math.random() * 0.5 - 0.1, p.z + (Math.random() - 0.5) * 1.1, i % 3 ? 0x8d8375 : 0x5c5650, 0.16 + Math.random() * 0.16, 1.3 + Math.random()); }
+    else if (k === 'built' && this.seen(e[1])) { this.spawnPuff(at(e[1]), 0xd8c8a0, 0.35, 0.7); fx('built', e[1]); }
+    else if (k === 'repaired' && this.seen(e[1])) fx('fixed', e[1]);
+    else if (k === 'trained' && this.seen(e[1])) fx('trained', e[1], e[3]);
+    else if (k === 'place' && this.seen(e[1])) fx('place', e[1]);
+    else if (k === 'merge') { const st = this.sqState.get(e[1]); if (st) this.FX.moment('join', st.x, st.y, st.z, col(e[2])); }
+    else if (k === 'research') { const o = home(e[1]); if (o && this.allies.has(e[1])) fx('learn', o[3]); }
+    else if (k === 'herodie' && this.seen(e[2])) fx('fallen', e[2]);
+    else if ((k === 'landed' || k === 'sunk') && this.seen(e[2])) { const [x, z] = m.world(e[2]); this.FX.splash(x, z, k === 'sunk' ? 24 : 10, k === 'sunk' ? 1.6 : 1); }
+    else if (k === 'age') { const ist = this.snap.b.find(b => b[1] === 'istana' && b[2] === e[1]); if (ist && this.seen(ist[3])) { this.spawnPuff(at(ist[3]), 0xffd24a, 1.2, 1.4); fx('age', ist[3], e[1]); } }
     else if (k === 'spell' && (this.seen(e[2]) || this.seen(e[3]))) { const c = { melaka: [0x7ad04a, 0x3f7a2a, 0xb98aff], ayutthaya: [0xffd84a, 0xffb03a, 0xfff2c0], japan: [0xffffff, 0x9ad8ff, 0xff8a7a] }[e[4]]; this.smoke(e[3], c, 16, 0.55, 0.13, 1.3); const [x, z] = m.world(e[2]), [u, w] = m.world(e[3]); for (let i = 1; i < 9; i++) this.puff(x + (u - x) * i / 9, this.floor(x, z) + 0.35 + Math.sin(i / 9 * Math.PI) * 0.3, z + (w - z) * i / 9, c[i % 3], 0.07, 0.7, 0.15); }
     else if (k === 'ghost' && (this.allies.has(e[1]) || this.seen(e[2]))) this.smoke(e[2], [0xb98aff, 0x6a3fa8, 0xe0c8ff], 16, 0.4, 0.17, 1.3);
     else if (k === 'beaten' && this.seen(e[3])) this.smoke(e[3], [0xe0c8ff, 0xb98aff], 10, 0.3, 0.13, 1.1);
-    else if (k === 'stolen' && this.seen(e[5])) { const st = this.sqState.get(e[6]); (this.gain = this.gain || []).push({ hex: e[5], x: st && st.x, z: st && st.z, t: this.time, k: e[3], n: e[4], own: this.allies.has(e[2]) }); }
-    else if (k === 'taken' && this.seen(e[1])) { this.smoke(e[1], [0xffe08a, 0xffffff], 18, 0.6, 0.12, 1.4); this.spawnPuff(at(e[1]), 0xffd24a, 0.9, 1.1); }
-    else if (k === 'bosswake' && this.seen(e[2])) { this.smoke(e[2], [0xffe08a, 0xff9a3a, 0x6a625a], 30, 0.8, 0.22, 1.8); this.shake = Math.max(this.shake, 0.5); }
-    else if (k === 'bossdown' && this.seen(e[2])) { this.smoke(e[2], [0xffe08a, 0xffffff, 0xffc64a], 40, 0.9, 0.2, 2); this.spawnPuff(at(e[2]), 0xffd24a, 2, 1.4); }
+    else if (k === 'stolen' && this.seen(e[5])) { const st = this.sqState.get(e[6]); (this.gain = this.gain || []).push({ hex: e[5], x: st && st.x, z: st && st.z, t: this.time, k: e[3], n: e[4], own: this.allies.has(e[2]) }); fx('coins', e[5]); }
+    else if (k === 'taken' && this.seen(e[1])) { this.smoke(e[1], [0xffe08a, 0xffffff], 18, 0.6, 0.12, 1.4); this.spawnPuff(at(e[1]), 0xffd24a, 0.9, 1.1); fx('taken', e[1], e[3]); }
+    else if (k === 'bosswake' && this.seen(e[2])) { this.smoke(e[2], [0xffe08a, 0xff9a3a, 0x6a625a], 30, 0.8, 0.22, 1.8); fx('wake', e[2]); this.shake = Math.max(this.shake, 0.5); }
+    else if (k === 'bossdown' && this.seen(e[2])) { this.smoke(e[2], [0xffe08a, 0xffffff, 0xffc64a], 40, 0.9, 0.2, 2); this.spawnPuff(at(e[2]), 0xffd24a, 2, 1.4); fx('win', e[2], e[3]); }
     else if (k === 'strike') { this.acts.push({ k: e[1], hex: e[4], t: -e[5] }); if (this.allies.has(e[2]) || this.allies.has(e[3])) this.reveal.set(e[4], this.time + e[5] + 7); }
     else if ((k === 'relic' || k === 'relicdrop') && this.seen(e[2])) this.smoke(e[2], [0xffe08a, 0xffffff], 20, 0.4, 0.1, 1.5);
     if (this.onGameEvent) this.onGameEvent(e);
@@ -405,12 +415,13 @@ export class Renderer {
   volley(e) {
     const [, from, , owner, sid, cls, fly, tx, tz] = e, m = this.map, age = this.snap.p[owner] ? this.snap.p[owner][2] : 0, st = this.sqState.get(sid), [hx, hz] = m.world(from), base = Math.max(m.height[from], 0), boss = isBoss(cls), big = cls === 'siege' || cls === 'ship' || cls === 'mecha' || boss;
     if (st) st.shot = this.time; let src = st && st.fig.length ? (st.fig.some(f => f.cls === cls) ? st.fig.filter(f => f.cls === cls) : st.fig).map(f => [f.x, (f.y || base) + 0.14, f.z]) : [[hx, base + (cls === 'tower' ? 1.05 : 0.2), hz]]; if (!st && cls === 'tower') src = [0, 1, 2].map(i => [hx + (i - 1) * 0.08, base + 1.05, hz]);
+    if (cls === 'dragon' && st && st.fig.length) { const f = st.fig[0]; this.FX.dragon(f, (f.sc || 1) * this.US, tx, tz); return; } const elf = !!st && !!st.key && st.key.includes('|elf|'), kingdom = this.meta.players[owner] && this.meta.players[owner].kingdom;
     if (boss) src = src.flatMap(([x, y, z]) => [-0.25, 0, 0.25].map(o => [x + o, Math.max(m.height[from], -0.1) + 1.2, z + 0.2]));
     const n = cls === 'dragon' || cls === 'cavalry' ? 9 : big ? Math.min(3, src.length) : Math.min(14, src.length), kind = big ? 'ball' : cls === 'shaman' || cls === 'dragon' ? 'ray' : age >= 3 ? 'ray' : age === 2 ? 'bullet' : 'arrow', d = Math.hypot(tx - hx, tz - hz);
     for (let i = 0; i < n; i++) {
       const [x, y, z] = src[i % src.length], sp = big ? 0.25 : 0.62, bx = tx + (Math.random() - 0.5) * sp, bz = tz + (Math.random() - 0.5) * sp, wait = Math.random() * (big ? 0.12 : 0.18), a = Math.atan2(bx - x, bz - z);
-      if (this.air.length < 760) this.air.push({ kind, x, y, z, bx, by: this.floor(bx, bz) + 0.03, bz, t: -wait, life: kind === 'arrow' || kind === 'ball' ? Math.max(0.25, fly - 0.05) : Math.max(0.16, fly * 0.45), arc: kind === 'arrow' ? 0.35 + d * 0.16 : kind === 'ball' ? 0.25 + d * 0.13 : 0.02, a, col: cls === 'shaman' ? 0xc08aff : cls === 'dragon' ? 0xff8a2a : { b_garuda: 0xff7a1a, b_laut: 0x6ad8ff, b_ogre: 0x8a7d6c }[cls] || 0 });
-      if (kind === 'ball' || kind === 'bullet') this.puff(x + Math.sin(a) * 0.16, y + 0.02, z + Math.cos(a) * 0.16, 0xe4e0d8, kind === 'ball' ? 0.13 : 0.045, kind === 'ball' ? 0.8 : 0.5);
+      if (this.air.length < 760) this.air.push({ kind, cls, elf, kingdom, x, y, z, bx, by: this.floor(bx, bz) + 0.03, bz, t: -wait, life: kind === 'arrow' || kind === 'ball' ? Math.max(0.25, fly - 0.05) : Math.max(0.16, fly * 0.45), arc: kind === 'arrow' ? 0.35 + d * 0.16 : kind === 'ball' ? 0.25 + d * 0.13 : 0.02, a, col: elf ? 0xffe27a : cls === 'shaman' ? 0xc08aff : cls === 'dragon' ? 0xff8a2a : { b_garuda: 0xff7a1a, b_laut: 0x6ad8ff, b_ogre: 0x8a7d6c }[cls] || 0 });
+      if (kind === 'ball' || kind === 'bullet') this.puff(x + Math.sin(a) * 0.16, y + 0.02, z + Math.cos(a) * 0.16, 0xe4e0d8, kind === 'ball' ? 0.13 : 0.045, kind === 'ball' ? 0.8 : 0.5); if (kind !== 'arrow' && !boss && cls !== 'shaman') this.FX.fire(cls, x, y, z, a, age);
     }
   }
   // soldiers who are hit fall over and lie there for a moment
@@ -420,14 +431,14 @@ export class Renderer {
     let a = 0, b = 0, k = 0; const next = [];
     for (const s of this.air) {
       s.t += dt; if (s.t < 0) { next.push(s); continue; } const u = Math.min(1, s.t / s.life), P = v => [s.x + (s.bx - s.x) * v, s.y + (s.by - s.y) * v + Math.sin(v * Math.PI) * s.arc, s.z + (s.bz - s.z) * v];
-      if (s.t >= s.life && !s.down) { s.down = true; if (s.kind === 'ball') { for (let i = 0; i < 9; i++) this.puff(s.bx + (Math.random() - 0.5) * 0.35, s.by + 0.06 + Math.random() * 0.1, s.bz + (Math.random() - 0.5) * 0.35, i < 3 ? 0xffa53a : i < 5 ? 0xffd98a : 0x8a7d6c, i < 5 ? 0.12 : 0.17, i < 5 ? 0.35 : 1, i < 5 ? 0.5 : 0.4); } else if (s.kind !== 'arrow') this.puff(s.bx, s.by + 0.05, s.bz, s.kind === 'ray' ? 0x8ff4ff : 0xb8a684, 0.05, 0.3); }
+      if (s.t >= s.life && !s.down) { s.down = true; this.FX.land(s); if (s.kind === 'ball') { for (let i = 0; i < 9; i++) this.puff(s.bx + (Math.random() - 0.5) * 0.35, s.by + 0.06 + Math.random() * 0.1, s.bz + (Math.random() - 0.5) * 0.35, i < 3 ? 0xffa53a : i < 5 ? 0xffd98a : 0x8a7d6c, i < 5 ? 0.12 : 0.17, i < 5 ? 0.35 : 1, i < 5 ? 0.5 : 0.4); } else if (s.kind !== 'arrow') this.puff(s.bx, s.by + 0.05, s.bz, s.kind === 'ray' ? 0x8ff4ff : 0xb8a684, 0.05, 0.3); }
       if (s.kind === 'arrow' ? s.t > s.life + 2.5 : s.down) continue; next.push(s);
       const p = P(u), q = P(Math.min(1, u + 0.04)), o = u >= 1 ? P(0.95) : p; if (s.kind === 'ball') { if (b < 60) { m4.makeTranslation(p[0], p[1], p[2]); this.ballMesh.setMatrixAt(b, m4); this.ballMesh.setColorAt(b++, c3.setHex(s.col || 0x2a2622)); if (s.col && Math.random() < 0.5) this.puff(p[0], p[1], p[2], s.col, 0.08, 0.4, 0.1); } continue; }
       if (a >= 700) continue; v3.set((u >= 1 ? p[0] : q[0]) - o[0], (u >= 1 ? p[1] : q[1]) - o[1], (u >= 1 ? p[2] : q[2]) - o[2]).normalize(); q4.setFromUnitVectors(s3.set(0, 0, 1), v3); const L = s.kind === 'arrow' ? 1 : s.kind === 'ray' ? 1.7 : 0.8; m4.compose(v3.set(p[0], p[1] + (s.down ? 0.04 : 0), p[2]), q4, s3.set(L > 1 ? 1.5 : 1, L > 1 ? 1.5 : 1, L)); this.arrowMesh.setMatrixAt(a, m4); this.arrowMesh.setColorAt(a++, c3.setHex(s.col ? s.col : s.kind === 'arrow' ? 0x4a2f18 : s.kind === 'ray' ? 0x6af6ff : 0xffe9a8));
     }
     this.air = next; for (const [im, n] of [[this.arrowMesh, a], [this.ballMesh, b]]) { im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     // broken buildings smoke, badly broken ones burn
-    this._burn = (this._burn || 0) - dt; if (this._burn <= 0 && this.snap) { this._burn = 0.16; for (const q of this.snap.b) { if (q[4] >= 65 || q[5] < 100 || !this.seen(q[3])) continue; const p = this.place.get(q[0]); if (!p || Math.abs(p.x - this.target.x) > this.dist || Math.abs(p.z - this.target.z) > this.dist) continue; const wall = q[10] !== undefined, r = wall ? 0.3 : 0.7, x = p.x + ((q[0] * 7 % 10) / 10 - 0.5) * r, z = p.z + ((q[0] * 3 % 10) / 10 - 0.5) * r; if (Math.random() < 0.55) this.puff(x + (Math.random() - 0.5) * 0.12, p.y + p.top * 0.75, z + (Math.random() - 0.5) * 0.12, q[4] < 35 ? 0x3a3634 : 0x6e6964, 0.09 + Math.random() * 0.06, 1.9, 0.45); if (q[4] < 40) for (let i = 0; i < 2; i++) this.puff(x + (Math.random() - 0.5) * r * 0.7, p.y + p.top * (0.35 + Math.random() * 0.4), z + (Math.random() - 0.5) * r * 0.7, Math.random() < 0.5 ? 0xff8a2a : 0xffc64a, 0.07 + Math.random() * 0.05, 0.45, 0.6); } }
+    this._burn = (this._burn || 0) - dt; if (this._burn <= 0 && this.snap) { this._burn = 0.16; for (const q of this.snap.b) { if (q[4] >= 65 || q[5] < 100 || !this.seen(q[3])) continue; const p = this.place.get(q[0]); if (!p || Math.abs(p.x - this.target.x) > this.dist || Math.abs(p.z - this.target.z) > this.dist) continue; const wall = q[10] !== undefined, r = wall ? 0.3 : 0.7, x = p.x + ((q[0] * 7 % 10) / 10 - 0.5) * r, z = p.z + ((q[0] * 3 % 10) / 10 - 0.5) * r; if (Math.random() < 0.55) this.puff(x + (Math.random() - 0.5) * 0.12, p.y + p.top * 0.75, z + (Math.random() - 0.5) * 0.12, q[4] < 35 ? 0x3a3634 : 0x6e6964, 0.09 + Math.random() * 0.06, 1.9, 0.45); if (q[4] < 40) for (let i = 0; i < 3; i++) this.FX.spark(x + (Math.random() - 0.5) * r * 0.5, p.y + p.top * (0.4 + Math.random() * 0.4), z + (Math.random() - 0.5) * r * 0.5, 0, 0.5, 0, Math.random() < 0.5 ? 0xff9a2a : 0xffd04a, 0.09 + Math.random() * 0.05, 0.5, { g: 0, c2: 0xd83a10 }); } }
     this.stepSpirits(dt);
     this.puffs = this.puffs.filter(f => (f.t += dt) < f.life); for (const f of this.puffs) { const u = f.t / f.life, s = f.size * (0.5 + u * 1.1) * Math.min(1, (1 - u) * 2.5); q4.setFromAxisAngle(yAxis, f.r); m4.compose(v3.set(f.x + u * 0.06, f.y + f.up * f.t, f.z), q4, s3.set(s, s * 0.85, s)); this.puffMesh.setMatrixAt(k, m4); this.puffMesh.setColorAt(k++, c3.setHex(f.color)); }
     this.puffMesh.count = k; this.puffMesh.instanceMatrix.needsUpdate = true; if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
@@ -514,8 +525,9 @@ export class Renderer {
         }
         const mx = wx - F.x, mz = wz - F.z, ml = Math.hypot(mx, mz), step = moving && !melee ? ml * (1 - Math.exp(-dt * 11)) : Math.min(ml, dt * (type === 'cavalry' ? 1.9 : 1.25)), run = ml > 0.03 && !moving; if (ml > 1e-4) { F.x += mx / ml * step; F.z += mz / ml * step; } const sp = dt > 0 ? step / dt : 0; if (!naval && !close && sp > 0.3 && ml > 0.02) face = Math.atan2(mx, mz); if (G) stride(F, step / US, dt, G); // the legs follow the distance really covered
         let df = face - F.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; F.face += df * Math.min(1, dt * 11); wx = F.x; wz = F.z; face = F.face;
-        let fwd = 0; let hit = 0; if (close) { const u = (this.time * (type === 'cavalry' || big ? 0.85 : 1.15) + F.ph) % 1; if (u < 0.34) { hit = Math.sin(u / 0.34 * Math.PI); pitch = hit * 0.12; if (!G) fwd = hit * 0.075; } else if (u < 0.5) pitch = -0.1 * Math.sin((u - 0.34) / 0.16 * Math.PI); } // strike, then lean back
+        let fwd = 0; let hit = 0; if (close) { const u = (this.time * (type === 'cavalry' || big ? 0.85 : 1.15) + F.ph) % 1; if (u >= 0.15 && u < 0.5 && !F.hit) { F.hit = true; this.FX.strike(type, F, US, age, pk.kingdom, owner, !foe); } else if (u < 0.15) F.hit = false; if (u < 0.34) { hit = Math.sin(u / 0.34 * Math.PI); pitch = hit * 0.12; if (!G) fwd = hit * 0.075; } else if (u < 0.5) pitch = -0.1 * Math.sin((u - 0.34) / 0.16 * Math.PI); } // strike, then lean back
         const rec = this.time - st.shot; if (rec < 0.35 && !melee) { pitch = -0.12 * Math.sin(rec / 0.35 * Math.PI); fwd = type === 'siege' ? -0.05 * Math.sin(rec / 0.35 * Math.PI) : 0; }
+        if (type === 'dragon' && rec < 0.9) { pitch = 0; hit = Math.sin(rec / 0.9 * Math.PI) * 0.7; } if (moving && (type === 'golem' || type === 'dragon' || type === 'cavalry') && Math.random() < dt * (type === 'cavalry' ? 1.2 : 5)) this.puff(wx + (Math.random() - 0.5) * 0.2, F.y + 0.03 || 0, wz + (Math.random() - 0.5) * 0.2, 0xcdb98a, type === 'cavalry' ? 0.05 : 0.09, 0.6, 0.15);
         if (isBoss(type)) { const u = this.time - st.shot; F.wp = ((F.wp || 0) + dt * (type === 'b_garuda' ? 0.8 : 0.42)) % 1; F.wu = 0.6; F.wa = u < 0.6 ? -Math.sin(u / 0.6 * Math.PI) : 0.85; pitch = 0; fwd = 0; }
         const air = type === 'scout' && age >= 2; let bob = air ? 0.28 + Math.sin(this.time * 1.6 + id) * 0.05 : !G && !naval ? Math.sin(this.time * 2.2 + i) * 0.008 : 0;
         F.y = nFig > 1 && !naval && (slope || melee || run) ? Math.max(this.floor(wx, wz), st.y < -0.05 || this.dry(m.pick(wx, wz)) ? -9 : -0.05) : st.y;
@@ -700,7 +712,7 @@ export class Renderer {
   frame(dt, groupOf) {
     this.time += dt; clock.value = this.time % 3600; const now = performance.now();
     if (this.yawGoal !== null) { const d = this.yawGoal - this.yaw; if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; } else this.yaw += d * Math.min(1, dt * 9); }
-    this.shake *= Math.exp(-dt * 1.7); this.updateCamera(); this.layoutSquads(dt, now); this.stepWorld(dt, now); this.stepFx(dt); if (this.snap) { this.stepBattle(dt); this.drawRally(); } this.life.frame(dt); this.waterMat.userData.t.value = this.foamMat.uniforms.t.value = this.time;
+    this.shake *= Math.exp(-dt * 1.7); this.updateCamera(); this.layoutSquads(dt, now); this.stepWorld(dt, now); this.stepFx(dt); if (this.snap) { this.stepBattle(dt); this.drawRally(); } this.FX.step(dt); this.life.frame(dt); this.waterMat.userData.t.value = this.foamMat.uniforms.t.value = this.time;
     this.cullBuildings(); this.followSun(dt);
     this.r.render(this.scene, this.cam);
     this.drawLabels(groupOf);
