@@ -1,7 +1,7 @@
 // Host-side simulation. Runs only on the host (or in solo play). Clients get snapshots.
 import {
   RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD, MIX, TEAM, LEAD,
-  counterMult, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
+  counterMult, joinsQueue, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
   repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor, SEM, MAGIC, lootOf, LOOT_FROM, shieldOf, LAIRS, LAIR_IDS, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, isBoss, nightAt, isDark, nightNo, sightOf, nightFx, MOON, RELIC_FX, TRADER,
 } from './data.js';
 import { generateMap, findPath, mulberry32 } from './hex.js';
@@ -444,12 +444,13 @@ export class Sim {
     const n = c.u === 'rakyat' ? Math.min(c.n, 5) : c.n;
     pay(p.res, this.queueCost(p.id, c.u), n);
     const total = (c.u === 'rakyat' ? RAKYAT.time : this.unitTime(p, c.u)) * n;
-    b.queue.push({ u: c.u, n, t: 0, total });
+    if (this.joins(p, b, c.u, n)) { const q = b.queue[b.queue.length - 1]; q.n += n; q.total += total; } else b.queue.push({ u: c.u, n, t: 0, total });
     this.updatePop(p);
   }
   unitTime(p, u) { return unitTimeFor(p.kingdom, u); }
+  joins(p, b, u, n) { const q = b.queue[b.queue.length - 1]; return !!q && joinsQueue(p.kingdom, b.queue.length, q.u, q.n, u, n); }
   canTrain(p, b, u, n) {
-    if (b.queue.length >= 5) return 'Queue full';
+    if (b.queue.length >= 5 && !this.joins(p, b, u, n)) return 'Queue full';
     if (u !== 'rakyat') {
       const st = this.stats(p.id, u);
       if (u === 'hero' && p.research.mil < 2) return 'Needs Ketenteraan 2';
@@ -471,8 +472,8 @@ export class Sim {
   }
   c_cancel(p, c) {
     const b = this.buildings.get(c.b); if (!b || b.owner !== p.id) return;
-    const q = b.queue[c.k]; if (!q) return;
-    b.queue.splice(c.k, 1); refund(p.res, this.queueCost(p.id, q.u), q.n); this.updatePop(p);
+    const k = c.u ? b.queue.map(q => q.u).lastIndexOf(c.u) : c.k, q = b.queue[k]; if (!q) return; // c.u: the newest order of this kind
+    b.queue.splice(k, 1); refund(p.res, this.queueCost(p.id, q.u), q.n); this.updatePop(p);
   }
   c_workers(p, c) {
     const b = this.buildings.get(c.b); if (!b || b.owner !== p.id || b.built < 1) return;

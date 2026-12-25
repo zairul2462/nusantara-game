@@ -162,6 +162,8 @@ export const bldWhere = t => BLD_WHERE[t] ? P(BLD_WHERE[t]) : '';
 export const BUILD_TABS = { town: ['balai', 'rumah', 'pos', 'kota', 'wonder'], res: ['sawah', 'kayu', 'jeti', 'emas', 'besi', 'pasar'], army: ['berek', 'panah', 'kandang', 'pandai', 'mistik', 'pelabuhan'], def: ['kubu', 'menara', 'tiang'] };
 export const BUILD_ORDER = ['rumah', 'sawah', 'kayu', 'emas', 'jeti', 'balai', 'berek', 'panah', 'kandang', 'pasar', 'besi', 'pos', 'kota', 'menara', 'pelabuhan', 'pandai', 'mistik', 'kubu', 'tiang', 'wonder'];
 
+// a new order joins the last waiting one of the same kind, up to one group of 5. lastU, lastN = the last order in the line of len orders
+export function joinsQueue(kingdom, len, lastU, lastN, u, n) { if (len < 2 || lastU !== u) return false; const st = u === 'rakyat' ? {} : unitStats(kingdom, u); return !st.max && lastN + n <= Math.min(5, st.maxSquad || 5); }
 // what each building trains
 export const TRAINS = {
   istana: ['rakyat', 'scout'], mistik: ['shaman', 'hero'], l_lanun: ['pirate'], l_pokok: ['ponti'], l_naga: ['dragon'], l_batu: ['golem'], l_rimau: ['tiger'], kota: ['rakyat'], berek: ['sword', 'spear'], panah: ['archer'],

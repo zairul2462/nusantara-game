@@ -394,3 +394,11 @@ body.panel-open #actions,body.panel-open #tools{display:none}
 @media (min-width:900px) and (min-height:501px){#menu>.menu-card{margin:auto auto auto max(28px,6vw)}}
 #endStats div{grid-template-columns:14px minmax(0,1fr) 50px 112px}#endStats div span:last-child{white-space:nowrap;text-align:right}
 @media (min-width:561px) and (max-width:1100px) and (min-height:501px){#toasts>*{max-width:calc(100vw - 560px)}}
+/* training: how many I have, how many are coming, on the card itself */
+.cards .card.unit{grid-template-rows:auto auto 1fr auto auto}.card.unit>img{grid-row:1/span 3}
+.card.unit .have{font-size:11px;color:#efe3cb}.card.unit .have b{font-size:13px;color:#fff}
+.mk{grid-column:1/-1;position:relative;overflow:hidden;display:flex;align-items:center;gap:5px;width:100%;box-sizing:border-box;min-height:30px;margin:3px 0 1px;padding-left:7px;border-radius:7px;background:rgba(20,26,34,.92);border:1px solid #4f7ea8;font-size:12px;text-shadow:none}
+.mk.now{border-color:#6ab8ff}.mk>u{position:absolute;left:0;top:0;bottom:0;background:#2b6ea6}.mk>span,.mk>em{position:relative;white-space:nowrap;font-style:normal}.mk b{font-size:15px;color:#fff}.mk em{margin-left:auto;color:#cfe6fa;font-size:11px;font-variant-numeric:tabular-nums}
+.cards .card .mk button{position:relative;min-height:28px;min-width:32px;padding:0 6px;font-size:13px;font-weight:700;border:0;border-left:1px solid #6ab8ff;border-radius:0;background:rgba(60,26,20,.9);color:#ffc0b0}
+@media (max-height:500px){.cards .card.unit{flex-basis:148px}.mk{padding-left:5px;gap:4px;min-height:28px}}
+.mk>span{flex:0 1 auto}.cards .card .mk button{flex:none}

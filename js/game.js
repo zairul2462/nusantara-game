@@ -2,7 +2,7 @@
 import { MIX, MIX_ICON, TEAM, LEAD } from './data.js';
 import { Renderer } from './render.js';
 import {
-  RES, resName, ageName, terrName, resLine, unitNote, AGE_UP, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, BUILD_ORDER, BUILD_TABS, TRAINS, RESEARCH_IDS, researchCost,
+  RES, resName, ageName, terrName, resLine, unitNote, AGE_UP, joinsQueue, unitTimeFor, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, BUILD_ORDER, BUILD_TABS, TRAINS, RESEARCH_IDS, researchCost,
   unitName, bldName, bldUse, bldWhere, usualPaid, refundFor, repairCostFor, unitCost, buildCostFor, unitStats, MAX_SQUAD, MATCH_SECONDS, WONDER_HOLD, UNITS, BOAT_CAP, SEM, MAGIC, magicOf, shieldOf, LAIRS, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, bossOf, isBoss, nightAt, relicName,
 } from './data.js';
 import { DT } from './sim.js';
@@ -439,13 +439,12 @@ export class Game {
     const b = this.bld(this.selB); if (!b) return; const [id, type, , , hp, built, workers, queue, qp] = b, k = this.kingdom(), def = BUILDINGS[type], me = this.me, done = built >= 100, trains = done ? TRAINS[type] || [] : [], flag = (this.snap.f || []).some(f => f[0] === id);
     let bar = `<span class="hp" title="${hp}%"><u style="width:${done ? hp : built}%;background:${!done ? '#f2c230' : hp > 50 ? '#7dde6a' : '#e85a4a'}"></u></span>`; if (!done) bar += `<span class="note">${b[9] & 4 ? T('builders on the way', 'pembina dalam perjalanan') : T('building ', 'sedang dibina ') + built + '%'}</span>`; bar += this.repairRow(b);
     if (trains.length) bar += `<button data-act="flag" class="${flag ? '' : 'primary'}">🚩 ${flag ? T('Move flag', 'Alih bendera') : T('Put flag', 'Letak bendera')}</button>${flag ? `<button data-act="noflag" aria-label="${T('Remove flag', 'Buang bendera')}">🚩 ✕</button>` : ''}`;
-    bar += queue.map(([u, n], i) => `<span class="q">${n} ${this.uName(u)}${i === 0 ? ` ${Math.round(qp * 100)}%` : ''}<button data-act="cancel" data-k="${i}" aria-label="${T('Cancel', 'Batal')}">×</button></span>`).join('');
     if (done && def.slots) bar += this.autoBox();
     let c = ''; const card = (cls, key, name, text, inside, act = '') => `<div class="card ${cls}" ${act} ${this.tell(key, name, text)}>${inside}</div>`;
     if (done && def.slots) { const prod = def.prod ? Object.keys(def.prod)[0] : null; c += card('wide', 'work', T('Villagers working', 'Rakyat bekerja'), T('More villagers make more. ', 'Lebih ramai rakyat, lebih banyak hasil. ') + T('Without a job now: ', 'Tiada kerja sekarang: ') + me.idle, `<div class="t">${prod ? ICON[prod] + ' ' : ''}${T('Villagers working', 'Rakyat bekerja')}</div><div class="stepper"><button data-act="wm" aria-label="−1">−</button><b class="wnum ${workers >= def.slots ? 'full' : workers ? 'some' : 'none'}">${workers}/${def.slots}</b><button data-act="wp" aria-label="+1" ${me.idle && workers < def.slots ? '' : 'disabled'}>+</button></div><span class="men" aria-hidden="true">${'<i class="on"></i>'.repeat(workers)}${'<i></i>'.repeat(Math.max(0, def.slots - workers))}</span>`); }
     for (const u of trains) {
-      const cost = unitCost(k, u, me.age), why = this.trainWhy(b, u), st = u === 'rakyat' ? null : unitStats(k, u), single = st && (st.max || st.maxSquad === 1), big = u === 'rakyat' ? 5 : (st.maxSquad && st.maxSquad < 5 ? st.maxSquad : 5);
-      c += `<div class="card unit ${why ? 'locked' : ''}" ${this.tell('u-' + u, this.uName(u), st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina'), why)}>${this.picture(u, true)}<div class="t">${this.uName(u)}</div><div class="cost">${costHtml(cost, me.res)}</div><div class="btns">${[1, big].slice(0, single ? 1 : 2).map(n => `<button data-act="train" data-u="${u}" data-n="${n}" class="${!canPay(me.res, cost, n) ? 'poor' : why ? 'no' : ''}">×${n}</button>`).join('')}</div></div>`;
+      const cost = unitCost(k, u, me.age), full = queue.length >= 5, why = this.trainWhy(b, u, 1, true), st = u === 'rakyat' ? null : unitStats(k, u), single = st && (st.max || st.maxSquad === 1), big = u === 'rakyat' ? 5 : (st.maxSquad && st.maxSquad < 5 ? st.maxSquad : 5);
+      c += `<div class="card unit ${why ? 'locked' : ''}" ${this.tell('u-' + u, this.uName(u), st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina'), why)}>${this.picture(u, true)}<div class="t">${this.uName(u)}</div><div class="cost">${costHtml(cost, me.res)}</div><div class="have">${T('You have', 'Anda ada')} <b>${this.haveOf(u)}</b></div>${this.makingRow(u, queue, qp)}<div class="btns">${[1, big].slice(0, single ? 1 : 2).map(n => `<button data-act="train" data-u="${u}" data-n="${n}" class="${!canPay(me.res, cost, n) ? 'poor' : why || full && this.trainWhy(b, u, n) ? 'no' : ''}">+${n}</button>`).join('')}</div></div>`;
     }
     const sell = Math.round(30 * (1 + 0.1 * (me.research.trade - 1) + (k === 'melaka' ? 0.3 : 0))); // same sum as c_trade in sim.js
     if (type === 'pasar' && done) for (const [kk, a, x, g, y] of [['sellFood', 100, 'food', sell, 'gold'], ['sellWood', 100, 'wood', sell, 'gold'], ['buyFood', 50, 'gold', 100, 'food'], ['buyWood', 50, 'gold', 100, 'wood'], ['buyIron', 80, 'gold', 40, 'iron']]) c += card('mini trade', kk, T('Trade', 'Tukar'), `${a} ${resName(x)} → ${g} ${resName(y)}`, `<span class="${me.res[x] < a ? 'low' : ''}">${ICON[x]}<b>${a}</b></span><em>↓</em><span>${ICON[y]}<b>${g}</b></span>`, `data-act="trade" data-k="${kk}" data-x="${x}" data-a="${a}"`);
@@ -455,8 +454,8 @@ export class Game {
     this.openPanel('building', this.barHtml(bldName(k, type), bar) + `<div class="about"><div class="use">${this.useText(type)}</div>${type !== 'istana' && !isLair(type) ? this.downBtn(b) : ''}</div>` + (c ? `<div class="cards">${c}</div>` : ''));
     this.bindPanel({
       wm: () => this.send({ type: 'workers', b: id, d: -1 }), wp: () => this.send({ type: 'workers', b: id, d: 1 }), auto: () => this.send({ type: 'autoW', on: !this.me.autoW }),
-      flag: () => this.enterFlag(id), noflag: () => this.send({ type: 'rally', b: id, hex: -1 }), cancel: d => this.send({ type: 'cancel', b: id, k: +d.k }),
-      train: d => { const c = unitCost(k, d.u, this.me.age), n = +d.n, why = this.trainWhy(this.bld(id), d.u); if (!canPay(this.me.res, c, n)) this.needMore(c, n); else if (why) this.toast(why, true); else this.send({ type: 'train', b: id, u: d.u, n }); },
+      flag: () => this.enterFlag(id), noflag: () => this.send({ type: 'rally', b: id, hex: -1 }), cancel: d => this.send({ type: 'cancel', b: id, u: d.u }),
+      train: d => { const c = unitCost(k, d.u, this.me.age), n = +d.n, why = this.trainWhy(this.bld(id), d.u, n); if (!canPay(this.me.res, c, n)) this.needMore(c, n); else if (why) this.toast(why, true); else this.send({ type: 'train', b: id, u: d.u, n }); },
       repair: () => this.send({ type: 'repair', b: id }), repairAll: () => this.send({ type: 'repair', all: true }), trade: d => { if (this.me.res[d.x] < +d.a) this.needMore({ [d.x]: +d.a }); else this.send({ type: 'trade', kind: d.k }); },
       gate: d => { const g = buildCostFor(k, 'pintu', this.countMine('pintu')); if (d.to === 'pintu' && !canPay(this.me.res, g)) this.needMore(g); else this.send({ type: 'gate', b: id, to: d.to }); }, demolish: () => this.demolish(id),
     });
@@ -488,9 +487,17 @@ export class Game {
     const beats = { spear: T('beats cavalry', 'kalahkan berkuda'), cavalry: T('beats archers', 'kalahkan pemanah'), siege: T('x4 against buildings', 'x4 pada bangunan'), sword: T('good at everything', 'serba boleh'), ship: T('on water', 'di air'), boat: T('carries 4 squads over water', 'bawa 4 pasukan menyeberang air'), scout: T('explores by itself', 'meninjau sendiri'), hero: T('one at a time', 'satu sahaja'), mecha: T('one at a time', 'satu sahaja'), shaman: T('calls ghosts, has one special power', 'memanggil hantu, ada satu kuasa istimewa'), ponti: T('flies over walls, scares villagers', 'terbang melepasi tembok, menakutkan rakyat'), dragon: T('breathes fire from far, one at a time', 'menyembur api dari jauh, seekor sahaja'), golem: T('x3 against buildings, two at most', 'x3 pada bangunan, paling banyak dua'), tiger: T('fast, beats archers', 'laju, kalahkan pemanah') }[s.cls] || '';
     return beats;
   }
-  trainWhy(b, u) {
+  // soldiers of this kind that I have now (villagers: all of them)
+  haveOf(u) { return u === 'rakyat' ? this.me.rakyat : this.mySquads().reduce((a, s) => a + this.mixOf(s).reduce((c, [t, n]) => c + (t === u ? n : 0), 0), 0); }
+  // one line on the card for everything of this kind that is being trained: how many, time left, take the newest back
+  makingRow(u, queue, qp) {
+    let n = 0, sec = 0, left = 0, last = 0; queue.forEach(([t, c], i) => { sec += unitTimeFor(this.kingdom(), t) * c * (i ? 1 : 1 - qp); if (t === u) { n += c; left = sec; last = c; } }); if (!n) return '';
+    const now = queue[0][0] === u;
+    return `<div class="mk ${now ? 'now' : ''}"><u style="width:${now ? Math.round(qp * 100) : 0}%"></u><span>${now ? T('Making', 'Latih') : T('Next', 'Nanti')} <b>${n}</b></span><em>${fmt(Math.ceil(left))}</em><button data-act="cancel" data-u="${u}" aria-label="${T('Take back ', 'Batalkan ') + last}">−${last}</button></div>`;
+  }
+  trainWhy(b, u, n = 1, anyLine = false) {
     const me = this.me; const k = this.kingdom(); const [, , , , , , , queue] = b;
-    if (queue.length >= 5) return T('Queue full', 'Barisan penuh');
+    const lq = queue[queue.length - 1]; if (!anyLine && queue.length >= 5 && !joinsQueue(k, queue.length, lq[0], lq[1], u, n)) return T('This building is busy. Wait a little', 'Bangunan ini sibuk. Tunggu sebentar');
     if (u !== 'rakyat') {
       const st = unitStats(k, u);
       if ((u === 'hero' || u === 'siege') && me.research.mil < 2) return T('Needs ', 'Perlu ') + resLine('mil').name + ' 2';
