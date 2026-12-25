@@ -79,7 +79,7 @@ const unitOf = (k, u) => typeof u === 'string' ? [unitName(k, u), unitNote(k, u)
 
 // pictures from the real models: how the army changes, and what comes from the folklore. Only for nations that are made
 const AGES = () => [0, 1, 2, 3].map(ageName), shot = (k, u, a, unit) => `<img alt="" src="${pic(k, u, a, KINGDOMS[k].color, unit)}">`;
-const PAINTED = ['melaka', 'ayutthaya', 'japan', 'majapahit', 'khmer', 'daiviet', 'ming', 'joseon', 'chola']; // assets/ages/*.webp: 4 ages across, foot soldier / archer / rider down
+const PAINTED = ['melaka', 'ayutthaya', 'japan', 'majapahit', 'khmer', 'daiviet', 'ming', 'joseon', 'chola', 'mongol']; // assets/ages/*.webp: 4 ages across, foot soldier / archer / rider down
 const ROW = [['Foot soldiers', 'Askar darat'], ['Archers', 'Pemanah'], ['Riders', 'Berkuda'], ['Tank', 'Kereta kebal']];
 const painted = k => `<div class="neras art">${AGES().map(a => `<b>${a}</b>`).join('')}${['sword', 'archer', 'cavalry'].map((u, r) => [0, 1, 2, 3].map(a => { const n = isOpen(k) ? unitName(k, u, a) : P(ROW[r === 2 && a > 1 ? 3 : r]); return `<figure><i role="img" aria-label="${n}" style="background-image:url(assets/ages/${k}.webp);background-position:${a / 3 * 100}% ${r * 50}%"></i><figcaption>${n}</figcaption></figure>`; }).join('')).join('')}</div>`;
 const eras = k => `<h4>${T('Army through the ages', 'Tentera mengikut zaman')}</h4>${painted(k)}
