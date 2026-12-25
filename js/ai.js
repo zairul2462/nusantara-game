@@ -105,7 +105,7 @@ class AI {
   }
   // use a power on the weakest palace, and buy from the trader when rich
   greatPowers() {
-    const sim = this.sim, p = this.p, k = BOSS_IDS.find(b => p.strikes[b] > 0);
+    const sim = this.sim, p = this.p, k = BOSS_IDS.find(b => sim.powReady(p, b));
     if (k && Math.random() < 0.12) { const L = sim.players.filter(q => !q.wild && q.alive && sim.enemies(q.id, this.pid)).map(q => [q, sim.palaceOf(q.id)]).filter(a => a[1]).sort((a, b) => (a[1].struck ? 0 : 1) - (b[1].struck ? 0 : 1) || a[1].hp / a[1].maxHp - b[1].hp / b[1].maxHp || b[0].score - a[0].score)[0]; if (L && !sim.strikes.some(x => x.to === L[0].id)) this.cmd({ type: 'strike', k, to: L[0].id }); }
     const T = sim.trader; if (T && T.by < 0 && this.L.mix && p.res.gold > T.gold + 200 && Math.random() < 0.05) this.cmd({ type: 'buy' });
   }
@@ -216,7 +216,7 @@ class AI {
       if (!b || sim.t > this.raid.end || n < this.raid.n * 0.3 && b.hp > b.full * 0.12) { this.raid = null; if (men.length) this.cmd({ type: 'retreat', sq: men.map(s => s.id) }); }
       else { const idle = men.filter(s => s.cmd.k === 'idle' && !s.fight); if (idle.length) this.cmd({ type: 'order', sq: idle.map(s => s.id), hex: b.hex }); return; }
     } else if (L.mix && soldiers >= 62 && Math.random() < 0.12) {
-      const b = [...sim.squads.values()].filter(s => s.boss && m.nb(s.hex).some(j => m.comp[j] === m.comp[home.hex]) && m.dist(s.hex, home.hex) <= 24).sort((x, y) => x.hp / x.full - y.hp / y.full || m.dist(x.hex, home.hex) - m.dist(y.hex, home.hex))[0];
+      const b = [...sim.squads.values()].filter(s => s.boss && !this.p.strikes[s.boss] && m.nb(s.hex).some(j => m.comp[j] === m.comp[home.hex]) && m.dist(s.hex, home.hex) <= 24).sort((x, y) => x.hp / x.full - y.hp / y.full || m.dist(x.hex, home.hex) - m.dist(y.hex, home.hex))[0];
       if (b) { const men = army.filter(s => !s.in); this.raid = { id: b.id, ids: new Set(men.map(s => s.id)), n: men.reduce((a, s) => a + s.count, 0), end: sim.t + 150 }; this.cmd({ type: 'order', sq: men.map(s => s.id), hex: b.hex }); return; }
     }
     if (this.hunt) { // on the way to a wild place

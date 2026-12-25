@@ -248,13 +248,13 @@ export const LAIRS = {
   l_bunian: { icon: '🌸', guard: ['elf', 10], prize: { food: 100, wood: 150 } },
 };
 // ---------- bosses ----------
-// All three wake at the same time. Whoever lands the last blow gets the power (one use): it takes half of an enemy palace.
+// All three wake at the same time. Whoever lands the last blow has the power for the rest of the match, nobody loses one. Each use needs a rest.
 export const BOSSES = {
   garuda: { unit: 'b_garuda', icon: '🦅', power: '☄️', place: ['on the high mountain', 'di gunung tinggi'], strike: ['Meteor strike', 'Hujan Meteor'], line: ['Takes half of an enemy palace. Burns soldiers and buildings beside it.', 'Musnahkan separuh istana musuh. Membakar askar dan bangunan di sebelahnya.'] },
   laut: { unit: 'b_laut', icon: '🐙', power: '🌀', place: ['on the island in the ocean', 'di pulau tengah laut'], strike: ['Hurricane', 'Taufan'], line: ['Takes half of an enemy palace. Destroys up to 5 buildings around it.', 'Musnahkan separuh istana musuh. Memusnahkan hingga 5 bangunan di sekelilingnya.'] },
   ogre: { unit: 'b_ogre', icon: '👹', power: '💥', place: ['in the deep pit', 'di dalam lubang besar'], strike: ['Earthquake', 'Gempa Bumi'], line: ['Takes half of an enemy palace. Breaks all walls and towers around it, and work stops for 30 seconds.', 'Musnahkan separuh istana musuh. Tembok dan menara roboh, kerja henti 30 saat.'] },
 };
-export const BOSS_IDS = Object.keys(BOSSES), BOSS = { at: 10, again: 360, warn: 5, prize: { gold: 500, food: 300, iron: 300 }, half: 0.5 }; // at: minutes. again: seconds until a beaten boss comes back
+export const BOSS_IDS = Object.keys(BOSSES), BOSS = { at: 10, again: 120, cool: 180, warn: 5, prize: { gold: 500, food: 300, iron: 300 }, half: 0.5 }; // at: minutes. again: seconds until a beaten boss comes back. cool: seconds until a used power is ready again
 export const bossOf = k => { const b = BOSSES[k]; return { ...b, name: P(UNIT_N[b.unit]), place: P(b.place), strike: P(b.strike), line: P(b.line) }; };
 export const isBoss = u => !!(UNITS[u] && UNITS[u].boss);
 // ---------- night, hidden weapon, trader ----------

@@ -642,17 +642,18 @@ export class Sim {
     let best = null, bs = -1e9; for (const x of this.squads.values()) { if (x.in || !this.enemies(x.owner, s.owner)) continue; const d = m.dist(x.hex, s.hex), angry = x.id === s.hitBy && this.t - s.hitT < 4; if (d > (angry ? 7 : st.range) || !angry && (x.type === 'scout' || x.type === 'ghost' || this.hiddenTo(x, s.owner))) continue; const sc = x.count + (angry ? 6 : 0) - d * 2; if (sc > bs) { bs = sc; best = x; } }
     if (!best) { s.cd = 0.3; return; } s.cd = 2.4; s.fight = this.t; s.fhex = best.hex; this.shoot(s.hex, best, null, st.atk * 2.4, s.owner, st.cls, s.id);
   }
-  // the last blow wins the power; the treasure goes to everybody who fought, by the damage they did
+  // the last blow wins the power for good (strikes = the time it is ready); the treasure goes to everybody who fought, by the damage they did
   bossDown(s, by) {
     const B = this.boss[s.boss], P = this.players, all = Object.entries(s.by).filter(([o]) => !P[o].wild && P[o].alive), sum = all.reduce((a, [, d]) => a + d, 0) || 1; let who = by !== undefined && P[by] && !P[by].wild && P[by].alive ? by : -1; if (who < 0 && all.length) who = +all.sort((a, b) => b[1] - a[1])[0][0];
-    if (B) { B.id = 0; B.next = this.t + BOSS.again; } if (who < 0) return; const w = P[who], got = []; w.strikes[s.boss] = (w.strikes[s.boss] || 0) + 1; w.trophies[s.boss] = (w.trophies[s.boss] || 0) + 1;
+    if (B) { B.id = 0; B.next = this.t + BOSS.again; } if (who < 0) return; const w = P[who], got = []; w.strikes[s.boss] = w.strikes[s.boss] || this.t; w.trophies[s.boss] = (w.trophies[s.boss] || 0) + 1;
     for (const [o, d] of all) { const f = d / sum, g = {}; for (const k in BOSS.prize) { g[k] = Math.round(BOSS.prize[k] * f); P[o].res[k] += g[k]; } got.push([+o, g.gold, g.food, g.iron]); }
     this.ev('bossdown', s.boss, s.hex, who, got);
   }
   palaceOf(pid) { for (const b of this.buildings.values()) if (b.owner === pid && b.type === 'istana') return b; return null; }
+  powReady(p, k) { return p.strikes[k] > 0 && p.strikes[k] <= this.t; }
   c_strike(p, c) {
-    const q = this.players[c.to], b = q && q.alive && !q.wild && this.enemies(p.id, q.id) && this.palaceOf(q.id); if (!BOSSES[c.k] || !(p.strikes[c.k] > 0) || !b) return;
-    p.strikes[c.k]--; this.strikes.push({ k: c.k, by: p.id, to: q.id, hex: b.hex, t: this.t + BOSS.warn }); this.ev('strike', c.k, p.id, q.id, b.hex, BOSS.warn);
+    const q = this.players[c.to], b = q && q.alive && !q.wild && this.enemies(p.id, q.id) && this.palaceOf(q.id); if (!BOSSES[c.k] || !this.powReady(p, c.k) || !b) return;
+    p.strikes[c.k] = this.t + BOSS.cool; this.strikes.push({ k: c.k, by: p.id, to: q.id, hex: b.hex, t: this.t + BOSS.warn }); this.ev('strike', c.k, p.id, q.id, b.hex, BOSS.warn);
   }
   // Half of the full health of the palace. The first power that hits a palace can never finish it, the second one can.
   strikeLands(x) {
@@ -1019,7 +1020,7 @@ export class Sim {
       p: this.players.map(p => [p.id, p.alive ? 1 : 0, p.age, p.ageUp ? r1(p.ageUp.t / p.ageUp.total) : -1,
         RES.map(k => Math.floor(p.res[k])), p.pop, p.cap, RESEARCH_IDS.map(k => p.research[k]),
         p.researching ? [p.researching.id, r1(p.researching.t / p.researching.total)] : 0,
-        p.idle, p.rakyat, p.score, p.wonderHold, p.autoW ? 1 : 0, p.kills, Math.floor(p.sem), Math.max(0, r1(p.cool - this.t)), ...(BOSS_IDS.some(k => p.trophies[k]) ? [BOSS_IDS.map(k => p.strikes[k] || 0), BOSS_IDS.map(k => p.trophies[k] || 0)] : [])]),
+        p.idle, p.rakyat, p.score, p.wonderHold, p.autoW ? 1 : 0, p.kills, Math.floor(p.sem), Math.max(0, r1(p.cool - this.t)), ...(BOSS_IDS.some(k => p.trophies[k]) ? [BOSS_IDS.map(k => p.strikes[k] ? Math.max(0, Math.ceil(p.strikes[k] - this.t)) : -1), BOSS_IDS.map(k => p.trophies[k] || 0)] : [])]),
       b: [...this.buildings.values()].map(b => [b.id, b.type, b.owner, b.hex, Math.round(100 * b.hp / b.maxHp), Math.round(100 * b.built), b.workers,
         b.queue.map(q => [q.u, q.n]), b.queue[0] ? r1(b.queue[0].t / b.queue[0].total) : 0, (b.hitT && this.t - b.hitT < 1 ? 1 : 0) + (b.rep > 0 ? 2 : 0) + (b.wait > 0 ? 4 : 0) + (b.scare > this.t ? 8 : 0), ...(b.n !== undefined ? [b.n] : [])]),
       s: [...this.squads.values()].map(s => [s.id, s.owner, s.type, s.hex, s.path.length ? s.path[0] : -1, Math.round(s.prog * 100) / 100, s.count,
