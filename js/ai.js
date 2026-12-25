@@ -1,5 +1,5 @@
 // AI kingdoms. Run inside the host simulation and act only through sim.command().
-import { BUILDINGS, RESEARCH_IDS, AGE_UP, MAX_SQUAD, UNITS, BOAT_CAP, MAGIC, SEM, unitStats, LOOT_FROM } from './data.js';
+import { BUILDINGS, RESEARCH_IDS, AGE_UP, MAX_SQUAD, UNITS, BOAT_CAP, MAGIC, SEM, unitStats, LOOT_FROM, LAIRS, isLair, TRAINS } from './data.js';
 
 const LEVELS = {
   easy:   { think: 3.0, rakyat: [14, 20, 26, 30], attackAt: 45, firstAttack: 600, army: 0.55, mix: false },
@@ -45,7 +45,8 @@ class AI {
     const res = p.res;
     const age = p.age;
     const threat = this.enemiesInLand();
-    if (age >= 1 && !sim.shamanOf(this.pid) && home.queue.length < 3 && sim.canTrain(p, home, 'shaman', 1) === true) this.cmd({ type: 'train', b: home.id, u: 'shaman', n: 1 });
+    const house = this.mine('mistik').find(b => b.built >= 1); if (age >= 1 && !this.mine('mistik').length) this.build('mistik');
+    if (house && !sim.shamanOf(this.pid) && !house.queue.length && sim.canTrain(p, house, 'shaman', 1) === true) this.cmd({ type: 'train', b: house.id, u: 'shaman', n: 1 });
     // --- age up / research (the core of Rise of Nations style play)
     if (sim.canAgeUp(p) === true) this.cmd({ type: 'ageup' });
     if (!p.researching && !p.ageUp && this.mine('balai').some(b => b.built >= 1)) {
@@ -107,8 +108,8 @@ class AI {
     if (this.mine('tiang').length < p.age && p.res.wood > 200 && !this.underConstruction('tiang')) this.build('tiang');
     if (!sh) return;
     if (p.sem >= M.cost && p.cool <= sim.t) for (const j of m.within(sh.hex, SEM.reach)) { const s = sim.squads.get(sim.occ[j]); if (!s || s.hex !== j) continue; if (M.foe ? sim.enemies(s.owner, this.pid) && s.count >= 3 && !sim.hiddenTo(s, this.pid) : s.owner === this.pid && s.count >= 4 && s.fight) { this.cmd({ type: 'power', hex: j }); break; } }
-    if (threat || p.sem < M.ghost + 10 || Math.random() > 0.12 * this.L.army) return; // now and then a thief
-    const want = LOOT_FROM[unitStats(p.kingdom, 'ghost').steal], list = [...sim.buildings.values()].filter(b => sim.enemies(b.owner, this.pid) && b.built >= 1 && b.n === undefined).sort((a, b) => want.includes(b.type) - want.includes(a.type) || m.dist(a.hex, home.hex) - m.dist(b.hex, home.hex));
+    if (threat || p.sem < M.ghost + 10 || sim.ghostsOf(this.pid) >= SEM.most || Math.random() > 0.12 * this.L.army) return; // now and then a thief
+    const want = LOOT_FROM[unitStats(p.kingdom, 'ghost').steal], list = [...sim.buildings.values()].filter(b => sim.enemies(b.owner, this.pid) && b.built >= 1 && b.n === undefined && !isLair(b.type)).sort((a, b) => want.includes(b.type) - want.includes(a.type) || m.dist(a.hex, home.hex) - m.dist(b.hex, home.hex));
     for (const b of list.slice(0, 12)) { const h = m.within(b.hex, 2).find(i => sim.canSummon(p, i) === true); if (h !== undefined) { this.cmd({ type: 'summon', hex: h }); return; } }
   }
   rebalance() { // give new mines and gardens workers taken from the most staffed building
@@ -142,7 +143,7 @@ class AI {
     let tot = 1; for (const [t] of mix) tot += counts[t] || 0;
     // counter the enemy's main class (normal / hard)
     if (L.mix) {
-      const ec = {}; for (const s of sim.squads.values()) if (sim.enemies(s.owner, this.pid)) ec[s.type] = (ec[s.type] || 0) + s.count;
+      const ec = {}; for (const s of sim.squads.values()) if (sim.enemies(s.owner, this.pid) && s.owner !== sim.wild) ec[s.type] = (ec[s.type] || 0) + s.count;
       const top = Object.keys(ec).sort((a, b) => ec[b] - ec[a])[0];
       const cnt = { cavalry: 'spear', archer: 'cavalry', spear: 'archer', sword: 'archer' }[top];
       if (cnt) for (const row of mix) if (row[0] === cnt) row[1] += 0.2;
@@ -158,7 +159,8 @@ class AI {
       else if ((counts.siege || 0) < 3 && sim.canTrain(p, pan, 'siege', 1) === true) this.cmd({ type: 'train', b: pan.id, u: 'siege', n: 1 });
     }
     const home = this.istana();
-    if (home && home.queue.length < 2 && sim.canTrain(p, home, 'hero', 1) === true && p.res.gold > 400) this.cmd({ type: 'train', b: home.id, u: 'hero', n: 1 });
+    const house = this.mine('mistik').find(b => b.built >= 1); if (house && !house.queue.length && sim.canTrain(p, house, 'hero', 1) === true && p.res.gold > 400) this.cmd({ type: 'train', b: house.id, u: 'hero', n: 1 });
+    for (const b of this.mine()) if (isLair(b.type) && TRAINS[b.type] && !b.queue.length && Math.random() < 0.25) { const u = TRAINS[b.type][0], n = UNITS[u].max || UNITS[u].maxSquad === 3 ? 1 : 5; if (sim.canTrain(p, b, u, n) === true) { this.cmd({ type: 'train', b: b.id, u, n }); break; } }
     if (home && !counts.scout && sim.t > 20 && sim.t < 400 && sim.canTrain(p, home, 'scout', 1) === true) this.cmd({ type: 'train', b: home.id, u: 'scout', n: 1 });
   }
   enemiesInLand() {
@@ -201,6 +203,14 @@ class AI {
       }
       return;
     }
+    if (this.hunt) { // on the way to a wild place
+      const b = sim.buildings.get(this.hunt.id), men = army.filter(s => this.hunt.ids.has(s.id)), n = men.reduce((a, s) => a + s.count, 0);
+      if (!b || b.owner === this.pid || sim.t > this.hunt.end || n < this.hunt.n * 0.35) { this.hunt = null; if (men.length) this.cmd({ type: 'retreat', sq: men.map(s => s.id) }); }
+      else { const idle = men.filter(s => s.cmd.k === 'idle' && !s.fight && m.dist(s.hex, b.hex) > 1); if (idle.length) this.cmd({ type: 'order', sq: idle.map(s => s.id), hex: b.hex }); return; }
+    } else if (sim.t > L.firstAttack * 0.6 && soldiers >= 22 && Math.random() < 0.15) {
+      const b = sim.lairs.filter(b => sim.enemies(b.owner, this.pid) && m.comp[b.hex] === m.comp[home.hex] && m.dist(b.hex, home.hex) <= 16).sort((x, y) => m.dist(x.hex, home.hex) - m.dist(y.hex, home.hex))[0];
+      if (b) { const men = army.filter(s => !s.in && s.type !== 'siege').sort((x, y) => y.count - x.count).slice(0, 4); this.hunt = { id: b.id, ids: new Set(men.map(s => s.id)), n: men.reduce((a, s) => a + s.count, 0), end: sim.t + 100 }; this.cmd({ type: 'order', sq: men.map(s => s.id), hex: b.hex }); return; }
+    }
     const need = L.attackAt * (1 + this.wave * 0.25);
     if (sim.t > L.firstAttack && soldiers >= Math.min(need, 160)) {
       const tgt = this.pickTarget(home.hex); if (!tgt) return;
@@ -223,7 +233,7 @@ class AI {
   pickTarget(fromHex) {
     const sim = this.sim, m = sim.map; let best = null, bd = 1e9;
     for (const b of sim.buildings.values()) {
-      if (!sim.enemies(b.owner, this.pid)) continue;
+      if (!sim.enemies(b.owner, this.pid) || isLair(b.type)) continue;
       const pri = b.type === 'istana' ? 0 : BUILDINGS[b.type].city ? -2 : 4;
       const d = m.dist(fromHex, b.hex) + pri + (m.comp[b.hex] === m.comp[fromHex] ? 0 : 30);
       if (d < bd) { bd = d; best = b; }

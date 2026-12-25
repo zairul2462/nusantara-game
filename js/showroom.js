@@ -3,12 +3,14 @@ import * as THREE from 'three';
 import { MELAKA_TYPES as BUILD } from './melaka.js';
 import { buildingGeometry } from './models.js';
 import { unitModel, traffic } from './units.js';
+import { LAIRS, BUILDINGS, bldUse } from './data.js';
 import { groundMaterial } from './ground.js';
 import { walkMaterial, walkMesh, moveList, gaitOf, stride, FOOT } from './walk.js';
 const KS = { melaka: 'Melaka', ayutthaya: 'Ayutthaya', japan: 'Japan' }, TINT = { melaka: 0xf2c230, ayutthaya: 0xc23a3a, japan: 0x3a5fc8 }; let march = false, walkers = [];
-const MELAKA_TYPES = [...BUILD, 'tiang', 'army', 'spirits', 'street'];
+const LAIR = Object.keys(LAIRS), MELAKA_TYPES = [...BUILD, 'mistik', 'tiang', ...LAIR, 'beasts', 'army', 'spirits', 'street'];
 const INFO = {
   army: ['Tentera', 'The army: villager, foot soldiers, rider, siege, scout, hero and the giant.'], street: ['Jalan', 'What drives on the road in this age.'],
+  mistik: ['Rumah Mistik', 'Folklore house. Home of the shaman and the hero.'], beasts: ['Makhluk liar', 'Creatures of the wild places.'],
   tiang: ['Tiang Penangkal', 'Ward post. Ghosts cannot appear near it.'], spirits: ['Bomoh dan hantu', 'The shaman and the ghost thief of this kingdom.'],
   istana: ['Istana', 'Palace. The heart of the kingdom.'], rumah: ['Rumah', 'House for the villagers.'], sawah: ['Sawah', 'Rice fields. Makes food.'], jeti: ['Jeti Nelayan', 'Fishing pier. Makes food and boats.'],
   kayu: ['Kem Kayu', 'Lumber camp. Makes wood.'], emas: ['Lombong Emas', 'Gold mine.'], besi: ['Lombong Besi', 'Iron mine with a glowing furnace.'],
@@ -16,6 +18,7 @@ const INFO = {
   panah: ['Rumah Panah', 'Archery range.'], kandang: ['Kandang', 'Stable for riders.'], pandai: ['Bengkel Kepung', 'Siege workshop. Heavy army: siege weapons and the giant robot.'], pelabuhan: ['Pelabuhan', 'Harbour. Builds warships.'],
   menara: ['Menara', 'Watchtower. Sees far.'], pintu: ['Pintu Kota', 'Town gate.'], kubu: ['Kubu', 'Wall. Pieces join up by themselves.'], wonder: ['Istana Besar', 'The wonder of the kingdom.'],
 };
+for (const k of LAIR) INFO[k] = [BUILDINGS[k].name, BUILDINGS[k].en + '. ' + bldUse(k)];
 const q = new URLSearchParams(location.search), $ = i => document.getElementById(i), S3 = Math.sqrt(3);
 let kd = KS[q.get('k')] ? q.get('k') : 'melaka';
 if (q.has('march')) march = true;
@@ -30,17 +33,17 @@ const hexG = new THREE.CylinderGeometry(0.98, 0.98, 0.5, 6), land = groundMateri
 let grp = null;
 function show() {
   if (grp) { sc.remove(grp); grp.traverse(o => o.userData.own && o.geometry.dispose()); }
-  walkers = []; $('kb').textContent = KS[kd]; $('mv').hidden = !['army', 'spirits'].includes(MELAKA_TYPES[i]); $('mv').setAttribute('aria-pressed', march);
+  walkers = []; $('kb').textContent = KS[kd]; $('mv').hidden = !['army', 'spirits', 'beasts'].includes(MELAKA_TYPES[i]); $('mv').setAttribute('aria-pressed', march);
   grp = new THREE.Group(); const t = MELAKA_TYPES[i], coast = t === 'jeti' || t === 'pelabuhan';
   for (const [x, z] of [[0, 0], [S3, 0], [-S3, 0], [S3 / 2, 1.5], [-S3 / 2, 1.5], [S3 / 2, -1.5], [-S3 / 2, -1.5]]) { const w = coast && x > 0, m = new THREE.Mesh(hexG, w ? sea : land); m.position.set(x, w ? -0.37 : -0.25, z); m.receiveShadow = true; grp.add(m); }
   land.color.set(0x8fb950);
-  const men = t === 'army' || t === 'spirits'; if (men || t === 'street') {
+  const men = t === 'army' || t === 'spirits' || t === 'beasts'; if (men || t === 'street') {
     const kk = kd, gold = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, color: TINT[kk] });
-    const L = t === 'spirits' ? ['shaman', 'ghost'] : t === 'army' ? ['rakyat', 'sword', 'spear', 'archer', 'cavalry', 'siege', 'scout', 'hero', ...(age === 3 ? ['mecha'] : [])] : [['oxcart'], ['oxcart', 'carriage'], ['loco', 'coal', 'wagon', 'car'], ['maglevhead', 'maglev', 'flycar', 'flybus']][age]; const nn = L.length, top = Math.ceil(nn / 2);
+    const L = t === 'beasts' ? ['pirate', 'ponti', 'tiger', 'golem', 'ogre', 'elf', 'dragon'] : t === 'spirits' ? ['shaman', 'ghost'] : t === 'army' ? ['rakyat', 'sword', 'spear', 'archer', 'cavalry', 'siege', 'scout', 'hero', ...(age === 3 ? ['mecha'] : [])] : [['oxcart'], ['oxcart', 'carriage'], ['loco', 'coal', 'wagon', 'car'], ['maglevhead', 'maglev', 'flycar', 'flybus']][age]; const nn = L.length, top = Math.ceil(nn / 2);
     if (men && march) { // round and round the tile, on their own feet
       const mt = walkMaterial(), mf = walkMaterial(); mt.color.set(TINT[kk]);
-      L.forEach((u, j) => { const g = unitModel(kk, u, age), G = u === 'rakyat' ? FOOT : gaitOf(kk, u, age), list = moveList(1), id = new THREE.Matrix4(), w = { a: j / nn * Math.PI * 2, G, list, m: [], s: u === 'mecha' ? 1.3 : 1.5, fly: u === 'scout' && age > 1 }; for (const [ge, ma] of [[g.tint, mt], [g.fixed, mf]]) { const m = walkMesh(ge, ma, 1, list); m.setMatrixAt(0, id); m.frustumCulled = false; m.scale.setScalar(w.s); m.castShadow = m.receiveShadow = true; grp.add(m); w.m.push(m); } walkers.push(w); });
-    } else L.forEach((u, j) => { const g = men ? unitModel(kk, u, age) : traffic(u), back = t === 'army' && j >= top, x = t === 'army' ? ((back ? j - top : j) - ((back ? nn - top : top) - 1) / 2) * 0.62 : (j - (nn - 1) / 2) * 0.55, z = t === 'army' ? (back ? -0.42 : 0.4) : 0; for (const [ge, mt] of [[g.tint, gold], [g.fixed, mat]]) { const m = new THREE.Mesh(ge, mt); m.scale.setScalar(t === 'spirits' ? 3.4 : t === 'army' ? (u === 'mecha' ? 1.6 : 1.75) : 2); m.position.set(x, 0, z); m.rotation.y = men ? 0.25 : 0.9; m.castShadow = m.receiveShadow = true; grp.add(m); } });
+      L.forEach((u, j) => { const g = unitModel(kk, u, age), G = u === 'rakyat' ? FOOT : gaitOf(kk, u, age), list = moveList(1), id = new THREE.Matrix4(), w = { a: j / nn * Math.PI * 2, G, list, m: [], s: u === 'mecha' ? 1.3 : 1.5, fly: u === 'scout' && age > 1 || u === 'dragon' }; for (const [ge, ma] of [[g.tint, mt], [g.fixed, mf]]) { const m = walkMesh(ge, ma, 1, list); m.setMatrixAt(0, id); m.frustumCulled = false; m.scale.setScalar(w.s); m.castShadow = m.receiveShadow = true; grp.add(m); w.m.push(m); } walkers.push(w); });
+    } else L.forEach((u, j) => { const g = men ? unitModel(kk, u, age) : traffic(u), many = t === 'army' || t === 'beasts', back = many && j >= top, x = many ? ((back ? j - top : j) - ((back ? nn - top : top) - 1) / 2) * 0.62 : (j - (nn - 1) / 2) * 0.55, z = many ? (back ? -0.42 : 0.4) : 0; for (const [ge, mt] of [[g.tint, gold], [g.fixed, mat]]) { const m = new THREE.Mesh(ge, mt); m.scale.setScalar(t === 'spirits' ? 3.4 : many ? (u === 'mecha' || u === 'golem' || u === 'dragon' ? 1.6 : 1.75) : 2); m.position.set(x, 0, z); m.rotation.y = men ? 0.25 : 0.9; m.castShadow = m.receiveShadow = true; grp.add(m); } });
     window.__tris = 0; sc.add(grp); $('n').textContent = INFO[t][0]; $('d').textContent = INFO[t][1]; document.querySelectorAll('[data-a]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.a === age)); return;
   }
   const add = (type, x = 0, ry = 0) => { const g = buildingGeometry(kd, type, age), m = new THREE.Mesh(g, mat); m.userData.own = true; m.scale.set(1.45, 1.45 * 1.15, 1.45); m.position.set(x, 0, 0); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; grp.add(m); return g.attributes.position.count / 3; };

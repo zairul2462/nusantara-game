@@ -221,7 +221,7 @@ function beginMatch(info, host) {
   let sim = null, map;
   if (host) {
     sim = new Sim({ seed: info.seed, map: info.map, size: info.size, slots: info.players, winMode: info.win, aiFactory: makeAI });
-    sim.players.forEach((p, i) => { p.uid = info.players[i].uid; });
+    sim.players.forEach((p, i) => { if (!p.wild) p.uid = info.players[i].uid; });
     sim.netOn = online; map = sim.map;
   } else map = generateMap(info.seed, mapSizeFor(info.players.length, info.size), info.players.length, info.map).map;
   game = new Game({

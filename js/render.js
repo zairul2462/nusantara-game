@@ -1,7 +1,7 @@
 // three.js view of the match: terrain, fog, borders, buildings, squads, labels, effects.
 import * as THREE from 'three';
 import { buildingGeometry, unitGeometry, decoGeometry } from './models.js';
-import { BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MAGIC } from './data.js';
+import { BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MAGIC, LAIRS, isLair, reachOf } from './data.js';
 import { Life } from './life.js';
 import { walkMaterial, walkMesh, moveList, gaitOf, stride } from './walk.js';
 import { groundMaterial, waterMaterial, foamMesh } from './ground.js';
@@ -10,8 +10,11 @@ const TOP = { plains: 0x8fb950, forest: 0x6a9a42, jungle: 0x5a913f, hills: 0xa8a
 const TOWN = [0xc8a96a, 0xc4b084, 0x9c9686, 0xc9ccc0].map(c => new THREE.Color(c));
 const v3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0), q5 = new THREE.Quaternion(), c3 = new THREE.Color();
 
-const BLD_ICON = { istana: '👑', rumah: '🏠', sawah: '🌾', jeti: '🐟', kayu: '🪓', emas: '🪙', besi: '⛏', pasar: '💰', kota: '🏰', balai: '📜', berek: '⚔', panah: '🏹', kandang: '🐎', pandai: '💣', pelabuhan: '⚓', menara: '👁', wonder: '⭐', pintu: '🚪', tiang: '🧿' };
+const BLD_ICON = { istana: '👑', rumah: '🏠', sawah: '🌾', jeti: '🐟', kayu: '🪓', emas: '🪙', besi: '⛏', pasar: '💰', kota: '🏰', balai: '📜', berek: '⚔', panah: '🏹', kandang: '🐎', pandai: '💣', pelabuhan: '⚓', menara: '👁', wonder: '⭐', pintu: '🚪', tiang: '🧿', mistik: '🔮' }; for (const k in LAIRS) BLD_ICON[k] = LAIRS[k].icon;
 const RES_ICON = { gold: '🪙', food: '🌾', wood: '🪵', iron: '⛏' };
+const def0 = isLair;
+const TALL = { dragon: 1.25, golem: 0.98, ogre: 0.85, ponti: 0.8 };
+const CREATURE = { dragon: 1.5, golem: 1.5, ogre: 1.35, ponti: 1.3, tiger: 1.05 };
 export class Renderer {
   constructor(canvas, map, meta) {
     this.canvas = canvas; this.map = map; this.meta = meta; // meta: {players:[{id,kingdom,color,team}], me}
@@ -236,7 +239,7 @@ export class Renderer {
   updateCamera() {
     const [x0, z0, x1, z1] = this.bounds;
     this.target.x = Math.min(Math.max(this.target.x, x0), x1); this.target.z = Math.min(Math.max(this.target.z, z0), z1);
-    this.dist = Math.min(Math.max(this.dist, 3.2), 45);
+    this.dist = Math.min(Math.max(this.dist, 2.3), 45);
     const flat = this.dist * Math.cos(this.pitch);
     this.cam.position.set(this.target.x + flat * Math.sin(this.yaw), this.target.y + this.dist * Math.sin(this.pitch), this.target.z + flat * Math.cos(this.yaw));
     this.cam.lookAt(this.target);
@@ -288,7 +291,7 @@ export class Renderer {
       const key = pk.kingdom + '|' + type + '|' + age;
       if (!groups.has(key)) groups.set(key, []);
       if (b[10] !== undefined) { this.layWall(b, pk.kingdom, age, groups, posts); continue; }
-      groups.get(key).push(b); occupied.push(hex); if (type !== 'sawah') town.set(hex, age);
+      groups.get(key).push(b); occupied.push(hex); if (type !== 'sawah' && !isLair(type)) town.set(hex, age);
       // flag
       const [x, z] = m.world(hex); const y = m.height[hex];
       if (fl < 400) { m4.compose(v3.set(x - 0.6, y, z - 0.56), q4.identity(), s3.set(0.85, 0.95, 0.85)); this.flagPole.setMatrixAt(fl, m4); this.flagCloth.setMatrixAt(fl, m4); this.flagCloth.setColorAt(fl, this.pcol[owner]); fl++; }
@@ -365,7 +368,9 @@ export class Renderer {
     else if (k === 'age') { const ist = this.snap.b.find(b => b[1] === 'istana' && b[2] === e[1]); if (ist && this.seen(ist[3])) this.spawnPuff(at(ist[3]), 0xffd24a, 1.2, 1.4); }
     else if (k === 'spell' && (this.seen(e[2]) || this.seen(e[3]))) { const c = { melaka: [0x7ad04a, 0x3f7a2a, 0xb98aff], ayutthaya: [0xffd84a, 0xffb03a, 0xfff2c0], japan: [0xffffff, 0x9ad8ff, 0xff8a7a] }[e[4]]; this.smoke(e[3], c, 16, 0.55, 0.13, 1.3); const [x, z] = m.world(e[2]), [u, w] = m.world(e[3]); for (let i = 1; i < 9; i++) this.puff(x + (u - x) * i / 9, this.floor(x, z) + 0.35 + Math.sin(i / 9 * Math.PI) * 0.3, z + (w - z) * i / 9, c[i % 3], 0.07, 0.7, 0.15); }
     else if (k === 'ghost' && (this.allies.has(e[1]) || this.seen(e[2]))) this.smoke(e[2], [0xb98aff, 0x6a3fa8, 0xe0c8ff], 16, 0.4, 0.17, 1.3);
-    else if (k === 'fade' && this.seen(e[1])) this.smoke(e[1], [0xe0c8ff, 0xb98aff], 10, 0.3, 0.13, 1.1);
+    else if (k === 'beaten' && this.seen(e[3])) this.smoke(e[3], [0xe0c8ff, 0xb98aff], 10, 0.3, 0.13, 1.1);
+    else if (k === 'stolen' && this.seen(e[5])) { const st = this.sqState.get(e[6]); (this.gain = this.gain || []).push({ hex: e[5], x: st && st.x, z: st && st.z, t: this.time, k: e[3], n: e[4], own: this.allies.has(e[2]) }); }
+    else if (k === 'taken' && this.seen(e[1])) { this.smoke(e[1], [0xffe08a, 0xffffff], 18, 0.6, 0.12, 1.4); this.spawnPuff(at(e[1]), 0xffd24a, 0.9, 1.1); }
     if (this.onGameEvent) this.onGameEvent(e);
   }
   hurt(hex) { this.hurtAt = this.hurtAt || new Map(); this.hurtAt.set(hex, this.time); }
@@ -375,10 +380,10 @@ export class Renderer {
   volley(e) {
     const [, from, , owner, sid, cls, fly, tx, tz] = e, m = this.map, age = this.snap.p[owner] ? this.snap.p[owner][2] : 0, st = this.sqState.get(sid), [hx, hz] = m.world(from), base = Math.max(m.height[from], 0), big = cls === 'siege' || cls === 'ship' || cls === 'mecha';
     if (st) st.shot = this.time; let src = st && st.fig.length ? st.fig.map(f => [f.x, (f.y || base) + 0.14, f.z]) : [[hx, base + (cls === 'tower' ? 1.05 : 0.2), hz]]; if (!st && cls === 'tower') src = [0, 1, 2].map(i => [hx + (i - 1) * 0.08, base + 1.05, hz]);
-    const n = big ? Math.min(3, src.length) : Math.min(14, src.length), kind = big ? 'ball' : cls === 'shaman' ? 'ray' : age >= 3 ? 'ray' : age === 2 ? 'bullet' : 'arrow', d = Math.hypot(tx - hx, tz - hz);
+    const n = cls === 'dragon' || cls === 'cavalry' ? 9 : big ? Math.min(3, src.length) : Math.min(14, src.length), kind = big ? 'ball' : cls === 'shaman' || cls === 'dragon' ? 'ray' : age >= 3 ? 'ray' : age === 2 ? 'bullet' : 'arrow', d = Math.hypot(tx - hx, tz - hz);
     for (let i = 0; i < n; i++) {
       const [x, y, z] = src[i % src.length], sp = big ? 0.25 : 0.62, bx = tx + (Math.random() - 0.5) * sp, bz = tz + (Math.random() - 0.5) * sp, wait = Math.random() * (big ? 0.12 : 0.18), a = Math.atan2(bx - x, bz - z);
-      if (this.air.length < 760) this.air.push({ kind, x, y, z, bx, by: this.floor(bx, bz) + 0.03, bz, t: -wait, life: kind === 'arrow' || kind === 'ball' ? Math.max(0.25, fly - 0.05) : Math.max(0.16, fly * 0.45), arc: kind === 'arrow' ? 0.35 + d * 0.16 : kind === 'ball' ? 0.25 + d * 0.13 : 0.02, a, col: cls === 'shaman' ? 0xc08aff : 0 });
+      if (this.air.length < 760) this.air.push({ kind, x, y, z, bx, by: this.floor(bx, bz) + 0.03, bz, t: -wait, life: kind === 'arrow' || kind === 'ball' ? Math.max(0.25, fly - 0.05) : Math.max(0.16, fly * 0.45), arc: kind === 'arrow' ? 0.35 + d * 0.16 : kind === 'ball' ? 0.25 + d * 0.13 : 0.02, a, col: cls === 'shaman' ? 0xc08aff : cls === 'dragon' ? 0xff8a2a : 0 });
       if (kind === 'ball' || kind === 'bullet') this.puff(x + Math.sin(a) * 0.16, y + 0.02, z + Math.cos(a) * 0.16, 0xe4e0d8, kind === 'ball' ? 0.13 : 0.045, kind === 'ball' ? 0.8 : 0.5);
     }
   }
@@ -456,16 +461,16 @@ export class Renderer {
       const slope = m.ramps.has(hexNow) || m.high(hexNow); st.y = Math.max(slope ? m.groundY(st.x, st.z) : m.height[hexNow], -0.05);
       const pk = this.meta.players[owner]; const age = s.p[owner] ? s.p[owner][2] : 0;
       const key = pk.kingdom + '|' + type + '|' + age;
-      const naval = type === 'ship' || type === 'boat';
-      const nFig = type === 'ghost' ? count : type === 'shaman' || type === 'hero' || type === 'mecha' || type === 'boat' || type === 'wagon' ? 1 : (type === 'siege' || naval) ? count : Math.min(13, Math.max(1, Math.ceil(count / 2)));
-      const slots = nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => type === 'siege' || naval || type === 'cavalry' ? [a * 1.75, b * 1.9] : [a * 1.02, b * 1.02]);
+      const naval = type === 'ship' || type === 'boat', tank = type === 'cavalry' && age >= 2;
+      const nFig = type === 'ghost' ? count : type === 'shaman' || type === 'hero' || type === 'mecha' || type === 'boat' || type === 'wagon' || type === 'dragon' || type === 'golem' || type === 'ogre' ? 1 : type === 'ponti' ? count : type === 'tiger' ? Math.min(6, count) : tank ? Math.min(5, Math.ceil(count / 5)) : (type === 'siege' || naval) ? count : Math.min(13, Math.max(1, Math.ceil(count / 2)));
+      const slots = nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => type === 'siege' || naval || type === 'cavalry' || type === 'tiger' || type === 'ponti' ? [a * 1.75, b * (tank ? 2.2 : 1.9)] : [a * 1.02, b * 1.02]);
       if (!groups.has(key)) groups.set(key, []);
       const cos = Math.cos(st.face), sin = Math.sin(st.face);
-      const fighting = fhex >= 0, moving = next >= 0, melee = fighting && !moving && unitStats(pk.kingdom, type).range < 2, sc = type === 'mecha' || type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : type === 'wagon' ? 1.15 : type === 'shaman' ? 1.3 : type === 'ghost' ? (pk.kingdom === 'japan' ? 1.15 : 1.4) : 1;
+      const fighting = fhex >= 0, moving = next >= 0, melee = fighting && !moving && reachOf(unitStats(pk.kingdom, type), type, age) < 2, sc = CREATURE[type] || (type === 'mecha' || type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : type === 'wagon' ? 1.15 : type === 'shaman' ? 1.3 : type === 'ghost' ? (pk.kingdom === 'japan' ? 1.15 : 1.4) : 1);
       Object.assign(st, { key, owner, sc, boat: naval }); const G = gaitOf(pk.kingdom, type, age), US = sc * this.US;
       // men who fell since the last picture
       const hurt = fighting || this.hurtAt && this.time - Math.max(this.hurtAt.get(hex) ?? -9, this.hurtAt.get(next) ?? -9) < 1.5; if (st.fig.length > nFig) { if (hurt) this.fall(st, nFig); else st.fig.length = nFig; } while (st.fig.length < nFig) st.fig.push({});
-      const foeId = onHex.get(fhex), foe = melee && foeId ? this.sqState.get(foeId) : null, ex = fhex >= 0 ? m.world(fhex) : null, big = type === 'cavalry' || type === 'hero' || type === 'mecha' ? 0.1 : 0;
+      const foeId = onHex.get(fhex), foe = melee && foeId ? this.sqState.get(foeId) : null, ex = fhex >= 0 ? m.world(fhex) : null, big = type === 'cavalry' || type === 'golem' || type === 'ogre' || type === 'tiger' || type === 'hero' || type === 'mecha' ? 0.1 : 0;
       work.push(() => {
       const list = groups.get(key);
       slots.forEach(([ox, oz], i) => {
@@ -527,7 +532,7 @@ export class Renderer {
   smoke(hex, color, n, spread = 0.5, size = 0.12, life = 1.2) { const [x, z] = this.map.world(hex), y = this.floor(x, z); for (let i = 0; i < n; i++) this.puff(x + (Math.random() - 0.5) * spread * 2, y + 0.05 + Math.random() * 0.4, z + (Math.random() - 0.5) * spread * 2, Array.isArray(color) ? color[i % color.length] : color, size * (0.7 + Math.random() * 0.6), life * (0.7 + Math.random() * 0.6), 0.35); }
   stepSpirits(dt) {
     this._sp = (this._sp || 0) - dt; if (this._sp > 0 || !this.snap) return; this._sp = 0.12;
-    for (const [hex, o] of this.snap.om || []) if (this.allies.has(o) || this.seen(hex)) this.smoke(hex, [0xb98aff, 0x6a3fa8, 0xe0c8ff], 3, 0.42, 0.13, 1.1);
+    for (const b of this.snap.b) if (isLair(b[1]) && this.seen(b[3]) && Math.random() < 0.3) { const [x, z] = this.map.world(b[3]), c = { l_pokok: 0xa884ff, l_naga: 0xffa04a, l_emas: 0xffe06a, l_bunian: 0xffb8e8, l_batu: 0x7ae8c8 }[b[1]]; if (c) this.puff(x + (Math.random() - 0.5) * 1.1, 0.15 + Math.random() * 0.5, z + (Math.random() - 0.5) * 1.1, c, 0.035, 1.6, 0.22); }
     for (const d of this.drawnSquads || []) {
       const f = this.fxOf.get(d.q[0]) || 0, gh = d.q[2] === 'ghost'; if (!f && !gh) continue; const p = (c, s, up) => this.puff(d.x + (Math.random() - 0.5) * 0.7, d.y + 0.08 + Math.random() * 0.25, d.z + (Math.random() - 0.5) * 0.7, c, s, 0.8, up);
       if (f & 1) p(Math.random() < 0.5 ? 0x7ad04a : 0x4a8a2a, 0.07, 0.35); if (f & 2) p(0xffd84a, 0.05, 0.5); if (f & 4) p(Math.random() < 0.5 ? 0xe8f8ff : 0x9ad8ff, 0.08, 0.1); if (gh && Math.random() < 0.35) p(0xb98aff, 0.045, 0.25); if (f & 8 && Math.random() < 0.4) p(0xffd02a, 0.035, 0.3);
@@ -549,6 +554,7 @@ export class Renderer {
       const hint = b[1] === 'balai' && owner === me && built >= 100 ? this.hint : null, pulse = hint && hint.go ? 0.5 + 0.5 * Math.sin(this.time * 4) : 0, sy = sy0 - pulse * 5, cy = sy - R - 5;
       if (hint && hint.go) { ctx.globalAlpha = 0.35 + pulse * 0.4; ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(sx, cy, R + 5 + pulse * 5, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = built < 100 ? 0.6 : 1; ctx.fillStyle = this.meta.players[owner].color; ctx.beginPath(); ctx.moveTo(sx - R * 0.55, cy + R * 0.75); ctx.lineTo(sx, sy); ctx.lineTo(sx + R * 0.55, cy + R * 0.75); ctx.fill();
       ctx.beginPath(); ctx.arc(sx, cy, R + 1.8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2b1d12'; ctx.beginPath(); ctx.arc(sx, cy, R, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(b[9] & 8 ? '😱' : ic, sx, cy + 1);
+      const cp = def0(b[1]) && (this.snap.cp || []).find(c => c[0] === b[0]); if (cp) { ctx.lineWidth = 5; ctx.strokeStyle = '#1a120a'; ctx.beginPath(); ctx.arc(sx, cy, R + 5, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 4; ctx.strokeStyle = this.meta.players[cp[1]].color; ctx.beginPath(); ctx.arc(sx, cy, R + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cp[2] / 100); ctx.stroke(); } // being taken
       if (built < 100 || !this.allies.has(owner)) continue; ctx.font = small; let lift = 0;
       const def = BUILDINGS[b[1]], pill = (text, x, y, bg, fg, left) => { const w = ctx.measureText(text).width + 9, h = R * 1.35; ctx.fillStyle = bg; roundRect(ctx, left ? x : x - w / 2, y - h / 2, w, h, h / 2); ctx.fill(); ctx.fillStyle = fg; ctx.fillText(text, left ? x + w / 2 : x, y + 0.5); };
       if (def.slots) { // villagers working here: green = full, yellow = room for more, red = nobody
@@ -570,10 +576,10 @@ export class Renderer {
     const zoomOk = this.dist < 30, m2 = this.map;
     this.drawIcons(ctx, proj, W, H);
     if (this.dist < 16) for (const p of this.life.pickList) if (!p.w.job && !p.w.path.length) { const [sx, sy] = proj(p.x, p.y + 0.36, p.z); ctx.fillStyle = '#f2c230'; ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2a1c08'; ctx.fillText('!', sx, sy + 0.5); } // villager without a job
-    for (const [hex, o, left] of this.snap.om || []) { if (!this.allies.has(o) && !this.seen(hex)) continue; const [x, z] = m2.world(hex), [sx, sy, sz] = proj(x, this.floor(x, z) + 0.6, z); if (sz > 1) continue; ctx.fillStyle = '#4a2a7a'; roundRect(ctx, sx - 22, sy - 10, 44, 20, 10); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '700 12px system-ui, sans-serif'; ctx.fillText('👻 ' + Math.ceil(left), sx, sy + 1); ctx.font = '600 10px system-ui, sans-serif'; }
+    if (this.gain) { this.gain = this.gain.filter(g => this.time - g.t < 1.6); for (const g of this.gain) { const [wx, wz] = m2.world(g.hex), u = this.time - g.t, [sx, sy, sz] = proj(g.x ?? wx, 0.95, g.z ?? wz); if (sz > 1) continue; ctx.save(); ctx.globalAlpha = Math.min(1, (1.6 - u) * 2); ctx.font = '800 15px system-ui, "Segoe UI Emoji", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,8,.85)'; ctx.fillStyle = g.own ? '#a8f088' : '#ff8a7a'; const tx = (g.own ? '+' : '−') + g.n + ' ' + RES_ICON[g.k]; ctx.strokeText(tx, sx, sy - 14 - u * 16); ctx.fillText(tx, sx, sy - 14 - u * 16); ctx.restore(); } } // what a thief takes
     for (const d of this.drawnSquads || []) {
-      const q = d.q; const [sx, sy, sz] = proj(d.lx ?? d.x, d.y + (q[2] === 'mecha' ? 1.05 : q[2] === 'ghost' ? (this.meta.players[q[1]].kingdom === 'melaka' ? 0.5 : 0.85) : q[2] === 'shaman' ? 0.72 : q[2] === 'scout' ? 0.85 : 0.52), d.lz ?? d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
-      const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + BOAT_CAP : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : q[2] === 'shaman' ? '🔮' : q[2] === 'ghost' ? '👻 ' + q[6] : String(q[6]);
+      const q = d.q; const [sx, sy, sz] = proj(d.lx ?? d.x, d.y + (TALL[q[2]] ? TALL[q[2]] : q[2] === 'mecha' ? 1.05 : q[2] === 'ghost' ? (this.meta.players[q[1]].kingdom === 'melaka' ? 0.5 : 0.85) : q[2] === 'shaman' ? 0.72 : q[2] === 'scout' ? 0.85 : 0.52), d.lz ?? d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+      const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + BOAT_CAP : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : q[2] === 'shaman' ? '🔮' : q[2] === 'ghost' ? '👻 ' + q[6] : q[2] === 'dragon' ? '🐉' : q[2] === 'golem' ? '🗿' : q[2] === 'ogre' ? '👹' : String(q[6]);
       const fl = this.fxOf.get(q[0]) || 0, g = groupOf ? groupOf(q[0]) : 0, mark = (fl & 1 ? '☠' : '') + (fl & 2 ? '🛡' : '') + (fl & 4 ? '❄' : '') + (fl & 8 ? RES_ICON[unitStats(this.meta.players[q[1]].kingdom, 'ghost').steal] || '💰' : '');
       const w = Math.max(18, ctx.measureText(txt).width + 8) + (g ? 12 : 0);
       ctx.fillStyle = 'rgba(20,16,12,0.78)'; roundRect(ctx, sx - w / 2, sy - 8, w, 16, 8); ctx.fill();

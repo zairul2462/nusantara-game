@@ -2,7 +2,7 @@
 // and the villagers you can tap. Only for the eyes: nothing here changes the match, so it is never sent over the network.
 import * as THREE from 'three';
 import { citizen, worker, traffic, prop, unitModel } from './units.js';
-import { BUILDINGS } from './data.js';
+import { BUILDINGS, isLair } from './data.js';
 import { walkMesh, moveList, canWalk, track, turn, FOOT, OX, PET, ROLL } from './walk.js';
 
 const TAU = Math.PI * 2, hash = n => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -49,7 +49,7 @@ export class Life {
 
   // ---------- snapshot ----------
   update(snap) {
-    const R = this.R, by = new Map(), own = {}; for (const q of R.owner) if (q >= 0) own[q] = (own[q] || 0) + 1; for (const b of snap.b) { if (!R.allies.has(b[2]) && !R.explored[b[3]] && !R.meta.spectate) continue; if (!by.has(b[2])) by.set(b[2], []); by.get(b[2]).push(b); }
+    const R = this.R, by = new Map(), own = {}; for (const q of R.owner) if (q >= 0) own[q] = (own[q] || 0) + 1; for (const b of snap.b) { if (isLair(b[1])) continue; if (!R.allies.has(b[2]) && !R.explored[b[3]] && !R.meta.spectate) continue; if (!by.has(b[2])) by.set(b[2], []); by.get(b[2]).push(b); }
     for (const [o, list] of by) { const age = snap.p[o][2], sig = age + ':' + list.map(b => b[0] + (b[5] >= 100 ? 'k' : 'b')).join() + ':' + R.meta.players[o].kingdom + ':' + own[o]; if (this.sig.get(o) !== sig) { this.sig.set(o, sig); this.rebuildTown(o, list, age); } const T = this.towns.get(o); T.w = new Map(list.map(b => [b[0], b[6]])); this.syncWorkers(o, list, snap.p[o]); this.syncCrew(o, list); }
     this.sceneHex = []; for (const T of this.towns.values()) for (const S of T.scenes) if (S.kind === 'park') this.sceneHex.push(S.h);
     for (const o of [...this.towns.keys()]) if (!by.has(o)) { this.dropTown(o); this.sig.delete(o); this.wk.delete(o); this.crew.delete(o); }

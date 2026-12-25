@@ -1,6 +1,7 @@
 // The nations and the "choose your nation" screen. Open ones can be played now, the others are shown as a preview.
 import { T } from './lang.js';
-import { unitName, unitNote, KINGDOM_IDS } from './data.js';
+import { unitName, unitNote, KINGDOM_IDS, KINGDOMS, bldName, ageName } from './data.js';
+import { pic } from './pics.js';
 import { play } from './audio.js';
 
 const P = p => T(p[0], p[1]), $ = id => document.getElementById(id);
@@ -58,9 +59,9 @@ export const NATIONS = {
 };
 // folklore of every nation: shaman, his or her power, ghost, what it steals, what it is
 const FOLK = {
-  melaka: [["Bomoh", "Bomoh"], ["Santau: poisons 5 enemy soldiers. They lose health for 15 seconds.", "Santau: meracun 5 askar musuh. Nyawa mereka berkurang selama 15 saat."], ["Toyol", "Toyol"], ["gold", "emas"], ["3 tiny thieves nobody can see.", "3 pencuri kecil yang tidak nampak."]],
-  ayutthaya: [["Mor Phi", "Mor Phi"], ["Sak Yant: magic tattoos. 5 of your soldiers cannot fall for 10 seconds.", "Sak Yant: tatu sakti. 5 askar anda tidak boleh tumbang selama 10 saat."], ["Krasue", "Krasue"], ["food", "makanan"], ["Flying heads. Villagers near them are too scared to work.", "Kepala terbang. Rakyat berdekatan terlalu takut untuk bekerja."]],
-  japan: [["Onmyoji", "Onmyoji"], ["Ofuda: paper seals. An enemy squad cannot move or fight for 6 seconds.", "Ofuda: kertas azimat. Pasukan musuh tidak boleh bergerak atau menyerang 6 saat."], ["Oni", "Oni"], ["iron", "besi"], ["A big demon that smashes buildings with an iron club.", "Hantu besar yang memecahkan bangunan dengan belantan besi."]],
+  melaka: [["Bomoh", "Bomoh"], ["Santau: poisons 5 enemy soldiers. They lose health for 15 seconds.", "Santau: meracun 5 askar musuh. Nyawa mereka berkurang selama 15 saat."], ["Toyol", "Toyol"], ["gold", "emas"], ["3 tiny thieves, unseen on the way. They steal every 3 seconds until somebody kills them.", "3 pencuri kecil, tidak nampak semasa berjalan. Mereka mencuri setiap 3 saat sehingga dibunuh."]],
+  ayutthaya: [["Mor Phi", "Mor Phi"], ["Sak Yant: magic tattoos. 5 of your soldiers cannot fall for 10 seconds.", "Sak Yant: tatu sakti. 5 askar anda tidak boleh tumbang selama 10 saat."], ["Krasue", "Krasue"], ["food", "makanan"], ["Flying heads. They steal every 3 seconds, and villagers near them are too scared to work.", "Kepala terbang. Mereka mencuri setiap 3 saat, dan rakyat berdekatan terlalu takut untuk bekerja."]],
+  japan: [["Onmyoji", "Onmyoji"], ["Ofuda: paper seals. An enemy squad cannot move or fight for 6 seconds.", "Ofuda: kertas azimat. Pasukan musuh tidak boleh bergerak atau menyerang 6 saat."], ["Oni", "Oni"], ["iron", "besi"], ["A big demon. It steals every 3 seconds and smashes the building with an iron club.", "Hantu besar. Ia mencuri setiap 3 saat dan memecahkan bangunan dengan belantan besi."]],
   majapahit: [["Dukun", "Dukun"], ["Flying keris: blades hunt the strongest enemy by themselves.", "Keris terbang: keris memburu musuh paling kuat dengan sendiri."], ["Genderuwo", "Genderuwo"], ["wood", "kayu"], ["A hairy giant from the forest who carries whole trees.", "Gergasi berbulu dari hutan yang memikul pokok."]],
   khmer: [["Kru Khmer", "Kru Khmer"], ["Blessing: every squad nearby hits harder for a while.", "Restu: semua pasukan berdekatan menyerang lebih kuat seketika."], ["Beisach", "Beisach"], ["food", "makanan"], ["A hungry ghost. The more it eats, the bigger it grows.", "Hantu lapar. Makin banyak ia makan, makin besar ia jadi."]],
   daiviet: [["Thay Phap", "Thay Phap"], ["Beans into soldiers: throws beans and small fighters stand up.", "Kacang jadi askar: menabur kacang dan askar kecil muncul."], ["Ma Troi", "Ma Troi"], ["villagers", "rakyat"], ["Little lights that lead villagers away from their work.", "Cahaya kecil yang memikat rakyat pergi dari tempat kerja."]],
@@ -76,6 +77,11 @@ export const face = k => `assets/nations/${k}_f.webp`;
 const SIEGE = ['breaks down walls', 'meruntuhkan tembok'];
 const unitOf = (k, u) => typeof u === 'string' ? [unitName(k, u), unitNote(k, u) || (u === 'siege' ? P(SIEGE) : '')] : [P(u[0]), P(u[1])];
 
+// pictures from the real models: how the army changes, and what comes from the folklore. Only for nations that are made
+const AGES = () => [0, 1, 2, 3].map(ageName), shot = (k, u, a, unit) => `<img alt="" src="${pic(k, u, a, KINGDOMS[k].color, unit)}">`;
+const eras = k => `<h4>${T('Army through the ages', 'Tentera mengikut zaman')}</h4><div class="neras">${AGES().map(a => `<b>${a}</b>`).join('')}${['sword', 'archer', 'cavalry'].map(u => [0, 1, 2, 3].map(a => `<figure>${shot(k, u, a, true)}<figcaption>${unitName(k, u, a)}</figcaption></figure>`).join('')).join('')}</div>
+    <h4>${T('House and creatures of the folklore', 'Rumah dan makhluk mistik')}</h4><div class="neras three"><figure>${shot(k, 'mistik', 1)}<figcaption>${bldName(k, 'mistik')}</figcaption></figure>${['dragon', 'golem'].map(u => `<figure>${shot(k, u, 1, true)}<figcaption>${unitName(k, u, 1)}</figcaption></figure>`).join('')}</div>`;
+
 let cur = 'melaka', pick = null, back = null, chosen = null, browse = false, seen = null;
 // o: now (the nation of this player), onPick(k), onBack(), browse (opened from the main menu)
 export function openNations(o) { pick = o.onPick; back = o.onBack; chosen = o.now || null; browse = !!o.browse; cur = o.now || 'melaka'; seen = null; draw(); const on = $('nList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
@@ -89,6 +95,7 @@ export function draw() {
     <div class="ncols"><section><h4>${T('Strengths', 'Kekuatan')}</h4>${STAT.map((s, i) => `<div class="nstat"><span>${P(s)}</span><u role="img" aria-label="${n.stat[i]} / 5">${[1, 2, 3, 4, 5].map(q => `<i class="${q <= n.stat[i] ? 'on' : ''}"></i>`).join('')}</u></div>`).join('')}</section>
     <section><h4>${T('Only this nation', 'Hanya negara ini')}</h4><ul class="dash">${n.only.map(o => `<li>${P(o)}</li>`).join('')}</ul></section></div>
     <h4>${T('Folklore power', 'Kuasa mistik')}</h4><div class="nfolk">${[['s', 0, 1], ['g', 2, 4]].map(([c, a, d]) => { const f = FOLK[cur]; return `<figure class="${c}"><img alt="" loading="lazy" src="assets/nations/${cur}_${c}.webp"><figcaption><small>${c === 's' ? T('Shaman', 'Pawang') : T('Ghost', 'Hantu')}</small><b>${P(f[a])}</b>${c === 'g' ? `<em>${T('Steals ', 'Mencuri ')}${P(f[3])}</em>` : ''}<span>${P(f[d])}</span></figcaption></figure>`; }).join('')}</div>
+    ${open ? eras(cur) : ''}
     <h4>${T('Special army', 'Tentera istimewa')}</h4><div class="nunits">${n.units.map((u, i) => { const [a, b] = unitOf(cur, u); return `<figure><img alt="" loading="lazy" src="assets/nations/${cur}_${i}.webp"><figcaption><b>${a}</b><small>${b}</small></figcaption></figure>`; }).join('')}</div>`;
   if (seen !== cur) { D.scrollTop = 0; seen = cur; }
   const g = $('nGo'); g.classList.toggle('unlock', !open); g.textContent = !open ? T(`Unlock for ${PRICE}`, `Buka dengan ${PRICE}`) : browse ? T('Play this nation', 'Main negara ini') : cur === chosen ? T('Keep this nation', 'Kekalkan negara ini') : T('Choose this nation', 'Pilih negara ini');

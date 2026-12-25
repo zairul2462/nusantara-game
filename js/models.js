@@ -8,6 +8,8 @@ import { japanBuilding } from './japan.js';
 import { steamBuilding } from './steam.js';
 import { suriaBuilding } from './suria.js';
 import { wardPost } from './spirit.js';
+import { folkHouse } from './house.js';
+import { lairModel } from './lairs.js';
 
 const C = (h) => new THREE.Color(h);
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
@@ -52,6 +54,7 @@ const G = {
 };
 
 export function buildingGeometry(k, type, age) {
+  if (type === 'mistik' || type.startsWith('l_')) { const g = type === 'mistik' ? folkHouse(k, age) : lairModel(type); g.computeBoundingBox(); return g; }
   if (type === 'tiang') { const g = wardPost(k, age); g.computeBoundingBox(); return g; }
   if (age === 2 && !(k === 'melaka' && type === 'wonder')) return steamBuilding(type, k);
   if (age === 3) return suriaBuilding(type, k);
