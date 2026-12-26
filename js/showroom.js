@@ -29,16 +29,17 @@ if (q.has('bare')) document.body.classList.add('bare');
 const r = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, preserveDrawingBuffer: true }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
 const sc = new THREE.Scene(); sc.background = new THREE.Color(0xa9cfe0); const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
 sc.add(new THREE.HemisphereLight(0xfff6e6, 0x9a8a68, 1.75));
-const sun = new THREE.DirectionalLight(0xffefd0, 2.2); sun.position.set(-4, 6, 3.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 1, far: 16 }); sun.shadow.normalBias = 0.012; sun.shadow.bias = -0.0008; sc.add(sun);
+const sun = new THREE.DirectionalLight(0xffefd0, 2.2); sun.position.set(-4, 6, 3.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 16 }); sun.shadow.normalBias = 0.012; sun.shadow.bias = -0.0008; sc.add(sun);
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
 const hexG = new THREE.CylinderGeometry(0.98, 0.98, 0.5, 6), land = groundMaterial(), sea = new THREE.MeshLambertMaterial({ color: 0x4d9db8, flatShading: true });
-let grp = null;
+let grp = null; const big = t => t === 'istana' || t === 'wonder';
 function show() {
   if (grp) { sc.remove(grp); grp.traverse(o => o.userData.own && o.geometry.dispose()); }
   walkers = []; $('kb').textContent = KS[kd]; $('mv').hidden = !['army', 'spirits', 'beasts'].includes(MELAKA_TYPES[i]); $('mv').setAttribute('aria-pressed', march);
   grp = new THREE.Group(); const t = MELAKA_TYPES[i], coast = t === 'jeti' || t === 'pelabuhan';
   for (const [x, z] of [[0, 0], [S3, 0], [-S3, 0], [S3 / 2, 1.5], [-S3 / 2, 1.5], [S3 / 2, -1.5], [-S3 / 2, -1.5]]) { const w = coast && x > 0, m = new THREE.Mesh(hexG, w ? sea : land); m.position.set(x, w ? -0.37 : -0.25, z); m.receiveShadow = true; grp.add(m); }
   land.color.set(0x8fb950);
+  if (big(t)) for (const [x, z] of [[0, 0], [S3, 0], [-S3, 0], [S3 / 2, 1.5], [-S3 / 2, 1.5], [S3 / 2, -1.5], [-S3 / 2, -1.5]]) grp.children.shift(); if (big(t)) for (const [x, z] of [[0, -1.5], [S3 / 2, 0], [-S3 / 2, 0], [0, 1.5], [S3, -1.5], [-S3, -1.5], [S3, 1.5], [-S3, 1.5], [S3 * 1.5, 0], [-S3 * 1.5, 0]]) { const m = new THREE.Mesh(hexG, land); m.position.set(x, -0.25, z); m.receiveShadow = true; grp.add(m); }
   const men = t === 'army' || t === 'spirits' || t === 'beasts'; if (men || t === 'street') {
     const kk = kd, gold = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, color: TINT[kk] });
     const L = t === 'beasts' ? ['pirate', 'ponti', 'tiger', 'golem', 'ogre', 'elf', 'minyak', 'galah', 'duyung', 'dragon'] : t === 'spirits' ? ['shaman', 'ghost'] : t === 'army' ? ['rakyat', 'sword', 'spear', 'archer', 'cavalry', 'siege', 'scout', 'hero', ...(age === 3 ? ['mecha'] : [])] : [['oxcart'], ['oxcart', 'carriage'], ['loco', 'coal', 'wagon', 'car'], ['maglevhead', 'maglev', 'flycar', 'flybus']][age]; const nn = L.length, top = Math.ceil(nn / 2);
@@ -54,12 +55,12 @@ function show() {
     else if (t === 'homes') ['garuda', 'ogre', 'laut'].forEach((k, j) => put(homeModel(k), (j - 1) * 1.15, k === 'garuda' ? 0.75 : 0, 0, 0.52)); else { ['garuda', 'laut', 'ogre'].forEach((k, j) => put(trophyModel(k), -1.05 + j * 0.42, 0, 0.35, 1.2)); put(traderModel(), 0.4, 0, 0, 1, mat, 0.9); put(relicModel(), 1.1, 0, 0.35, 1.2); }
     window.__tris = 0; sc.add(grp); $('n').textContent = INFO[t][0]; $('d').textContent = INFO[t][1]; return;
   }
-  const add = (type, x = 0, ry = 0) => { const g = buildingGeometry(kd, type, age), m = new THREE.Mesh(g, mat); m.userData.own = true; m.scale.set(1.45, 1.45 * 1.15, 1.45); m.position.set(x, 0, 0); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; grp.add(m); return g.attributes.position.count / 3; };
+  const add = (type, x = 0, ry = 0) => { const g = buildingGeometry(kd, type, age), m = new THREE.Mesh(g, mat); m.userData.own = true; { const q = big(type) ? 1.02 : 1.45; m.scale.set(q, q * 1.15, q); } if (big(type) && g.userData.roof && !window.__noroof) { const rf = new THREE.Mesh(g.userData.roof, mat); rf.castShadow = true; m.add(rf); } m.position.set(x, 0, 0); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; grp.add(m); return g.attributes.position.count / 3; };
   window.__tris = add(t);
   if (t === 'kubu') { add('kubuarm'); add('kubuarm', 0, Math.PI); add('kubu', S3); add('kubuarm', S3, Math.PI); add('kubu', -S3); add('kubuarm', -S3); }
   sc.add(grp); $('n').textContent = INFO[t][0]; $('d').textContent = INFO[t][1]; document.querySelectorAll('[data-a]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.a === age));
 }
-const tall = { wonder: 0.85, menara: 0.95, istana: 0.5 }, far = { wonder: 1.6, menara: 1.4, kubu: 1.25, pelabuhan: 1.2, jeti: 1.2, istana: 1.08 };
+const tall = { wonder: 0.85, menara: 0.95, istana: 0.5 }, far = { wonder: 2.3, menara: 1.4, kubu: 1.25, pelabuhan: 1.2, jeti: 1.2, istana: 2.05 };
 let t0 = performance.now();
 function frame() {
   const now = performance.now(), dt = Math.min(0.1, (now - t0) / 1000); t0 = now;

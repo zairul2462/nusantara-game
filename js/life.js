@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { citizen, worker, traffic, prop, unitModel } from './units.js';
 import { BUILDINGS, isLair } from './data.js';
+import { BIG } from './hex.js';
+import { Court } from './court.js';
 import { walkMesh, moveList, canWalk, track, turn, FOOT, OX, PET, ROLL } from './walk.js';
 
 const TAU = Math.PI * 2, hash = n => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -15,7 +17,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 export class Life {
   constructor(R) {
     this.R = R; this.map = R.map; this.time = 0; this.batches = new Map(); this.towns = new Map(); this.wk = new Map(); this.sig = new Map(); this.pickList = []; this.selW = null; this.crew = new Map(); this.arr = new Map(); this.gateN = new Map();
-    this.buildGraph(); this.makeShoals();
+    this.buildGraph(); this.makeShoals(); this.court = new Court(this);
     this.roadMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); this.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xf0ece6, transparent: true, opacity: 0.5, depthWrite: false }), 500); this.smoke.frustumCulled = false; this.smoke.count = 0; R.scene.add(this.smoke);
     const rg = new THREE.RingGeometry(0.1, 0.13, 20); rg.rotateX(-Math.PI / 2); this.ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false })); this.ring.renderOrder = 6; this.ring.visible = false; R.scene.add(this.ring);
@@ -42,14 +44,16 @@ export class Life {
   }
   // cheapest way from any of `from` (Set) to node `to`; roads already there are cheap to follow
   route(from, to, used, max = 16, shut = null, xtra = null) { // shut: corners where a wall stands, xtra: ways through gates
-    if (from.has(to)) return []; const D = new Map(), prev = new Map(), open = []; for (const f of from) { D.set(f, 0); open.push([0, f]); }
-    while (open.length) { let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i; const [d, n] = open[bi]; open[bi] = open[open.length - 1]; open.pop(); if (d > D.get(n)) continue; if (n === to) { const out = []; let c = to; while (prev.has(c)) { const [p, e] = prev.get(c); out.push(e); c = p; } return out.reverse(); } if (d > max) return null; const more = xtra && xtra.get(n); for (const [j, e, c] of more ? this.N[n].adj.concat(more) : this.N[n].adj) { if (shut && (shut.has(n) || shut.has(j))) continue; const nd = d + (used && used.has(e.id) ? c * 0.55 : c); if (nd < (D.get(j) ?? 1e9)) { D.set(j, nd); prev.set(j, [n, e]); open.push([nd, j]); } } }
+    if (from.has(to)) return []; const core = this.core; const D = new Map(), prev = new Map(), open = []; for (const f of from) { D.set(f, 0); open.push([0, f]); }
+    while (open.length) { let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i; const [d, n] = open[bi]; open[bi] = open[open.length - 1]; open.pop(); if (d > D.get(n)) continue; if (n === to) { const out = []; let c = to; while (prev.has(c)) { const [p, e] = prev.get(c); out.push(e); c = p; } return out.reverse(); } if (d > max) return null; const more = xtra && xtra.get(n); for (const [j, e, c] of more ? this.N[n].adj.concat(more) : this.N[n].adj) { if (shut && (shut.has(n) || shut.has(j)) || core && core.has(j)) continue; const nd = d + (used && used.has(e.id) ? c * 0.55 : c); if (nd < (D.get(j) ?? 1e9)) { D.set(j, nd); prev.set(j, [n, e]); open.push([nd, j]); } } }
     return null;
   }
 
   // ---------- snapshot ----------
   update(snap) {
-    const R = this.R, by = new Map(), own = {}; for (const q of R.owner) if (q >= 0) own[q] = (own[q] || 0) + 1; for (const b of snap.b) { if (isLair(b[1])) continue; if (!R.allies.has(b[2]) && !R.explored[b[3]] && !R.meta.spectate) continue; if (!by.has(b[2])) by.set(b[2], []); by.get(b[2]).push(b); }
+    const R = this.R, by = new Map(), own = {}; for (const q of R.owner) if (q >= 0) own[q] = (own[q] || 0) + 1; for (const b of snap.b) { if (isLair(b[1])) continue; if (!R.allies.has(b[2]) && !this.map.foot(b[1], b[3]).some(h => R.explored[h]) && !R.meta.spectate) continue; if (!by.has(b[2])) by.set(b[2], []); by.get(b[2]).push(b); }
+    // the two corners in the middle of a big building: no road and no villager goes through there
+    const core = new Set(); for (const list of by.values()) for (const b of list) if (BIG.has(b[1])) { core.add(this.corner[b[3] * 6 + 4]); const F = this.map.foot(b[1], b[3]); if (F.length === 4) core.add(this.corner[F[3] * 6 + 1]); } this.core = core;
     for (const [o, list] of by) { const age = snap.p[o][2], sig = age + ':' + list.map(b => b[0] + (b[5] >= 100 ? 'k' : 'b')).join() + ':' + R.meta.players[o].kingdom + ':' + own[o]; if (this.sig.get(o) !== sig) { this.sig.set(o, sig); this.rebuildTown(o, list, age); } const T = this.towns.get(o); T.w = new Map(list.map(b => [b[0], b[6]])); this.syncWorkers(o, list, snap.p[o]); this.syncCrew(o, list); }
     this.sceneHex = []; for (const T of this.towns.values()) for (const S of T.scenes) if (S.kind === 'park') this.sceneHex.push(S.h);
     for (const o of [...this.towns.keys()]) if (!by.has(o)) { this.dropTown(o); this.sig.delete(o); this.wk.delete(o); this.crew.delete(o); }
@@ -73,13 +77,13 @@ export class Life {
       let r = this.route(net, to, E, 16, shut); if (r && shut.size) { const free = this.route(net, to, E, 16); if (free && r.length > free.length + 3) r = null; } // no sneaking around the end of a wall
       if (r) { r.forEach(add); linked.push(b); } else if (!shut.size || b[1] === 'kota') { net.add(to); linked.push(b); } // cut off by a wall: no road, but a town outside has its own streets
     }
-    if (age >= 2) { let ring = []; for (const b of linked) for (let k = 0; k < 6; k++) { const a = this.corner[b[3] * 6 + k], c = this.corner[b[3] * 6 + (k + 1) % 6], e = this.E.get(a < c ? a * 65536 + c : c * 65536 + a); if (e && e.land && e.ok && !e.water && !shut.has(a) && !shut.has(c)) ring.push(e); }
+    if (age >= 2) { let ring = []; for (const b of linked) for (const h of m.foot(b[1], b[3])) for (let k = 0; k < 6; k++) { const a = this.corner[h * 6 + k], c = this.corner[h * 6 + (k + 1) % 6], e = this.E.get(a < c ? a * 65536 + c : c * 65536 + a); if (e && e.land && e.ok && !e.water && !shut.has(a) && !shut.has(c) && !this.core.has(a) && !this.core.has(c)) ring.push(e); }
       for (let n = -1; n !== ring.length;) { n = ring.length; ring = ring.filter(e => net.has(e.a) || net.has(e.b) ? (add(e), false) : true); } } // only pieces that join the streets, no loose bits up on a hill edge
     T.used = new Set(E.keys()); this.paintRoads(T, [...E.values()], linked); this.makeTours(T, [...E.values()], old, start); T.lanes = linked.length;
     if (old) { if (old.age === age && old.used.size === E.size && [...E.keys()].every(k => old.used.has(k)) && old.lanes === linked.length) { for (const k of ['mesh', 'glow']) if (old[k]) this.dropMesh(old[k]); } else this.startFade(T, old); }
     // people walking around each building, bits in the yard
     for (const b of bs) {
-      if (b[5] < 100) continue; const [x, z] = m.world(b[3]), y = m.height[b[3]], t = b[1], n = { pasar: 5, kota: 4, istana: 3, rumah: 2, balai: 2, wonder: 5 }[t] || (hash(b[0]) < 0.4 ? 1 : 0);
+      if (b[5] < 100 || BIG.has(b[1])) continue; const [x, z] = m.world(b[3]), y = m.height[b[3]], t = b[1], n = { pasar: 5, kota: 4, istana: 3, rumah: 2, balai: 2, wonder: 5 }[t] || (hash(b[0]) < 0.4 ? 1 : 0);
       if (!WALLS.has(t) && !COAST.has(t)) for (let i = 0; i < n; i++) { const key = b[0] + ':' + i; if (old && !old.done.has(b[0])) { const [hx, hz] = m.world(this.cityOf(T, b[3])), q = { x: hx + (i % 3 - 1) * 0.12, z: hz + 0.55 + i * 0.05, path: [], wait: i * 0.8 }; this.walkTo(q, { hex: b[3], x: x + 0.3, z: z + 0.66 }, o); this.arr.set(key, q); } T.rings.push({ key, x, y, z, a: hash(b[0] * 7 + i) * TAU, v: (hash(b[0] + i * 31) < 0.5 ? -1 : 1) * 0.055, g: Math.floor(hash(b[0] * 3 + i) * 2.6), c: Math.floor(hash(b[0] * 5 + i) * CLOTH.length) }); }
       if (COAST.has(t)) this.addBoats(T, b);
       if (!WALLS.has(t) && !COAST.has(t) && t !== 'sawah') for (const s of [-1, 1]) T.statics.push({ n: this.R.meta.players[o].kingdom === 'japan' && age < 2 ? (hash(b[0] + s) < 0.5 ? 'yard1a' : 'yard0c') : 'yard' + age + (hash(b[0] + s) < 0.5 ? 'a' : 'b'), x: x + s * 0.72, y, z: z + (hash(b[0] * 9 + s) - 0.5) * 0.3, r: hash(b[0] + s * 5) * TAU, s: 1 });
@@ -88,7 +92,7 @@ export class Life {
     // lamps along the bigger streets
     if (age >= 2) { let i = 0; for (const e of E.values()) if (i++ % 3 === 0) { const A = this.N[e.a], B = this.N[e.b], nx = B.z - A.z, nz = -(B.x - A.x); T.statics.push({ n: 'yard' + age + (age === 2 ? 'a' : 'b'), x: (A.x + B.x) / 2 + nx * 0.185, y: (A.y + B.y) / 2, z: (A.z + B.z) / 2 + nz * 0.185, r: 0, s: 1.15 }); } }
     // a little of the empty land beside buildings: goats and chickens at first, small parks in the last two ages
-    const occ = new Set(bs.map(b => b[3])), seen = new Set(), room = []; for (const b of bs) for (const h of m.nb(b[3])) if (!occ.has(h) && !seen.has(h) && !m.sloped(h) && m.terrain[h] === 'plains' && this.R.owner[h] === o && !m.coastal(h)) { seen.add(h); room.push(h); }
+    const occ = new Set(bs.flatMap(b => m.foot(b[1], b[3]))), seen = new Set(), room = []; for (const b of bs) for (const q of m.foot(b[1], b[3])) for (const h of m.nb(q)) if (!occ.has(h) && !seen.has(h) && !m.sloped(h) && m.terrain[h] === 'plains' && this.R.owner[h] === o && !m.coastal(h)) { seen.add(h); room.push(h); }
     const rk = h => hash(h) + (m.terrain[h] === 'plains' ? 0 : m.terrain[h] === 'jungle' ? 1 : 2); room.sort((a, b) => rk(a) - rk(b)); let k = 0; const kinds = [age < 2 ? 'farm' : 'park', 'none', 'none']; const lim = Math.min(room.length, Math.ceil(bs.length * 0.6));
     for (const h of room.slice(0, lim)) { const kind = kinds[k++ % kinds.length]; if (kind === 'none') continue; const [x, z] = m.world(h); T.scenes.push({ kind, h, x, y: m.height[h], z, ry: Math.floor(hash(h) * 3) * Math.PI / 3, seed: h }); }
   }
@@ -269,7 +273,7 @@ export class Life {
     const m = this.map, T = this.towns.get(o), shut = T && T.wshut, xt = T && T.xtra, N = this.N, go = w.path[0], mid = go && go[3] >= 0 ? go[3] : -1, here = w.on >= 0 && Math.hypot(w.x - w.ox, w.z - w.oz) < 0.02 ? w.on : m.pick(w.x, w.z);
     const lift = h => h >= 0 && m.high(h) ? m.height[h] : undefined, end = [to.x, to.z, lift(to.hex)]; if (mid < 0) w.fl = lift(here);
     if (mid < 0 && here === to.hex) { w.path = [end]; this.stand(w, to); return; }
-    const near = (hex, x, z) => { let b = -1, bd = 1e9; const hi = m.high(hex), L = [0, 1, 2, 3, 4, 5].map(k => this.corner[hex * 6 + k]).concat(this.topOf.get(hex) || []); for (const id of L) { const n = N[id]; if (n.hi !== hi || !n.land || shut && shut.has(id)) continue; const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = id; } } return b; };
+    const near = (hex, x, z) => { let b = -1, bd = 1e9; const hi = m.high(hex), L = [0, 1, 2, 3, 4, 5].map(k => this.corner[hex * 6 + k]).concat(this.topOf.get(hex) || []); for (const id of L) { const n = N[id]; if (n.hi !== hi || !n.land || shut && shut.has(id) || this.core && this.core.has(id)) continue; const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = id; } } return b; };
     const a = mid >= 0 ? mid : here >= 0 ? near(here, w.x, w.z) : -1, b = near(to.hex, to.x, to.z), at = id => [N[id].x, N[id].z, N[id].hi ? N[id].y : undefined, id];
     const r = a >= 0 && b >= 0 ? this.route(new Set([a]), b, null, 60, shut, xt) || shut && this.route(new Set([a]), b, null, 60) : null;
     if (r) { let c = a; w.path = [at(a)]; for (const e of r) { c = e.a === c ? e.b : e.a; w.path.push(at(c)); } w.path.push(end); this.stand(w, to); return; }
@@ -328,6 +332,7 @@ export class Life {
     // chimney smoke
     if (R.dist < 30) for (const p of R.place.values()) { if (!p.smoke || !p.smoke.length || !near(p.x, p.z) || p.built < 100 || !R.seen(p.hex) && !R.allies.has(p.owner)) continue; const co = Math.cos(p.ry), si = Math.sin(p.ry); p.smoke.forEach(([x, y, z], i) => plume(p.x + (x * co + z * si) * R.BS, p.y + y * R.BS * 1.15, p.z + (-x * si + z * co) * R.BS, p.hex + i)); }
     if (R.dist < 34) this.drawShoals(t, near, puff);
+    this.court.frame(t, Math.min(dt, 0.1), near, null, puff);
     this.drawWorkers(dt, t, near, puff);
     // birds
     if (R.dist < 32) for (let f = 0; f < 3; f++) { const a = t * 0.09 + f * 2.1, bx = Math.round(tx / 12) * 12 + Math.cos(a) * (7 + f * 2), bz = Math.round(tz / 12) * 12 + Math.sin(a) * (6 + f * 2); for (let i = 0; i < 5; i++) { const s = i % 2 ? 1 : -1, k = Math.ceil(i / 2); _e.set(0, -a, 0); _q.setFromEuler(_e); _p.set(bx - Math.sin(-a) * k * 0.16 + Math.cos(-a) * k * s * 0.14, 1.9 + f * 0.25, bz - Math.cos(-a) * k * 0.16 - Math.sin(-a) * k * s * 0.14); _s.set(1, Math.sin(t * 9 + i + f) * 1.6, 1); _m.compose(_p, _q, _s); this.put('bird', () => prop('bird'), 0, 0, 0, 0, 1, WHITE, _m); } }

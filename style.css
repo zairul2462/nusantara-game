@@ -127,7 +127,7 @@ body.panel-open .tip{display:none!important}
 /* phones and tablets: banners get their own row, turn buttons go (twist with two fingers) */
 @media (max-width:1100px){#camL,#camR{display:none}#banners.top-center,.unfold.top-center{top:calc(50px + env(safe-area-inset-top));right:calc(6px + env(safe-area-inset-right))}}
 /* phone held upright: one thing per row */
-@media (max-width:560px){#topRight{top:calc(98px + env(safe-area-inset-top));flex-direction:column}}
+@media (max-width:560px){#topRight{top:calc(106px + env(safe-area-inset-top));flex-direction:column}}
 .card .t svg{width:13px;height:13px;vertical-align:-2px}
 .auto{display:flex;align-items:center;gap:8px;padding:4px 2px}.auto input{margin:0;width:16px;height:16px}
 

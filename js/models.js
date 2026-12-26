@@ -11,6 +11,7 @@ import { suriaBuilding } from './suria.js';
 import { wardPost, borderPost } from './spirit.js';
 import { folkHouse } from './house.js';
 import { lairModel } from './lairs.js';
+import { grandPalace, grandWonder } from './palace.js';
 
 const C = (h) => new THREE.Color(h);
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
@@ -56,6 +57,11 @@ const G = {
 
 const EMPIRES = new Set(['majapahit', 'khmer', 'daiviet', 'ming', 'joseon', 'chola', 'mongol']);
 export function buildingGeometry(k, type, age) {
+  // palace and wonder stand on four tiles
+  if (type === 'istana' || type === 'wonder') { const g = (type === 'istana' ? grandPalace : grandWonder)(k, age, t => { const q = oneTile(k, t, age); if (!q.boundingBox) q.computeBoundingBox(); return q; }); return g; }
+  return oneTile(k, type, age);
+}
+export function oneTile(k, type, age) {
   if (type === 'mistik' || type.startsWith('l_')) { const g = type === 'mistik' ? folkHouse(k, age) : lairModel(type); g.computeBoundingBox(); return g; }
   if (type === 'pos') { const g = borderPost(k, age); g.computeBoundingBox(); return g; }
   if (type === 'tiang') { const g = wardPost(k, age); g.computeBoundingBox(); return g; }

@@ -1,4 +1,5 @@
 // One match on this phone: renderer + HUD + input. The host also steps the simulation here.
+import { BIG } from './hex.js';
 import { CLEAR, trees, mustClear, placeName, MIX, MIX_ICON, TEAM, LEAD, rear, PLACE, creatureMax, makes, crewMax, POWER, isStrong } from './data.js';
 import { Renderer } from './render.js';
 import {
@@ -366,13 +367,13 @@ export class Game {
     if (this.buildType) {
       const cost = buildCostFor(this.kingdom(), this.buildType, this.countMine(this.buildType)); if (!canPay(this.me.res, cost)) { this.needMore(cost); return; }
       if (this.validHexes(this.buildType).includes(hex)) {
-        this.send({ type: 'build', b: this.buildType, hex }); this.R.pingTarget(hex, 0x7dff9a);
+        this.send({ type: 'build', b: this.buildType, hex: this.anchor(this.buildType, hex) }); this.R.pingTarget(hex, 0x7dff9a);
         if (this.buildType !== 'rumah') this.exitBuild(); else this.R.setBuildHighlight(this.validHexes(this.buildType).filter(h => h !== hex));
       } else this.toast(this.buildWhy(this.buildType, hex), true);
       return;
     }
     const sq = this.on.find(s => s[3] === hex && (s[1] === this.me_id || this.R.seen(hex)));
-    const b = this.snap.b.find(x => x[3] === hex && x[10] === undefined);
+    const b = this.snap.b.find(x => this.map.on(x, hex));
     if (sq && sq[1] === this.me_id && sq[2] === 'boat' && !this.sel.includes(sq[0]) && this.sel.some(id => { const s = this.squad(id); return s && s[8] !== 'in' && !UNITS[s[2]].naval; })) { this.order(hex); this.toast(T('They go to the boat. Then tap the boat and tap the land you want', 'Mereka pergi ke bot. Kemudian tekan bot dan tekan daratan tujuan')); return; }
     if (sq && sq[1] === this.me_id && !this.sel.includes(sq[0])) { this.select([sq[0]]); play('click'); return; }
     if (sq && sq[1] === this.me_id && this.sel.includes(sq[0])) { if (b && b[2] === this.me_id) { this.selectBuilding(b[0]); play('click'); } else { this.select([]); } return; }
@@ -391,7 +392,7 @@ export class Game {
   }
   order(hex) {
     if (!this.sel.length) return;
-    const enemy = this.on.find(s => s[3] === hex && s[1] !== this.me_id && this.meta.players[s[1]].team !== this.meta.players[this.me_id].team) || this.snap.b.find(b => b[3] === hex && b[10] === undefined && !isLair(b[1]) && this.meta.players[b[2]].team !== this.meta.players[this.me_id].team);
+    const enemy = this.on.find(s => s[3] === hex && s[1] !== this.me_id && this.meta.players[s[1]].team !== this.meta.players[this.me_id].team) || this.snap.b.find(b => this.map.on(b, hex) && !isLair(b[1]) && this.meta.players[b[2]].team !== this.meta.players[this.me_id].team);
     this.send({ type: 'order', sq: this.sel.slice(), hex }); this.R.pingTarget(hex, enemy ? 0xff5a4a : 0xffe066); play('order');
     this.select([]); // order given: free the finger, tap the squad or banner again to give a new order
   }
@@ -401,7 +402,7 @@ export class Game {
   barBtns(on) { for (const i of ['buildBarOk', 'buildBarNext']) $(i).classList.toggle('hidden', !on); }
   putFlag(id, hex) {
     const b = this.bld(id), m = this.map; if (!b) { this.exitFlag(); return; } const sea = b[1] === 'jeti' || b[1] === 'pelabuhan';
-    if (!(m.comp[hex] >= 0) || m.isWater(hex) !== sea || this.snap.b.some(x => x[3] === hex && x[10] === undefined)) { this.toast(sea ? T('Put this flag on the water', 'Letak bendera ini di atas air') : T('Pick free land for the flag', 'Pilih tanah kosong untuk bendera'), true); return; }
+    if (!(m.comp[hex] >= 0) || m.isWater(hex) !== sea || this.snap.b.some(x => m.on(x, hex))) { this.toast(sea ? T('Put this flag on the water', 'Letak bendera ini di atas air') : T('Pick free land for the flag', 'Pilih tanah kosong untuk bendera'), true); return; }
     this.send({ type: 'rally', b: id, hex }); this.R.pingTarget(hex, 0xffe066); play('order'); if (this.flagB) { this.exitFlag(); this.toast(T('Flag is down. New soldiers go there', 'Bendera diletakkan. Askar baharu pergi ke sana')); }
   }
   openSplit(sq, hex) {
@@ -483,6 +484,7 @@ export class Game {
     const b = this.bld(this.selB); if (!b) return; const [id, type, , , hp, built, workers, queue, qp] = b, k = this.kingdom(), def = BUILDINGS[type], me = this.me, done = built >= 100, trains = done ? TRAINS[type] || [] : [], flag = (this.snap.f || []).some(f => f[0] === id);
     let bar = `<span class="hp" title="${hp}%"><u style="width:${done ? hp : built}%;background:${!done ? '#f2c230' : hp > 50 ? '#7dde6a' : '#e85a4a'}"></u></span>`; if (!done) bar += `<span class="note">${b[9] & 32 && !(b[9] & 20) ? T('clearing trees ', 'menebang pokok ') + Math.round(b[8] * 100) + '%' : b[9] & 16 ? T('waiting for a villager', 'menunggu rakyat') : b[9] & 4 ? T('builders on the way', 'pembina dalam perjalanan') : T('building ', 'sedang dibina ') + built + '%'}</span>`; bar += this.repairRow(b);
     if (trains.length) bar += `<button data-act="flag" class="${flag ? '' : 'primary'}">🚩 ${flag ? T('Move flag', 'Alih bendera') : T('Put flag', 'Letak bendera')}</button>${flag ? `<button data-act="noflag" aria-label="${T('Remove flag', 'Buang bendera')}">🚩 ✕</button>` : ''}`;
+    if (done && BIG.has(type)) bar += `<button data-act="look">👁 ${T('Look inside', 'Lihat dalam')}</button>`;
     if (done && def.slots) bar += this.autoBox();
     let c = ''; const card = (cls, key, name, text, inside, act = '') => `<div class="card ${cls}" ${act} ${this.tell(key, name, text)}>${inside}</div>`;
     if (!done || b[9] & 2) { const n = this.crewOf(id), mx = crewMax(type), any = me.idle > 0 || this.snap.b.some(x => x[2] === this.me_id && x[6] > 0); c += card('wide', 'crew', T('Builders', 'Pembina'), T('More builders are faster: 5 are twice as fast as 2. + takes a free villager, or calls one from work.', 'Lebih ramai pembina lebih laju: 5 orang dua kali laju daripada 2. + ambil rakyat bebas, atau panggil dari kerja.'), `<div class="t">👷 ${done ? T('Repairing', 'Membaiki') : T('Building', 'Membina')}</div><div class="stepper"><button data-act="cm" aria-label="−1" ${n ? '' : 'disabled'}>−</button><b class="wnum ${n >= mx ? 'full' : n ? 'some' : 'none'}">${n}/${mx}</b><button data-act="cp" aria-label="+1" ${any && n < mx ? '' : 'disabled'}>+</button></div><div class="d">${n ? T('Free villagers: ', 'Rakyat bebas: ') + me.idle : me.idle ? T('Press + to start', 'Tekan + untuk mula') : T('Nobody is free. + calls one from work', 'Tiada yang bebas. + panggil dari kerja')}</div>`); }
@@ -500,7 +502,7 @@ export class Game {
     this.openPanel('building', this.barHtml(bldName(k, type), bar) + `<div class="about"><div class="use">${this.useText(type)}</div>${type !== 'istana' && !isLair(type) ? this.downBtn(b) : ''}</div>` + (c ? `<div class="cards">${c}</div>` : ''));
     this.bindPanel({
       cm: () => this.send({ type: 'crew', b: id, d: -1 }), cp: () => this.send({ type: 'crew', b: id, d: 1 }), wm: () => this.send({ type: 'workers', b: id, d: -1 }), wp: () => this.send({ type: 'workers', b: id, d: 1 }), auto: () => this.send({ type: 'autoW', on: !this.me.autoW }),
-      flag: () => this.enterFlag(id), noflag: () => this.send({ type: 'rally', b: id, hex: -1 }), cancel: d => this.send({ type: 'cancel', b: id, u: d.u }),
+      flag: () => this.enterFlag(id), look: () => { this.R.lookIn(type, b[3]); this.closePanel(); }, noflag: () => this.send({ type: 'rally', b: id, hex: -1 }), cancel: d => this.send({ type: 'cancel', b: id, u: d.u }),
       train: d => { const c = unitCost(k, d.u, this.me.age), n = +d.n, why = this.trainWhy(this.bld(id), d.u, n); if (!canPay(this.me.res, c, n)) this.needMore(c, n); else if (why) this.toast(why, true); else this.send({ type: 'train', b: id, u: d.u, n }); },
       repair: () => this.send({ type: 'repair', b: id }), repairAll: () => this.send({ type: 'repair', all: true }), trade: d => { if (this.me.res[d.x] < +d.a) this.needMore({ [d.x]: +d.a }); else this.send({ type: 'trade', kind: d.k }); },
       gate: d => { const g = buildCostFor(k, 'pintu', this.countMine('pintu')); if (d.to === 'pintu' && !canPay(this.me.res, g)) this.needMore(g); else this.send({ type: 'gate', b: id, to: d.to }); }, demolish: () => this.demolish(id),
@@ -581,7 +583,7 @@ export class Game {
   }
   spiritWhy(w) { return { soon: T('Wait a few seconds', 'Tunggu beberapa saat'), land: T('Ghosts need dry land', 'Hantu perlukan tanah'), taken: T('Something is standing there', 'Ada sesuatu di situ'), dark: T('Explore this place first', 'Terokai tempat ini dahulu'), most: T('Only ', 'Paling banyak ') + SEM.most + T(' ghost groups at a time', ' kumpulan hantu serentak'), shield: T('Protected! A palace, town or ward post is near', 'Dilindungi! Ada istana, kota atau tiang penangkal berdekatan') }[w]; }
   // known places where my ghosts cannot appear
-  shields() { const out = new Set(); for (const b of this.snap.b) { const r = shieldOf(b[1]); if (r && b[5] >= 100 && this.foe(b[2]) && this.R.explored[b[3]]) for (const j of this.map.within(b[3], r)) out.add(j); } return out; }
+  shields() { const out = new Set(); for (const b of this.snap.b) { const r = shieldOf(b[1]); if (r && b[5] >= 100 && this.foe(b[2]) && this.R.explored[b[3]]) for (const j of this.map.withinF(b[1], b[3], r)) out.add(j); } return out; }
   powerTargets() { const sh = this.shaman(), M = MAGIC[this.kingdom()]; return sh ? this.on.filter(s => !isBoss(s[2]) && this.foe(s[1]) === M.foe && this.R.seen(s[3]) && this.map.dist(s[3], sh[3]) <= SEM.reach) : []; }
   // the reason why it cannot be used now (null = it can)
   magicWhy(what) {
@@ -605,7 +607,7 @@ export class Game {
     if (this.magic === 'strike') { this.aimAt(hex); play('click'); return; }
     const what = this.magic, late = this.magicWhy(what); if (late) { this.toast(late, true); this.exitBuild(); return; }
     if (what === 'power') { const L = this.powerTargets(), s = L.find(s => s[3] === hex || s[4] === hex) || L.filter(s => this.map.dist(s[3], hex) === 1)[0]; if (!s) { this.toast($('buildBarText').textContent, true); return; } this.send({ type: 'power', hex: s[3] }); this.R.pingTarget(s[3], 0xc08aff); this.exitBuild(); return; }
-    const m = this.map, why = !this.R.explored[hex] ? 'dark' : !m.passLand(hex) ? 'land' : this.snap.b.some(b => b[3] === hex && b[10] === undefined) || this.on.some(s => s[3] === hex && this.foe(s[1])) ? 'taken' : this.shields().has(hex) ? 'shield' : ''; if (why) { play('alert'); this.toast(this.spiritWhy(why), true); return; }
+    const m = this.map, why = !this.R.explored[hex] ? 'dark' : !m.passLand(hex) ? 'land' : this.snap.b.some(b => m.on(b, hex)) || this.on.some(s => s[3] === hex && this.foe(s[1])) ? 'taken' : this.shields().has(hex) ? 'shield' : ''; if (why) { play('alert'); this.toast(this.spiritWhy(why), true); return; }
     this.send({ type: 'summon', hex }); this.R.pingTarget(hex, 0xc08aff); this.exitBuild();
   }
   openMagic(refresh) {
@@ -629,10 +631,10 @@ export class Game {
     $('buildBarOk').textContent = BOSSES[k].power + ' ' + T('Strike', 'Serang'); $('buildBarNext').textContent = '👑 ' + T('Palace', 'Istana'); this._pi = -1; this.aimHex = -1; this.nextPalace();
   }
   nextPalace() { const L = this.snap.b.filter(b => b[1] === 'istana' && this.foe(b[2])); if (!L.length) return; this._pi = (this._pi + 1) % L.length; this.aimAt(L[this._pi][3]); this.R.focusHex(L[this._pi][3], Math.max(this.R.dist, 9)); }
-  aimAt(h) { const ok = this.R.explored[h] || this.snap.b.some(b => b[3] === h && b[1] === 'istana'); if (!ok) { if (performance.now() - (this._dk || 0) > 1500) { this._dk = performance.now(); this.toast(T('Explore this place first', 'Terokai tempat ini dahulu'), true); } return; } this.aimHex = h; this._mk = 0; this.strikeMark(); }
+  aimAt(h) { const ok = this.R.explored[h] || this.snap.b.some(b => b[1] === 'istana' && this.map.on(b, h)); if (!ok) { if (performance.now() - (this._dk || 0) > 1500) { this._dk = performance.now(); this.toast(T('Explore this place first', 'Terokai tempat ini dahulu'), true); } return; } this.aimHex = h; this._mk = 0; this.strikeMark(); }
   strikeMark() {
     const now = performance.now(); if (now - (this._mk || 0) < 250) return; this._mk = now; if (this.me.pow[BOSS_IDS.indexOf(this.aim)] !== 0) { this.exitBuild(); return; } if (!(this.aimHex >= 0)) return;
-    const B = bossOf(this.aim), m = this.map, H = m.within(this.aimHex, B.r), S = new Set(H), L = this.snap.b.filter(b => this.foe(b[2]) && !isLair(b[1]) && (S.has(b[3]) || b[10] !== undefined && S.has(b[10])) && (this.R.explored[b[3]] || b[1] === 'istana')), q = this.on.filter(s => this.foe(s[1]) && S.has(s[3]) && this.R.seen(s[3]) && !isBoss(s[2])).length, big = L.find(b => BUILDINGS[b[1]].city), Q = POWER[this.aim], small = L.filter(b => !BUILDINGS[b[1]].city && !isStrong(b[1])), wall = Q.walls ? small.filter(b => b[10] !== undefined || b[1] === 'menara').length : 0, gone = wall + Math.min(Q.small, small.length - wall);
+    const B = bossOf(this.aim), m = this.map, H = m.within(this.aimHex, B.r), S = new Set(H), L = this.snap.b.filter(b => this.foe(b[2]) && !isLair(b[1]) && (m.foot(b[1], b[3]).some(h => S.has(h)) || b[10] !== undefined && S.has(b[10])) && (this.R.explored[b[3]] || b[1] === 'istana')), q = this.on.filter(s => this.foe(s[1]) && S.has(s[3]) && this.R.seen(s[3]) && !isBoss(s[2])).length, big = L.find(b => BUILDINGS[b[1]].city), Q = POWER[this.aim], small = L.filter(b => !BUILDINGS[b[1]].city && !isStrong(b[1])), wall = Q.walls ? small.filter(b => b[10] !== undefined || b[1] === 'menara').length : 0, gone = wall + Math.min(Q.small, small.length - wall);
     this.R.setBuildHighlight(H, 0xff4a3a); const tx = B.power + ' ' + (big ? '👑 ' + this.meta.players[big[2]].name + ' · ' : '') + L.length + (L.length === 1 ? T(' building', ' bangunan') : T(' buildings', ' bangunan')) + (gone ? T(' (', ' (') + gone + T(' destroyed)', ' musnah)') : '') + ', ' + q + (q === 1 ? T(' squad', ' pasukan') : T(' squads', ' pasukan')); if ($('buildBarText').textContent !== tx) $('buildBarText').textContent = tx; $('buildBarOk').disabled = !(L.length || q);
   }
   fireStrike() { if (this.magic !== 'strike' || !(this.aimHex >= 0)) return; this.send({ type: 'strike', k: this.aim, hex: this.aimHex }); this.aim = ''; this.exitBuild(); }
@@ -704,9 +706,9 @@ export class Game {
   // why a town cannot stand here (null = it can)
   settleWhy(i) {
     const m = this.map, o = this.R.owner[i]; if (!this.R.explored[i]) return T('Explore this place first', 'Terokai tempat ini dahulu'); if (o >= 0 && o !== this.me_id) return T('This land belongs to somebody', 'Tanah ini milik orang lain');
-    if (this.snap.b.some(b => b[3] === i && b[10] === undefined)) return T('This hex already has a building', 'Petak ini sudah ada bangunan'); if (m.sloped(i) || !BUILDINGS.kota.on.includes(m.terrain[i]) || m.deposit[i]) return T('A town needs flat open land', 'Kota perlukan tanah rata yang lapang');
+    if (this.snap.b.some(b => m.on(b, i))) return T('This hex already has a building', 'Petak ini sudah ada bangunan'); if (m.sloped(i) || !BUILDINGS.kota.on.includes(m.terrain[i]) || m.deposit[i]) return T('A town needs flat open land', 'Kota perlukan tanah rata yang lapang');
     if (Object.values(m.sites).some(h => m.dist(h, i) < 4)) return T('Too close to the place of a boss', 'Terlalu dekat dengan tempat raja makhluk');
-    if (this.snap.b.some(b => BUILDINGS[b[1]].city && m.dist(b[3], i) < 4)) return T('Too close to another town', 'Terlalu dekat dengan kota lain'); return null;
+    if (this.snap.b.some(b => BUILDINGS[b[1]].city && m.distF(b[1], b[3], i) < 4)) return T('Too close to another town', 'Terlalu dekat dengan kota lain'); return null;
   }
   lockWhy(t) {
     const def = BUILDINGS[t]; const me = this.me;
@@ -727,7 +729,7 @@ export class Game {
     if (t === 'kubu') return this.snap ? this.validEdges() : [];
     const m = this.map; const out = []; if (!this.snap) return out;
     const def = BUILDINGS[t]; const owner = this.R.owner;
-    const bOcc = new Set(this.snap.b.filter(b => b[10] === undefined).map(b => b[3]));
+    const bOcc = new Set(this.snap.b.filter(b => b[10] === undefined).flatMap(b => m.foot(b[1], b[3])));
     const enemyOcc = new Set(this.snap.s.filter(s => this.meta.players[s[1]].team !== this.meta.players[this.me_id].team).map(s => s[3]));
     if (t === 'kota') { for (let i = 0; i < m.n; i++) if (!enemyOcc.has(i) && this.settleWhy(i) === null) out.push(i); return out; }
     for (let i = 0; i < m.n; i++) {
@@ -738,18 +740,23 @@ export class Game {
       if (def.land && (nearBoss(m, i) || landGain(m, owner, i) < POS_GAIN)) continue;
       out.push(i);
     }
-    return out;
+    if (!BIG.has(t)) return out;
+    // four tiles together: every tile of a place that fits is green, and remembers where the building goes
+    const S = new Set(out), A = this.anchors = new Map(), fit = out.filter(i => { const F = m.foot(t, i); return F.length === 4 && F.every(h => S.has(h) && !m.deposit[h] && m.high(h) === m.high(i)); });
+    for (const i of fit) A.set(i, i); for (const i of fit) for (const h of m.foot(t, i)) if (!A.has(h)) A.set(h, i); return [...A.keys()];
   }
+  anchor(t, hex) { return BIG.has(t) && this.anchors && this.anchors.get(hex) !== undefined ? this.anchors.get(hex) : hex; }
   buildWhy(t, hex) {
     const m = this.map; const def = BUILDINGS[t]; if (t === 'kota') return this.settleWhy(hex) || T('Cannot build here', 'Tidak boleh bina di sini');
     if (this.R.owner[hex] !== this.me_id) return T('Build inside your borders', 'Bina dalam sempadan anda');
-    if (this.snap.b.some(b => b[3] === hex && b[10] === undefined)) return T('This hex already has a building', 'Petak ini sudah ada bangunan');
+    if (this.snap.b.some(b => m.on(b, hex))) return T('This hex already has a building', 'Petak ini sudah ada bangunan');
     if (m.sloped(hex)) return T('Keep the ramp free: it is the way up the hill', 'Biarkan cerun kosong: itu jalan naik ke bukit');
     if (!def.deposit && m.high(hex) && m.deposit[hex]) return T('Only a mine can go on ore', 'Hanya lombong boleh dibina di sini');
     if (!def.on.includes(m.terrain[hex]) && !mustClear(t, m.terrain[hex])) return `${bldName(this.kingdom(), t)}: ${this.buildLine(t)}`;
     if (def.deposit && m.deposit[hex] !== def.deposit) return T('Needs hills with ', 'Perlu bukit ada ') + resName(def.deposit).toLowerCase();
     if (def.coast) return T('Must be beside water', 'Mesti di tepi air');
     if (def.land) return nearBoss(m, hex) ? T('Too close to the place of a boss', 'Terlalu dekat dengan tempat raja makhluk') : T('Too little new land here. Go closer to your border', 'Tanah baharu terlalu sedikit di sini. Pilih lebih dekat sempadan');
+    if (BIG.has(t)) return T('It needs 4 free tiles together, on flat open land', 'Ia perlukan 4 petak kosong bersebelahan, di tanah rata yang lapang');
     return T('Cannot build here', 'Tidak boleh bina di sini');
   }
 

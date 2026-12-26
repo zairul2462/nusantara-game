@@ -1,8 +1,9 @@
 // Hex math, seeded map generation and pathfinding. Pointy-top hexes, odd-r offset storage.
 import { TERRAIN } from './data.js';
 
-export const SQ3 = Math.sqrt(3), HIGH = 0.34, MAPV = 2, GAMEV = 4; // GAMEV: goes up when somebody with the old page cannot play with the new one. HIGH: height of the high land. MAPV: goes up when the same number makes another map
+export const SQ3 = Math.sqrt(3), HIGH = 0.34, MAPV = 3, GAMEV = 5; // GAMEV: goes up when somebody with the old page cannot play with the new one. HIGH: height of the high land. MAPV: goes up when the same number makes another map
 
+export const BIG = new Set(['istana', 'wonder']); // buildings on four tiles
 export function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -28,6 +29,13 @@ export class HexMap {
   idx(c, r) { return (c < 0 || r < 0 || c >= this.W || r >= this.H) ? -1 : r * this.W + c; }
   axial(i) { const c = this.col(i), r = this.row(i); return [c - ((r - (r & 1)) >> 1), r]; }
   fromAxial(q, r) { return this.idx(q + ((r - (r & 1)) >> 1), r); }
+  // big buildings stand on four tiles in a diamond: the front one is their own hex, two behind it, one at the back
+  foot(type, i) { if (!BIG.has(type)) return [i]; const [q, r] = this.axial(i), L = [i, this.fromAxial(q, r - 1), this.fromAxial(q + 1, r - 1), this.fromAxial(q + 1, r - 2)]; return L.includes(-1) ? L.filter(j => j >= 0) : L; }
+  on(b, h) { return b[10] === undefined && (b[3] === h || BIG.has(b[1]) && this.foot(b[1], b[3]).includes(h)); } // b: a building in a snapshot. Does it stand on this tile?
+  mid(type, i) { const [x, z] = this.world(i); return [x, BIG.has(type) ? z - 1.5 : z]; }
+  distF(type, i, j) { if (!BIG.has(type)) return this.dist(i, j); let d = 1e9; for (const h of this.foot(type, i)) d = Math.min(d, this.dist(h, j)); return d; }
+  nearF(type, i, j) { let b = i, d = 1e9; for (const h of this.foot(type, i)) { const q = this.dist(h, j); if (q < d) { d = q; b = h; } } return b; } // the tile of it that is closest to j
+  withinF(type, i, r) { if (!BIG.has(type)) return this.within(i, r); const S = new Set(); for (const h of this.foot(type, i)) for (const j of this.within(h, r)) S.add(j); return [...S]; }
   world(i) { const c = this.col(i), r = this.row(i); return [SQ3 * (c + 0.5 * (r & 1)), 1.5 * r]; }
   _nb(i) {
     const [q, r] = this.axial(i); const out = [];
@@ -188,7 +196,7 @@ function regions(m, ok, step) { const id = new Int32Array(m.n).fill(-1); let k =
 function raiseLand(m, starts, rand) {
   const no = new Set([...m.arena.keys(), ...m.climbs.keys()]); for (const k in m.sites) for (const i of m.within(m.sites[k], 2)) no.add(i);
   const wet = i => m.nb(i).some(j => m.isWater(j)), free = i => m.passLand(i) && !no.has(i) && !wet(i) && m.nb(i).length === 6, base = new Set();
-  starts.forEach((s, k) => { for (const i of m.within(s, 4)) { const d = m.dist(i, s); if (!(free(i) || d < 2) || starts.some((o, q) => q !== k && m.dist(o, i) < d + 2)) continue; if (d < 4 || rand() < 0.3 && m.nb(i).filter(j => m.dist(j, s) === 3 && free(j)).length > 1) base.add(i); } });
+  starts.forEach((s, k) => { for (const i of m.withinF('istana', s, 4)) { const d = m.distF('istana', s, i); if (!(free(i) || d < 2) || starts.some((o, q) => q !== k && m.dist(o, i) < d + 2)) continue; if (d < 4 || rand() < 0.3 && m.nb(i).filter(j => m.distF('istana', s, j) === 3 && free(j)).length > 1) base.add(i); } });
   for (const i of base) if (![...m.nb(i)].some(j => base.has(j)) && m.terrain[i] !== 'hills') base.delete(i); // no single stones
   for (const i of base) m.up[i] = 1;
   for (let i = 0; i < m.n; i++) if (m.terrain[i] === 'hills' && !base.has(i)) { if (no.has(i)) { m.terrain[i] = 'plains'; continue; } const near = m.nb(i).filter(j => m.terrain[j] === 'hills').length; if (near >= 3 && rand() < 0.45 && starts.every(s => m.dist(s, i) > 3)) m.terrain[i] = 'plains'; m.up[i] = 1; }
@@ -242,9 +250,10 @@ function makeRamps(m, starts) {
 }
 
 function prepareStart(m, s, rand) {
-  for (const i of m.within(s, 1)) m.terrain[i] = 'plains';
-  for (const i of m.within(s, 2)) if (m.terrain[i] === 'mountain' || m.terrain[i] === 'sea' || m.terrain[i] === 'shallow') m.terrain[i] = 'plains';
-  const ring = m.within(s, 4).filter(i => m.dist(i, s) >= 2);
+  const F = m.foot('istana', s);
+  for (const i of new Set([...m.within(s, 1), ...F])) { m.terrain[i] = 'plains'; m.deposit[i] = null; }
+  for (const i of m.withinF('istana', s, 1).concat(m.within(s, 2))) if (m.terrain[i] === 'mountain' || m.terrain[i] === 'sea' || m.terrain[i] === 'shallow') m.terrain[i] = 'plains';
+  const ring = m.within(s, 4).filter(i => m.dist(i, s) >= 2 && !F.includes(i));
   const need = [['forest', null, 4], ['hills', 'gold', 1], ['hills', 'iron', 1], ['jungle', null, 2]];
   for (const [t, dep, count] of need) {
     let have = ring.filter(i => m.terrain[i] === t && (!dep || m.deposit[i] === dep) && m.dist(i, s) <= (dep ? 2 : 3)).length;
@@ -258,8 +267,8 @@ function prepareStart(m, s, rand) {
   let plains = m.within(s, 2).filter(i => m.terrain[i] === 'plains').length;
   for (const i of m.within(s, 2)) { if (plains >= 10) break; if (m.terrain[i] !== 'plains' && m.dist(i, s) === 2 && m.terrain[i] !== 'hills') { m.terrain[i] = 'plains'; plains++; } }
   // trees and ore are kept for camps and mines, so every palace gets enough open land for its town
-  const near = m.within(s, 3); plains = near.filter(i => m.terrain[i] === 'plains').length; let wood = near.filter(i => m.terrain[i] === 'forest' || m.terrain[i] === 'jungle').length;
-  for (const t of ['jungle', 'mountain', 'forest', 'shallow', 'sea', 'hills']) for (const i of near) { if (plains >= 17) break; const k = m.terrain[i]; if (k !== t || (wood <= 6 && (t === 'jungle' || t === 'forest'))) continue; if (t === 'hills' && near.filter(j => m.terrain[j] === 'hills' && m.deposit[j] === m.deposit[i]).length <= 2) continue; m.terrain[i] = 'plains'; if (t === 'jungle' || t === 'forest') wood--; plains++; }
+  const near = m.withinF('istana', s, 3).filter(i => !F.includes(i)); plains = near.filter(i => m.terrain[i] === 'plains').length; let wood = near.filter(i => m.terrain[i] === 'forest' || m.terrain[i] === 'jungle').length;
+  for (const t of ['jungle', 'mountain', 'forest', 'shallow', 'sea', 'hills']) for (const i of near) { if (plains >= 18) break; const k = m.terrain[i]; if (k !== t || (wood <= 6 && (t === 'jungle' || t === 'forest'))) continue; if (t === 'hills' && near.filter(j => m.terrain[j] === 'hills' && m.deposit[j] === m.deposit[i]).length <= 2) continue; m.terrain[i] = 'plains'; if (t === 'jungle' || t === 'forest') wood--; plains++; }
 }
 
 function carve(m, a, b) {
