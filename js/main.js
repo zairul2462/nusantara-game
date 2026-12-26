@@ -1,7 +1,7 @@
 // Menus, lobby, online rooms and match start.
 import { KINGDOM_IDS, PLAYER_COLORS, mapSizeFor, SIZES, sizeName, MAP_IDS, mapName, mapLine, BOSSES } from './data.js';
 import { T, setLang, applyPage } from './lang.js';
-import { generateMap } from './hex.js';
+import { generateMap, MAPV } from './hex.js';
 import { Sim } from './sim.js';
 import { makeAI } from './ai.js';
 const SEATS = 16;
@@ -56,7 +56,7 @@ function mapPic(kind, seed, hexes, n) {
   const key = [kind, seed, hexes, n].join(); if (pics.has(key)) return pics.get(key); if (pics.size > 60) pics.clear();
   const { map: m, starts } = generateMap(seed, hexes, n, kind), cv = document.createElement('canvas'); const [ax, az] = m.world(m.n - 1), W = ax + 1.8, H = az + 2, s = 380 / Math.max(W, H), ox = (380 - W * s) / 2, oz = (380 - H * s) / 2; cv.width = 380; cv.height = 262; const c = cv.getContext('2d'), tilt = 262 / 380; c.fillStyle = MAPCOL.sea; c.fillRect(0, 0, 380, 380); c.scale(1, tilt); // seen a little from the side, so the whole map fits
   const rnd = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); }, at = i => { const [x, z] = m.world(i); return [ox + (x + 0.9) * s, oz + (z + 1) * s]; };
-  const sea = t => t === 'sea' || t === 'shallow'; for (let i = 0; i < m.n; i++) { const [x, y] = at(i), t = m.terrain[i]; c.beginPath(); for (let k = 0; k < 6; k++) { const a = (k + 0.5) * Math.PI / 3; c.lineTo(x + Math.cos(a) * s * 1.02, y + Math.sin(a) * s * 1.02); } c.closePath(); c.fillStyle = MAPCOL[t]; c.fill(); c.fillStyle = rnd(i, 1) > 0.5 ? `rgba(255,255,210,${rnd(i, 2) * 0.09})` : `rgba(0,20,0,${rnd(i, 2) * 0.09})`; c.fill(); if (!sea(t)) { c.lineWidth = Math.max(0.6, s * 0.07); c.strokeStyle = 'rgba(40,50,10,.22)'; c.stroke(); } }
+  const sea = t => t === 'sea' || t === 'shallow'; for (let i = 0; i < m.n; i++) { const [x, y] = at(i), t = m.terrain[i]; const hex = (y, f) => { c.beginPath(); for (let k = 0; k < 6; k++) { const a = (k + 0.5) * Math.PI / 3; c.lineTo(x + Math.cos(a) * s * 1.02, y + Math.sin(a) * s * 1.02); } c.closePath(); c.fillStyle = f; c.fill(); }; if (m.up[i]) hex(y + s * 0.42, '#6b4a2a'); hex(y, MAPCOL[t]); if (m.up[i]) { c.fillStyle = 'rgba(255,244,190,.2)'; c.fill(); } c.fillStyle = rnd(i, 1) > 0.5 ? `rgba(255,255,210,${rnd(i, 2) * 0.09})` : `rgba(0,20,0,${rnd(i, 2) * 0.09})`; c.fill(); if (!sea(t)) { c.lineWidth = Math.max(0.6, s * 0.07); c.strokeStyle = 'rgba(40,50,10,.22)'; c.stroke(); } }
   for (let i = 0; i < m.n; i++) { // trees, hills and mountains, from the back to the front
     const [x, y] = at(i), t = m.terrain[i], tree = (u, v, r) => { c.fillStyle = 'rgba(10,30,5,.4)'; c.beginPath(); c.ellipse(u + r * 0.3, v + r * 0.5, r, r * 0.6, 0, 0, 7); c.fill(); c.fillStyle = t === 'jungle' ? '#1f5422' : '#2f6b28'; c.beginPath(); c.arc(u, v, r, 0, 7); c.fill(); c.fillStyle = t === 'jungle' ? '#3d8438' : '#5a9a40'; c.beginPath(); c.arc(u - r * 0.28, v - r * 0.32, r * 0.55, 0, 7); c.fill(); };
     const rock = (u, v, w, h, snow) => { c.beginPath(); c.moveTo(u - w, v); c.lineTo(u, v - h); c.lineTo(u + w, v); c.closePath(); c.fillStyle = '#a9a294'; c.fill(); c.beginPath(); c.moveTo(u, v - h); c.lineTo(u + w, v); c.lineTo(u + w * 0.1, v); c.closePath(); c.fillStyle = '#6c665c'; c.fill(); if (snow) { c.beginPath(); c.moveTo(u, v - h); c.lineTo(u - w * 0.3, v - h * 0.68); c.lineTo(u + w * 0.3, v - h * 0.68); c.closePath(); c.fillStyle = '#efece2'; c.fill(); } };
@@ -234,7 +234,7 @@ function demote(term) {
   game.setRole(null, c => room && room.send('cmd', { uid, cmd: c }), null); room.hello(); room.send('hello', { uid, name: myName }); game.toast(T('You are back. Another player is the host now', 'Anda kembali. Pemain lain jadi tuan rumah sekarang'));
 }
 // the match is also kept on this device, for the button Continue
-const KEEP = 'nus-save', keepInfo = (sim) => ({ at: Date.now(), code: online && room ? room.code : null, term: room ? room.term : 0, info: startInfo, sim });
+const KEEP = 'nus-save' + MAPV, keepInfo = (sim) => ({ at: Date.now(), code: online && room ? room.code : null, term: room ? room.term : 0, info: startInfo, sim });
 function keepHere() { try { if (!game || game.ended || !game.me || !game.me.alive) { forget(); return; } localStorage.setItem(KEEP, JSON.stringify(keepInfo(game.sim ? game.sim.save() : null))); } catch (e) { } }
 function forget() { try { localStorage.removeItem(KEEP); } catch (e) { } showResume(); }
 function kept() { try { const k = JSON.parse(localStorage.getItem(KEEP)); return k && k.info && Date.now() - k.at < (k.code ? 45 : 60 * 24) * 6e4 ? k : null; } catch (e) { return null; } }
@@ -258,7 +258,7 @@ $('btnStart').onclick = () => {
   if (act.length < 2) return;
   const players = act.map((s, i) => ({ name: s.kind === 'ai' ? aiName(s.kingdom) : s.name, kingdom: s.kingdom, color: s.color, uid: s.uid, ai: s.kind === 'ai' ? s.ai : null, human: s.kind === 'human',
     team: lobby.teams === 'ffa' ? i : lobby.teams === '2' ? (s.idx % 2) : s.team }));
-  startInfo = { seed: lobby.seed, map: lobby.map, size: lobby.size, players, win: lobby.win, boss: lobby.boss, night: lobby.night, crea: lobby.crea };
+  startInfo = { v: MAPV, seed: lobby.seed, map: lobby.map, size: lobby.size, players, win: lobby.win, boss: lobby.boss, night: lobby.night, crea: lobby.crea };
   if (online && room) room.send('start', startInfo);
   beginMatch(startInfo, true);
 };
@@ -268,6 +268,7 @@ function clientStart(p) {
   resuming = false; startInfo = p; beginMatch(p, false);
 }
 function beginMatch(info, host, data = null) {
+  if ((info.v || 1) !== MAPV) { alert(T('A new version of the game is out. Everybody must refresh the page.', 'Versi baharu permainan sudah ada. Semua orang perlu muat semula halaman.')); location.reload(); return; }
   const meIdx = info.players.findIndex(p => p.uid === uid);
   if (meIdx < 0) { alert(T('This battle started without you.', 'Pertempuran ini bermula tanpa anda.')); quitToMenu(); return; }
   closeColours(); for (const s of ['menu', 'lobby', 'how', 'nations']) $(s).classList.add('hidden');

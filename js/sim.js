@@ -1,7 +1,7 @@
 // Host-side simulation. Runs only on the host (or in solo play). Clients get snapshots.
 import {
   RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD, MIX, TEAM, LEAD,
-  counterMult, rear, creatureMax, PLACE, CREW, crewMax, crewRate, makes, joinsQueue, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
+  counterMult, CLEAR, mustClear, rear, creatureMax, PLACE, CREW, crewMax, crewRate, makes, joinsQueue, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
   repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor, SEM, MAGIC, lootOf, LOOT_FROM, shieldOf, LAIRS, LAIR_IDS, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, isBoss, nightAt, isDark, nightNo, sightOf, nightFx, MOON, RELIC_FX, TRADER,
 } from './data.js';
 import { generateMap, findPath, mulberry32 } from './hex.js';
@@ -36,7 +36,7 @@ export class Sim {
     // the wild is an extra "player" at the end of the list: it owns the wild places and their guards
     this.wild = n; this.players.push({ id: n, name: '', kingdom: 'wild', color: WILD_COLOR, team: WILD_TEAM, ai: null, human: false, wild: true, uid: null, alive: true, res: { food: 0, wood: 0, gold: 0, iron: 0 }, age: 0, ageUp: null, research: { mil: 0, civic: 0, trade: 0, sci: 0 }, researching: null, idle: 0, rakyat: 0, pop: 0, cap: 0, score: 0, wonderHold: 0, sem: 0, cool: 0, autoW: false, kills: 0, strikes: {}, trophies: {}, seen: new Uint8Array(map.n) });
     for (const p of this.players) if (!p.wild) this.addBuilding(p.id, 'istana', starts[p.id], true);
-    this.lairs = []; this.makeLairs(); this.makeEvents(boss, night);
+    this.cleared = []; this.lairs = []; this.makeLairs(); this.makeEvents(boss, night);
     this.recomputeTerritory();
     for (const p of this.players) { this.autoAssign(p); this.updatePop(p); }
     this.ai = new Map();
@@ -409,7 +409,7 @@ export class Sim {
       const cost = this.buildCost(p, 'kota'), s = from && this.spawnSquad(p.id, 'wagon', 1, from.hex); if (!s) return; pay(p.res, cost); s.paid = cost; this.ev('wagon', p.id, s.id, c.hex); this.settle(s, c.hex); this.updatePop(p); return;
     }
     const cost = this.buildCost(p, c.b); pay(p.res, cost);
-    const b = this.addBuilding(p.id, c.b, c.hex, false, c.n); b.paid = cost; this.staff(p); // free villagers walk there first
+    const b = this.addBuilding(p.id, c.b, c.hex, false, c.n); b.paid = cost; if (c.n === undefined && mustClear(c.b, this.map.terrain[c.hex])) b.cut = CLEAR.time; this.staff(p); // free villagers walk there first
     this.ev('place', c.hex, c.b, p.id);
   }
   walkTime(pid, hex, from = -1) { if (from >= 0) return Math.max(0.5, Math.min(8, this.map.dist(from, hex) * 1.4)); let d = 9; for (const b of this.buildings.values()) if (b.owner === pid && BUILDINGS[b.type].city && b.built >= 1) d = Math.min(d, this.map.dist(b.hex, hex)); return Math.max(1.5, Math.min(8, d * 1.7)); }
@@ -447,7 +447,7 @@ export class Sim {
     if (m.sloped(hex)) return 'This is the ramp up the hill';
     const sid = this.occ[hex]; if (sid) { const s = this.squads.get(sid); if (s && this.enemies(s.owner, p.id)) return 'Enemy on this hex'; }
     if (m.high(hex) && m.deposit[hex] && !def.deposit) return 'Only a mine goes here';
-    if (!def.on.includes(m.terrain[hex])) return 'Wrong ground (' + def.on.join(', ') + ')';
+    if (!def.on.includes(m.terrain[hex]) && !mustClear(type, m.terrain[hex])) return 'Wrong ground (' + def.on.join(', ') + ')';
     if (def.deposit && m.deposit[hex] !== def.deposit) return 'Needs ' + def.deposit + ' hills';
     if (def.coast && !m.coastal(hex)) return 'Must be next to water';
     if (def.land) { if (this.countB(p.id, type) >= posMax(p.age)) return 'Next age for more'; if (nearBoss(m, hex)) return 'Too close to a boss'; if (landGain(m, this.hexOwner, hex) < POS_GAIN) return 'Too little new land'; }
@@ -768,6 +768,7 @@ export class Sim {
       const def = BUILDINGS[b.type]; const p = this.players[b.owner];
       if (b.built < 1) {
         const r = b.scare > this.t ? 0 : crewRate(this.crewAt(b) + (b.self ? 2 : 0)); if (!r) continue; // nobody there, or they hide
+        if (b.cut > 0) { b.cut -= dt * r; if (b.cut <= 0) { m.terrain[b.hex] = 'plains'; this.cleared.push(b.hex); p.res.wood += CLEAR.wood; this.ev('cleared', b.hex, b.owner, CLEAR.wood); } continue; }
         b.built = Math.min(1, b.built + dt * r / def.time);
         b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.9 * dt * r / def.time);
         if (b.built >= 1) {
@@ -1063,7 +1064,7 @@ export class Sim {
   // args: the same as for a new match
   static load(args, data) {
     const S = new Sim({ ...args, aiFactory: null }), dec = v => { if (Array.isArray(v)) return v.map(dec); if (!v || typeof v !== 'object') return v; if (v.$m) return new Map(v.$m.map(([k, x]) => [k, dec(x)])); if (v.$s) return new Set(v.$s); if (v.$b !== undefined) return Uint8Array.from(v.$b, Number); if (v.$i) return v.w === 2 ? Int16Array.from(v.$i) : Int32Array.from(v.$i); const o = {}; for (const k in v) o[k] = dec(v[k]); return o; };
-    for (const k in data) if (k !== 'lairs') S[k] = dec(data[k]); S.lairs = data.lairs.map(id => S.buildings.get(id)).filter(Boolean); S.evRnd = mulberry32((S.seed ^ S.tick) >>> 0); S.events = []; S.netEvents = []; S._tv = {};
+    for (const k in data) if (k !== 'lairs') S[k] = dec(data[k]); for (const h of S.cleared) S.map.terrain[h] = 'plains'; S.lairs = data.lairs.map(id => S.buildings.get(id)).filter(Boolean); S.evRnd = mulberry32((S.seed ^ S.tick) >>> 0); S.events = []; S.netEvents = []; S._tv = {};
     S.ai = new Map(); if (args.aiFactory) for (const p of S.players) if (p.ai) S.ai.set(p.id, args.aiFactory(S, p.id, p.ai)); return S;
   }
   oddPrice(b) { const u = usualPaid(this.players[b.owner].kingdom, b.type); return RES.some(k => (u[k] || 0) !== (b.paid[k] || 0)); }
@@ -1077,11 +1078,12 @@ export class Sim {
         p.researching ? [p.researching.id, r1(p.researching.t / p.researching.total)] : 0,
         p.idle, p.rakyat, p.score, p.wonderHold, p.autoW ? 1 : 0, p.kills, Math.floor(p.sem), Math.max(0, r1(p.cool - this.t)), ...(BOSS_IDS.some(k => p.trophies[k]) ? [BOSS_IDS.map(k => p.strikes[k] ? Math.max(0, Math.ceil(p.strikes[k] - this.t)) : -1), BOSS_IDS.map(k => p.trophies[k] || 0)] : [])]),
       b: [...this.buildings.values()].map(b => [b.id, b.type, b.owner, b.hex, Math.round(100 * b.hp / b.maxHp), Math.round(100 * b.built), b.workers,
-        b.queue.map(q => [q.u, q.n]), b.queue[0] ? r1(b.queue[0].t / b.queue[0].total) : 0, (b.hitT && this.t - b.hitT < 1 ? 1 : 0) + (b.rep > 0 ? 2 : 0) + (this.needsCrew(b) && b.crew.length && !this.crewAt(b) ? 4 : 0) + (this.needsCrew(b) && !b.crew.length && !b.self ? 16 : 0) + (b.scare > this.t ? 8 : 0), ...(b.n !== undefined ? [b.n] : [])]),
+        b.queue.map(q => [q.u, q.n]), b.queue[0] ? r1(b.queue[0].t / b.queue[0].total) : b.cut > 0 ? r1(1 - b.cut / CLEAR.time) : 0, (b.hitT && this.t - b.hitT < 1 ? 1 : 0) + (b.rep > 0 ? 2 : 0) + (this.needsCrew(b) && b.crew.length && !this.crewAt(b) ? 4 : 0) + (this.needsCrew(b) && !b.crew.length && !b.self ? 16 : 0) + (b.scare > this.t ? 8 : 0) + (b.cut > 0 ? 32 : 0), ...(b.n !== undefined ? [b.n] : [])]),
       s: [...this.squads.values()].map(s => [s.id, s.owner, s.type, s.hex, s.path.length ? s.path[0] : -1, Math.round(s.prog * 100) / 100, s.count,
         Math.round(100 * s.hp / (s.boss ? s.full : this.fullHp(s) || 1)), s.cmd.k, s.form, s.fight ? (s.fhex ?? -1) : -1,
         s.path.length ? s.path[s.path.length - 1] : -1, s.path.length && !(s.ice > this.t) ? this.speedOf(s) * FORM[s.form].spd : 0, ...(s.type === 'boat' ? [this.cargo(s).length] : s.type === 'scout' ? [s.auto ? 1 : 0] : s.in ? [s.in] : [0]), ...(s.path.length > 1 ? s.path.slice(1, 3) : [])]), // the last ones: where it goes after this step, so the picture never has to stop and wait
       f: [...this.buildings.values()].filter(b => b.rally >= 0).map(b => [b.id, b.rally]),
+      cl: this.cleared,
       cp: this.lairs.filter(b => b.cp).map(b => [b.id, b.cp.o, Math.round(100 * b.cp.t / LAIR_TAKE)]),
       bs: Object.keys(this.boss).map(k => [k, this.boss[k].id, this.boss[k].id || !this.boss[k].next ? -1 : Math.max(0, Math.ceil(this.boss[k].next - this.t))]),
       mn: this.isMoon() ? 1 : 0, kp: this.players.map(p => p.keep || 0), cw: [...this.buildings.values()].filter(b => b.crew.length).map(b => [b.id, b.crew.length]),

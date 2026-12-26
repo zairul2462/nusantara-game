@@ -7,7 +7,8 @@ import { Life } from './life.js';
 import { climb } from './hex.js';
 import { Effects } from './effects.js';
 import { walkMaterial, walkMesh, moveList, gaitOf, stride, clock } from './walk.js';
-import { groundMaterial, waterMaterial, foamMesh } from './ground.js';
+import { groundMaterial, waterMaterial } from './ground.js';
+import { BIOME, layPlaces, seaSteps, bedColor, tintTexture, shoreTexture, beachMesh, scatter, placeModel, hasModel, swayMaterial, sways } from './biomes.js';
 
 const TOP = { plains: 0x8fb950, forest: 0x6a9a42, jungle: 0x5a913f, hills: 0xa8a070, mountain: 0x8c8a80, shallow: 0x6fb7c8, sea: 0x2f6f98 };
 const TOWN = [0xc8a96a, 0xc4b084, 0x9c9686, 0xc9ccc0].map(c => new THREE.Color(c));
@@ -67,21 +68,23 @@ export class Renderer {
   buildTerrain() {
     const m = this.map; const n = m.n;
     const tile = new THREE.CylinderGeometry(0.995, 1.015, 1, 6); tile.translate(0, -0.5, 0);
-    this.tiles = new THREE.InstancedMesh(tile, groundMaterial(), n); this.tiles.frustumCulled = false;
+    this.clock = { value: 0 }; this.tint = tintTexture(m); this.landMat = o => groundMaterial({ tint: this.tint, grid: new THREE.Vector2(m.W, m.H), time: this.clock }); this.sea = seaSteps(m); this.cut = new Set();
+    this.tiles = new THREE.InstancedMesh(tile, this.landMat(), n); this.tiles.frustumCulled = false;
     this.baseCol = []; let seedv = 7;
     const rnd = () => { seedv = (seedv * 16807) % 2147483647; return seedv / 2147483647; };
     for (let i = 0; i < n; i++) {
       const [x, z] = m.world(i); const top = m.climbs.has(i) && m.height[m.climbs.get(i)] < 0 ? m.height[m.climbs.get(i)] - 0.04 : m.height[i];
       m4.compose(v3.set(x, top, z), q4.identity(), s3.set(1, top + 0.8, 1)); this.tiles.setMatrixAt(i, m4);
-      const c = new THREE.Color(TOP[m.terrain[i]]); c.offsetHSL(0, 0, (rnd() - 0.5) * 0.05);
+      const c = new THREE.Color(m.isWater(i) ? bedColor(m.terrain[i], this.sea[i]) : TOP[m.terrain[i]]); c.offsetHSL(0, 0, (rnd() - 0.5) * 0.05);
       if (!m.isWater(i) && m.coastal(i) && m.terrain[i] === 'plains') c.lerp(new THREE.Color(0xd8c890), 0.35); if (m.arena.has(i)) c.set(m.height[i] > 0 ? 0xa89c7e : 0x5a4838);
       this.baseCol.push(c); this.tiles.setColorAt(i, c);
     }
     this.tiles.receiveShadow = true; this.scene.add(this.tiles);
     // water surface
     const [wx, wz] = m.world(m.n - 1);
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(wx + 30, wz + 30), this.waterMat = waterMaterial());
-    water.rotation.x = -Math.PI / 2; water.position.set(wx / 2, -0.12, wz / 2); this.scene.add(water); const foam = foamMesh(m); this.foamMat = foam.material; this.scene.add(foam);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(wx + 30, wz + 30), this.waterMat = waterMaterial(shoreTexture(m, this.sea), this.clock)); this.scene.add(beachMesh(m, this.sea, this.landMat()));
+    water.rotation.x = -Math.PI / 2; water.position.set(wx / 2, -0.12, wz / 2); this.scene.add(water);
+    { const g = new THREE.PlaneGeometry(wx + 120, wz + 120); g.rotateX(-Math.PI / 2); const bed = new THREE.Mesh(g, this.landMat()); bed.position.set(wx / 2, -0.455, wz / 2); this.bed = bed; bed.receiveShadow = true; this.scene.add(bed); } // the sea floor goes on past the edge of the map
     // thin hex grid
     const pts = [];
     for (let i = 0; i < n; i++) {
@@ -95,33 +98,51 @@ export class Renderer {
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     this.scene.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x2a3a14, transparent: true, opacity: 0.13 })));
     this.makeRamps();
-    // decorations
-    const kinds = { tree: [], palm: [], rock: [], gold: [], iron: [], peak: [], grass: [] };
+    // fog clouds
+    this.makeClouds(n);
+    // camera start
+    const [x0, z0] = m.world(0); const [x1, z1] = m.world(n - 1); this.bounds = [x0, z0, x1, z1];
+  }
+  // Trees, stones and the things of every place. Called with the first snapshot, when the wild places are known.
+  makeDeco() {
+    const m = this.map, n = m.n, lairs = this.snap.b.filter(b => isLair(b[1])).map(b => [b[1], b[3]]), PL = layPlaces(m, lairs); PL.lair = new Set(lairs.map(q => q[1])); this.kind = new Uint8Array(n); let seedv = 77; const rnd = () => { seedv = (seedv * 16807) % 2147483647; return seedv / 2147483647; }, bc = new THREE.Color();
+    for (let i = 0; i < n; i++) { const p = PL.at[i]; if (!p || m.isWater(i)) continue; const B = BIOME[p]; this.kind[i] = B.ground; bc.set(B.col); if (m.terrain[i] === 'forest' || m.terrain[i] === 'jungle') bc.multiplyScalar(0.86); if (!m.arena.has(i)) this.baseCol[i].lerp(bc, m.terrain[i] === 'hills' ? 0.6 : 0.92); }
+    const kinds = this.kinds = { tree: [], palm: [], rock: [], gold: [], iron: [], peak: [], grass: [] };
     this.decoOfHex = Array.from({ length: n }, () => []);
     for (let i = 0; i < n; i++) {
       const t = m.terrain[i]; const [x, z] = m.world(i); const y = m.height[i];
       const put = (k, dx, dz, s, ry) => { this.decoOfHex[i].push([k, kinds[k].length]); kinds[k].push([x + dx, y, z + dz, s, ry]); };
       if (m.sloped(i)) continue;
-      if (t === 'forest') for (let k = 0; k < 7; k++) put('tree', (rnd() - 0.5) * 1.35, (rnd() - 0.5) * 1.35, 0.85 + rnd() * 0.5, rnd() * 6);
-      if (t === 'jungle') for (let k = 0; k < 7; k++) put(rnd() < 0.7 ? 'palm' : 'tree', (rnd() - 0.5) * 1.35, (rnd() - 0.5) * 1.35, 0.85 + rnd() * 0.4, rnd() * 6);
+      const own = PL.at[i]; if (t === 'forest' && !own) for (let k = 0; k < 7; k++) put('tree', (rnd() - 0.5) * 1.35, (rnd() - 0.5) * 1.35, 0.85 + rnd() * 0.5, rnd() * 6);
+      if (t === 'jungle' && !own) for (let k = 0; k < 7; k++) put(rnd() < 0.7 ? 'palm' : 'tree', (rnd() - 0.5) * 1.35, (rnd() - 0.5) * 1.35, 0.85 + rnd() * 0.4, rnd() * 6);
       if (t === 'hills') { const dk = m.deposit[i] || 'rock'; put(dk, -0.25, 0.1, 2.6, rnd() * 6); put('rock', 0.35, -0.25, 1.6, rnd() * 6); }
-      if (t === 'mountain' && i !== m.sites.garuda && i !== m.sites.ogre) put('peak', 0, 0, 1.5, rnd() * 6);
-      if (t === 'plains' && rnd() < 0.35) put('grass', (rnd() - 0.5), (rnd() - 0.5), 1.2, rnd() * 6);
+      if (t === 'mountain' && i !== m.sites.garuda && i !== m.sites.ogre) put('peak', 0, 0, 1.3, rnd() * 6);
+      if (t === 'plains' && !own && rnd() < 0.35) put('grass', (rnd() - 0.5), (rnd() - 0.5), 1.2, rnd() * 6);
     }
-    this.deco = {};
+    scatter(m, PL, this.sea, (k, i, dx, dy, dz, s, ry) => { const [x, z] = m.world(i), L = kinds[k] || (kinds[k] = []); this.decoOfHex[i].push([k, L.length]); L.push([x + dx, m.height[i] + dy, z + dz, s, ry]); });
+    this.deco = {}; const sway = swayMaterial(this.clock), flat = new Set(['grass', 'shell', 'seagrass', 'kelp', 'coral', 'lily', 'flowers', 'tallgrass', 'coins', 'slab']), of = {}; this.decoOfHex.forEach((L, i) => { for (const [k, j] of L) (of[k] = of[k] || [])[j] = i; });
     for (const k in kinds) {
-      const list = kinds[k]; const im = new THREE.InstancedMesh(decoGeometry(k), this.matV, Math.max(1, list.length)); im.frustumCulled = false;
-      list.forEach(([x, y, z, s, ry], j) => { q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(s, s, s)); im.setMatrixAt(j, m4); });
-      im.count = list.length; im.castShadow = k !== "grass"; this.scene.add(im); this.deco[k] = { im, list };
+      const list = kinds[k]; if (!list.length) continue; const im = new THREE.InstancedMesh(hasModel(k) ? placeModel(k) : decoGeometry(k), sways(k) ? sway : this.matV, list.length); im.frustumCulled = false;
+      const M = new Float32Array(list.length * 16); list.forEach(([x, y, z, s, ry], j) => { q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(s, s, s)); m4.toArray(M, j * 16); });
+      im.count = 0; im.castShadow = !flat.has(k); this.scene.add(im); this.deco[k] = { im, list, M, of: of[k], hidden: new Set() };
     }
-    // fog clouds
+    { const P = []; for (let i = 0; i < n && P.length < 4; i++) { const j = (i * 7919 + 13) % n; if (m.terrain[j] === 'sea' && this.sea[j] >= 3 && this.sea[j] < 7 && P.every(q => m.dist(q, j) > 7)) P.push(j); } this.pods = P; this.dolphins = this.inst(placeModel('dolphin'), this.matV, 12); } // dolphins play in open water
+    this.packKey = '';
+  }
+  // Only things near the camera, on land you know, are sent to the graphics card
+  packDeco(force) {
+    if (!this.deco) return; const R = this.dist * 1.3 + 4, tx = this.target.x, tz = this.target.z, key = Math.round(tx / 1.5) + ',' + Math.round(tz / 1.5) + ',' + Math.round(this.dist / 2) + ',' + this.exN; if (key === this.packKey && !force) return; this.packKey = key; const all = this.meta.spectate;
+    for (const k in this.deco) { const d = this.deco[k], A = d.im.instanceMatrix.array; let n = 0; for (let j = 0; j < d.list.length; j++) { const q = d.list[j]; if (Math.abs(q[0] - tx) > R || Math.abs(q[2] - tz) > R || d.hidden.has(j) || !all && !this.explored[d.of[j]]) continue; A.set(d.M.subarray(j * 16, j * 16 + 16), n * 16); n++; } d.im.count = n; d.im.visible = n > 0; d.im.instanceMatrix.needsUpdate = true; }
+  }
+  stepSea(t) {
+    if (!this.pods) return; let n = 0; const m = this.map, D = this.dolphins; if (this.dist < 34) this.pods.forEach((h, p) => { if (!this.seen(h) && !this.explored[h]) return; const [x, z] = m.world(h); for (let i = 0; i < 3; i++) { const a = t * 0.42 + p * 2 + i * 0.3, r = 0.95 + i * 0.16, u = t * 1.5 + i * 1.1 + p, y = Math.sin(u) * 0.24 - 0.2; if (y < -0.3) continue; q4.setFromEuler(new THREE.Euler(-Math.cos(u) * 0.8, -a, 0, 'YXZ')); m4.compose(v3.set(x + Math.cos(a) * r, y, z + Math.sin(a) * r), q4, s3.set(1.1, 1.1, 1.1)); D.setMatrixAt(n++, m4); } }); D.count = n; D.visible = n > 0; D.instanceMatrix.needsUpdate = true;
+  }
+  makeClouds(n) {
     const cb = new THREE.IcosahedronGeometry(1, 0);
     const cloudGeo = (() => { const g = new THREE.BufferGeometry(); const parts = [[0, 0, 0, 0.7], [0.45, -0.05, 0.2, 0.5], [-0.4, -0.05, -0.15, 0.55], [0.1, 0.1, -0.4, 0.45]]; const arr = []; for (const [x, y, z, s] of parts) { const c = cb.clone().toNonIndexed(); c.scale(s, s * 0.55, s); c.translate(x, y, z); arr.push(c.attributes.position.array); } const tot = arr.reduce((a, b) => a + b.length, 0); const pos = new Float32Array(tot); let o = 0; for (const a of arr) { pos.set(a, o); o += a.length; } g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; })();
     this.clouds = new THREE.InstancedMesh(cloudGeo, new THREE.MeshLambertMaterial({ color: 0xf4f6f8, flatShading: true, transparent: true, opacity: 0.93 }), n);
     this.clouds.count = 0; this.clouds.frustumCulled = false; this.scene.add(this.clouds);
     this.borders = null;
-    // camera start
-    const [x0, z0] = m.world(0); const [x1, z1] = m.world(n - 1); this.bounds = [x0, z0, x1, z1];
   }
   refreshTiles() {
     const m = this.map; const c = new THREE.Color(); const sp = this.meta.spectate;
@@ -129,9 +150,9 @@ export class Renderer {
       c.copy(this.baseCol[i]);
       const o = this.owner[i]; if (o >= 0) c.lerp(this.pcol[o], 0.07); const tw = this.townTile && this.townTile.get(i); if (tw !== undefined) c.lerp(TOWN[tw], [0.45, 0.4, 0.55, 0.6][tw]);
       if (!sp && this.explored[i] && !this.visible[i]) c.multiplyScalar(0.62);
-      this.tiles.setColorAt(i, c);
+      this.tiles.setColorAt(i, c); const T = this.tint.image.data; T[i * 4] = c.r; T[i * 4 + 1] = c.g; T[i * 4 + 2] = c.b; T[i * 4 + 3] = this.kind && this.townTile && this.townTile.has(i) ? 0 : this.kind ? this.kind[i] : 0;
     }
-    this.tiles.instanceColor.needsUpdate = true; this.paintRamps();
+    this.tiles.instanceColor.needsUpdate = true; this.tint.needsUpdate = true; this.exN = this.explored.reduce((a, v) => a + v, 0); this.paintRamps();
     // clouds over unexplored land/sea
     let k = 0;
     for (let i = 0; i < m.n; i++) {
@@ -163,14 +184,10 @@ export class Renderer {
   }
   hideDecoAt(hexes) {
     const touched = new Set();
-    for (const k in this.deco) { const d = this.deco[k]; d.hidden = d.hidden || new Set(); }
     for (const i of hexes) for (const [k, j] of this.decoOfHex[i]) { if (k === 'peak') continue; if (this.camps && this.camps.has(i)) { const q = this.deco[k].list[j], [x, z] = this.map.world(i), dx = q[0] - x, dz = q[2] - z; if (Math.hypot(dx, dz) > 0.68 && !(dz > 0.3 && Math.abs(dx) < 0.3)) continue; } this.deco[k].hidden.add(j); touched.add(k); } // a lumber camp keeps the trees around it
     if (this.walls && hexes.length) for (const b of this.walls.values()) { const e = this.edgeAt(b[3], b[10]), g = b[1] === 'pintu' ? 0.5 : 0.24; for (const i of [b[3], b[10]]) for (const [k, j] of this.decoOfHex[i]) { if (k === 'peak') continue; const q = this.deco[k].list[j], dx = q[0] - e.x, dz = q[2] - e.z; if (Math.abs(dx * -e.uz + dz * e.ux) < g && Math.abs(dx * e.ux + dz * e.uz) < 0.6) { this.deco[k].hidden.add(j); touched.add(k); } } }
-    for (const k of touched) {
-      const d = this.deco[k];
-      d.list.forEach(([x, y, z, s, ry], j) => { const sc = d.hidden.has(j) ? 0.0001 : s; q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(sc, sc, sc)); d.im.setMatrixAt(j, m4); });
-      d.im.instanceMatrix.needsUpdate = true;
-    }
+    for (const [h, u] of this.cutting || []) { const L = this.decoOfHex[h]; for (let q = 0; q < L.length * u; q++) this.deco[L[q][0]].hidden.add(L[q][1]); } // trees fall one by one
+    this.packDeco(true);
   }
 
   // Ramps: the ground itself rises softly to the hill, with a worn dirt path up the middle. Same painted ground as the tiles, so no seams.
@@ -188,7 +205,7 @@ export class Renderer {
     }
     this.addClimbs(P, I, V);
     if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(P.length), 3)); g.setIndex(I); g.computeVertexNormals();
-    const mat = groundMaterial(); mat.flatShading = false; mat.vertexColors = true; const mesh = this.rampMesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; this.scene.add(mesh); this.makeRampRocks(rnd);
+    const mat = this.landMat(); mat.flatShading = false; mat.vertexColors = true; mat.defines = { RAMP: 1 }; mat.customProgramCacheKey = () => 'ramp'; const mesh = this.rampMesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; this.scene.add(mesh); this.makeRampRocks(rnd);
   }
   // the ways up to the nest and down into the pit: the whole tile is one fine piece of ground
   addClimbs(P, I, V) {
@@ -221,8 +238,8 @@ export class Renderer {
   }
   // the ramps take the colours of the tiles they lie on (borders, streets, fog)
   paintRamps() {
-    if (!this.rampMesh) return; const T = this.tiles.instanceColor.array, A = this.rampMesh.geometry.attributes.color, a = new THREE.Color(), b = new THREE.Color(), dirt = new THREE.Color(0xa98c5e), d = new THREE.Color();
-    this.rampV.forEach(([i, h, k, p], n) => { a.fromArray(T, i * 3); b.fromArray(T, h * 3); a.lerp(b, k); d.copy(dirt); if (!this.meta.spectate && this.explored[i] && !this.visible[i]) d.multiplyScalar(0.62); a.lerp(d, p); A.setXYZ(n, a.r, a.g, a.b); }); A.needsUpdate = true;
+    if (!this.rampMesh) return; const A = this.rampMesh.geometry.attributes.color, a = new THREE.Color();
+    this.rampV.forEach(([i, h, k, p], n) => { A.setXYZ(n, p, !this.meta.spectate && this.explored[i] && !this.visible[i] ? 0.62 : 1, 1); }); A.needsUpdate = true;
     if (this.rampRocks) { this.rockV.forEach(([i, k], n) => { a.set(0x9a9183).multiplyScalar(k * (!this.meta.spectate && this.explored[i] && !this.visible[i] ? 0.62 : 1)); this.rampRocks.setColorAt(n, a); }); this.rampRocks.instanceColor.needsUpdate = true; }
   }
 
@@ -286,7 +303,8 @@ export class Renderer {
     this.snap = snap; this.snapT = performance.now(); this.fxOf = new Map(snap.fx || []); // poison 1, ward 2, ice 4, carrying 8
     if (snap.o) { this.owner = Int16Array.from(snap.o); this.ownerDirty = true; }
     const now = new Set(snap.b.map(b => b[0])); this.gone = []; for (const [id, p] of this.place) if (!now.has(id)) { this.gone.push(p); if (this.allies.has(p.owner)) this.reveal.set(p.hex, this.time + 6); } // they fall down in front of you
-    this.computeVision();
+    for (const h of snap.cl || []) if (!this.cut.has(h)) { this.cut.add(h); this.map.terrain[h] = 'plains'; this.baseCol[h].set(TOP.plains); this.ownerDirty = true; if (this.kind && this.kind[h]) { const B = Object.values(BIOME).find(q => q.ground === this.kind[h]); if (B) this.baseCol[h].set(B.col); } }
+    if (first) this.makeDeco(); this.computeVision();
     this.layoutBuildings(); this.life.update(snap); this.clearLand();
     for (const e of snap.ev || []) this.onEvent(e);
     if (first) { const ist = snap.b.find(b => b[1] === 'istana' && b[2] === this.meta.me); if (ist) this.focusHex(ist[3], window.innerWidth < window.innerHeight ? 11 : window.innerHeight <= 500 ? 9.5 : 7.5); }
@@ -333,7 +351,7 @@ export class Renderer {
       }
       const geoOf = g.geometry; if (!geoOf.boundingBox) geoOf.computeBoundingBox(); list.forEach((b, j) => {
         if (b.tf) { const f = b.tf; let px = f.x, pz = f.z, sx = f.sx; if (f.fit) { const B = geoOf.boundingBox, o = (B.min.x + B.max.x) / 2; sx = 1 / (B.max.x - B.min.x); px -= Math.cos(f.ry) * o * sx; pz += Math.sin(f.ry) * o * sx; } q4.setFromAxisAngle(yAxis, f.ry); m4.compose(v3.set(px, f.y, pz), q4, s3.set(sx, f.sy * (b[5] < 100 ? 0.25 + 0.75 * b[5] / 100 : 1), f.sz)); (g.items = j ? g.items : []).push({ x: f.x, z: f.z, m: m4.clone() }); if (f.main) this.place.set(b[0], { wall: true, type: b[1], geo: geoOf, m: m4.clone(), x: f.x, y: f.y, z: f.z, ry: f.ry, hex: b[3], owner: b[2], built: b[5], top: geoOf.boundingBox.max.y * f.sy }); return; }
-        let [x, z] = m.world(b[3]); const y = Math.max(m.height[b[3]], -0.08); const sy = b[5] < 100 ? (b[9] & 4 ? 0.04 : 0.12 + 0.88 * b[5] / 100) : 1;
+        let [x, z] = m.world(b[3]); const y = Math.max(m.height[b[3]], -0.08); const sy = b[5] < 100 ? (b[9] & 36 ? 0.04 : 0.12 + 0.88 * b[5] / 100) : 1;
         const ry = this.facing(b[1], b[3]); if (b[1] === 'jeti' || b[1] === 'pelabuhan') { const d = b[1] === 'jeti' ? 0.26 : 0.36; x += Math.cos(ry) * d; z -= Math.sin(ry) * d; }
         this.place.set(b[0], { x, y, z, ry, type: b[1], site: b[5] < 100, hex: b[3], owner: b[2], built: b[5], smoke: geoOf.userData.smoke, top: geoOf.boundingBox.max.y * this.BS * 1.15 });
         q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(this.BS, sy * this.BS * 1.15, this.BS)); Object.assign(this.place.get(b[0]), { geo: geoOf, m: m4.clone() }); (g.items = j ? g.items : []).push({ x, z, m: m4.clone() });
@@ -343,7 +361,7 @@ export class Renderer {
     this.occupied = occupied; this.camps = new Set(s.b.filter(b => b[1] === 'kayu').map(b => b[3]));
   }
   // no trees under buildings, parks and pitches
-  clearLand() { const list = this.occupied.concat(this.life.sceneHex), key = list.join() + '|' + [...this.walls.keys()].join(); if (key === this._occKey) return; if (this._occKey) this.showDeco(); this._occKey = key; this.hideDecoAt(list); }
+  clearLand() { const cut = this.cutting = new Map(); for (const b of this.snap.b) if (b[9] & 32) cut.set(b[3], b[8]); const list = this.occupied.filter(h => !cut.has(h)).concat(this.life.sceneHex, [...this.cut]), key = list.join() + '|' + [...this.walls.keys()].join() + '|' + [...cut].map(q => q[0] + ':' + q[1]).join(); if (key === this._occKey) return; if (this._occKey) this.showDeco(); this._occKey = key; this.hideDecoAt(list); }
   // the grid line between two hexes: middle, direction, height
   edgeAt(a, b) { const m = this.map, [x, z] = m.world(a), [u, w] = m.world(b), dx = u - x, dz = w - z, L = Math.hypot(dx, dz); return { x: (x + u) / 2, z: (z + w) / 2, y: Math.max(m.height[a], m.height[b]), ux: -dz / L, uz: dx / L, ry: Math.atan2(-dx, -dz) }; }
   // one wall or gate on a grid line, with a post at both ends shared with the next wall
@@ -373,13 +391,14 @@ export class Renderer {
   cullBuildings() {
     const R = this.dist * 1.25 + 5, tx = this.target.x, tz = this.target.z;
     for (const [, g] of this.bGroups) { if (!g.items) continue; let k = 0; for (const it of g.items) if (Math.abs(it.x - tx) < R && Math.abs(it.z - tz) < R) g.setMatrixAt(k++, it.m); g.count = k; g.visible = k > 0; g.instanceMatrix.needsUpdate = true; }
+    this.packDeco();
   }
   followSun(dt) {
     const s = this.sun; if (!s.castShadow) return; const e = Math.min(26, this.dist * 0.95 + 2), c = s.shadow.camera, st = e / 64, tx = Math.round(this.target.x / st) * st, tz = Math.round(this.target.z / st) * st;
     s.target.position.set(tx, 0, tz); s.position.set(tx - 16, 24, tz + 13.6); if (this._se !== e) { this._se = e; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 80; c.updateProjectionMatrix(); }
     if (dt > 0.034 && dt < 0.5) this.slow++; else this.slow = Math.max(0, this.slow - 0.5); if (this.slow > 90) { s.castShadow = false; this.r.setPixelRatio(Math.min(this.r.getPixelRatio(), 1.25)); this.resize(); }
   }
-  showDeco(hexes) { for (const k in this.deco) { if (this.deco[k].hidden) this.deco[k].hidden.clear(); } this.hideDecoAt([]); for (const k in this.deco) { const d = this.deco[k]; d.list.forEach(([x, y, z, s, ry], j) => { q4.setFromAxisAngle(yAxis, ry); m4.compose(v3.set(x, y, z), q4, s3.set(s, s, s)); d.im.setMatrixAt(j, m4); }); d.im.instanceMatrix.needsUpdate = true; } }
+  showDeco() { for (const k in this.deco) this.deco[k].hidden.clear(); }
 
   // ---------- events -> effects ----------
   onEvent(e) {
@@ -718,7 +737,7 @@ export class Renderer {
   frame(dt, groupOf) {
     this.time += dt; clock.value = this.time % 3600; const now = performance.now();
     if (this.yawGoal !== null) { const d = this.yawGoal - this.yaw; if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; } else this.yaw += d * Math.min(1, dt * 9); }
-    this.shake *= Math.exp(-dt * 1.7); this.updateCamera(); this.layoutSquads(dt, now); this.stepWorld(dt, now); this.stepFx(dt); if (this.snap) { this.stepBattle(dt); this.drawRally(); } this.FX.step(dt); this.life.frame(dt); this.waterMat.userData.t.value = this.foamMat.uniforms.t.value = this.time;
+    this.shake *= Math.exp(-dt * 1.7); this.updateCamera(); this.layoutSquads(dt, now); this.stepWorld(dt, now); this.stepSea(this.time); this.stepFx(dt); if (this.snap) { this.stepBattle(dt); this.drawRally(); } this.FX.step(dt); this.life.frame(dt); this.clock.value = this.time;
     this.cullBuildings(); this.followSun(dt);
     this.r.render(this.scene, this.cam);
     this.drawLabels(groupOf);

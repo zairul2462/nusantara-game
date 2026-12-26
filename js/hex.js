@@ -1,7 +1,7 @@
 // Hex math, seeded map generation and pathfinding. Pointy-top hexes, odd-r offset storage.
 import { TERRAIN } from './data.js';
 
-export const SQ3 = Math.sqrt(3);
+export const SQ3 = Math.sqrt(3), HIGH = 0.34, MAPV = 2; // HIGH: height of the high land. MAPV: goes up when the same number makes another map
 
 export function mulberry32(a) {
   return function () {
@@ -17,7 +17,7 @@ export class HexMap {
     this.W = W; this.H = H; this.n = W * H;
     this.terrain = new Array(this.n).fill('sea');
     this.deposit = new Array(this.n).fill(null);
-    this.height = new Float32Array(this.n);
+    this.height = new Float32Array(this.n); this.up = new Uint8Array(this.n); // up: high land, with trees, ore and open ground on it
     this.ramps = new Map(); this.rampEdge = new Set(); // ramp tile -> hills it leads up to
     this.sites = {}; this.climbs = new Map(); this.arena = new Map(); this.block = new Set(); // places of the three bosses; water nobody can enter
     this.nbCache = [];
@@ -59,7 +59,7 @@ export class HexMap {
     if (dx > dy && dx > dz) rx = -ry - rz; else if (dy <= dz) rz = -rx - ry;
     return this.fromAxial(rx, rz);
   }
-  high(i) { return this.terrain[i] === 'hills'; }
+  high(i) { return this.up[i] === 1; }
   sloped(i) { return this.ramps.has(i) || this.climbs.has(i) || this.arena.has(i); }
   // up or down a hill only over a ramp
   step(a, b) { const A = this.arena, p = A.has(a), q = A.has(b); if (p || q) return p && q || (p ? this.climbs.get(b) === a : this.climbs.get(a) === b); return this.high(a) === this.high(b) || this.rampEdge.has(this.edge(a, b)); }
@@ -171,9 +171,10 @@ export function generateMap(seed, targetHexes, players, kind = 'padang') {
   // every kingdom can walk to the others, except on the islands
   if (!K.isle) for (let k = 1; k < starts.length; k++) { const id = regions(m, i => m.passLand(i), () => true); if (id[starts[k]] !== id[starts[0]]) { let near = 0; for (let q = 0; q < starts.length; q++) if (id[starts[q]] === id[starts[0]] && m.dist(starts[q], starts[k]) < m.dist(starts[near], starts[k])) near = q; carve(m, starts[near], starts[k]); } }
   const tall = placeSites(m, starts, rand, off ? 3 : W - 4, K.isle);
+  raiseLand(m, starts, rand);
   for (let i = 0; i < m.n; i++) {
     const t = m.terrain[i]; if (t !== 'hills') m.deposit[i] = null; else if (!m.deposit[i]) m.deposit[i] = 'gold';
-    m.height[i] = t === 'sea' ? -0.45 : t === 'shallow' ? -0.25 : t === 'hills' ? 0.22 : t === 'mountain' ? 0.35 : 0;
+    m.height[i] = t === 'sea' ? -0.45 : t === 'shallow' ? -0.25 : t === 'mountain' ? (m.nb(i).some(j => m.up[j]) ? HIGH + 0.05 : 0.2) : m.up[i] ? HIGH : 0;
   }
   for (const [i, h] of tall) m.height[i] = h;
   makeRamps(m, starts);
@@ -182,6 +183,20 @@ export function generateMap(seed, targetHexes, players, kind = 'padang') {
   return { map: m, starts };
 }
 function regions(m, ok, step) { const id = new Int32Array(m.n).fill(-1); let k = 0; for (let i = 0; i < m.n; i++) { if (id[i] >= 0 || !ok(i)) continue; const q = [i]; id[i] = k; for (let n = 0; n < q.length; n++) for (const j of m.nb(q[n])) if (id[j] < 0 && ok(j) && step(q[n], j)) { id[j] = k; q.push(j); } k++; } return id; }
+// Every palace stands on a big piece of high land with room for a town, its mines and its trees. Other hills get open ground around the ore too.
+// The coast stays low, so piers stand beside the water.
+function raiseLand(m, starts, rand) {
+  const no = new Set([...m.arena.keys(), ...m.climbs.keys()]); for (const k in m.sites) for (const i of m.within(m.sites[k], 2)) no.add(i);
+  const wet = i => m.nb(i).some(j => m.isWater(j)), free = i => m.passLand(i) && !no.has(i) && !wet(i) && m.nb(i).length === 6, base = new Set();
+  starts.forEach((s, k) => { for (const i of m.within(s, 4)) { const d = m.dist(i, s); if (!(free(i) || d < 2) || starts.some((o, q) => q !== k && m.dist(o, i) < d + 2)) continue; if (d < 4 || rand() < 0.3 && m.nb(i).filter(j => m.dist(j, s) === 3 && free(j)).length > 1) base.add(i); } });
+  for (const i of base) if (![...m.nb(i)].some(j => base.has(j)) && m.terrain[i] !== 'hills') base.delete(i); // no single stones
+  for (const i of base) m.up[i] = 1;
+  for (let i = 0; i < m.n; i++) if (m.terrain[i] === 'hills' && !base.has(i)) { if (no.has(i)) { m.terrain[i] = 'plains'; continue; } const near = m.nb(i).filter(j => m.terrain[j] === 'hills').length; if (near >= 3 && rand() < 0.45 && starts.every(s => m.dist(s, i) > 3)) m.terrain[i] = 'plains'; m.up[i] = 1; }
+  const done = new Set(base), nearBase = i => base.has(i) || m.nb(i).some(j => base.has(j));
+  for (let i = 0; i < m.n; i++) { if (!m.up[i] || done.has(i)) continue; const G = [i]; done.add(i); for (let k = 0; k < G.length; k++) for (const j of m.nb(G[k])) if (m.up[j] && !done.has(j)) { done.add(j); G.push(j); }
+    const want = G.length + 3 + Math.min(6, G.filter(j => m.terrain[j] === 'hills').length * 2); let tries = 40;
+    while (G.length < want && tries--) { let b = -1, bs = -1e9; for (const g of G) for (const j of m.nb(g)) if (!m.up[j] && free(j) && !nearBase(j)) { const sc = m.nb(j).filter(q => m.up[q]).length * 2 + (m.terrain[j] === 'plains' ? 1.5 : 0) + rand(); if (sc > bs) { bs = sc; b = j; } } if (b < 0) break; m.up[b] = 1; done.add(b); G.push(b); } }
+}
 // Four flat tiles around a land boss are the fighting ground (arena), with a way to it on each side (climbs).
 // The homes of the three bosses, far from every palace: a peak 5 steps high, a deep pit and a ring island in the ocean.
 function placeSites(m, starts, rand, col, isle) {
@@ -218,11 +233,11 @@ function makeRamps(m, starts) {
   const group = (ok) => { const id = new Int32Array(m.n).fill(-1), L = []; for (let i = 0; i < m.n; i++) if (ok(i) && id[i] < 0) { const q = [i]; id[i] = L.length; for (let k = 0; k < q.length; k++) for (const j of m.nb(q[k])) if (ok(j) && id[j] < 0) { id[j] = L.length; q.push(j); } L.push(q); } return [id, L]; };
   const [, hills] = group(i => m.high(i)), [low] = group(i => !m.high(i) && m.passLand(i));
   for (const H of hills) {
-    const cand = []; for (const h of H) for (const l of m.nb(h)) if (low[l] >= 0 && !m.arena.has(l)) { const d = Math.min(...starts.map(s => m.dist(s, l))); cand.push([l, h, (m.isWater(l) ? 20 : 0) + (m.terrain[l] === 'plains' ? 0 : 1) + (m.ramps.has(l) ? 6 : 0) + (m.climbs.has(l) ? 30 : 0) + (d < 2 ? 5 : 0) + Math.min(d, 8) * 0.3]); }
-    const mine = [], put = (list) => { let b = null, bs = 1e9; for (const c of list) { const near = mine.length ? Math.min(...mine.map(q => m.dist(q[0], c[0]))) : 9, sc = c[2] - Math.min(near, 5) * 1.5; if (sc < bs) { bs = sc; b = c; } } if (!b) return; mine.push(b); if (!m.ramps.has(b[0])) m.ramps.set(b[0], []); if (!m.ramps.get(b[0]).includes(b[1])) m.ramps.get(b[0]).push(b[1]); m.rampEdge.add(m.edge(b[0], b[1])); };
+    const cand = []; for (const h of H) for (const l of m.nb(h)) if (low[l] >= 0 && !m.arena.has(l)) { const d = Math.min(...starts.map(s => m.dist(s, l))); cand.push([l, h, (m.isWater(l) ? 20 : 0) + (m.terrain[l] === 'plains' ? 0 : 1) + (m.ramps.has(l) ? 6 : 0) + (m.climbs.has(l) ? 30 : 0) + (m.coastal(l) ? 5 : 0) + Math.min(d, 8) * 0.3]); }
+    const mine = [], put = (list) => { let b = null, bs = 1e9; for (const c of list) { const near = mine.length ? Math.min(...mine.map(q => m.dist(q[0], c[0]))) : 9, sc = c[2] - Math.min(near, 7) * 1.5; if (sc < bs) { bs = sc; b = c; } } if (!b) return; mine.push(b); if (!m.ramps.has(b[0])) m.ramps.set(b[0], []); if (!m.ramps.get(b[0]).includes(b[1])) m.ramps.get(b[0]).push(b[1]); m.rampEdge.add(m.edge(b[0], b[1])); };
     for (const g of new Set(cand.map(c => low[c[0]]))) put(cand.filter(c => low[c[0]] === g));
-    for (const h of H) if (starts.some(s => m.dist(s, h) <= 3) && !mine.some(q => q[1] === h)) put(cand.filter(c => c[1] === h && c[2] < 20)); // mines beside a palace get their own
-    while (mine.length < 1 + Math.floor(H.length / 3)) { const rest = cand.filter(c => c[2] < 20 && !mine.includes(c) && !m.ramps.has(c[0])); if (!rest.length) break; put(rest); }
+    const home = H.some(h => starts.includes(h)); for (const s of starts) if (home && H.includes(s)) while (mine.filter(q => m.dist(q[0], s) <= 5).length < 3) { const rest = cand.filter(c => c[2] < 20 && m.dist(c[0], s) <= 5 && !mine.includes(c) && !m.ramps.has(c[0])); if (!rest.length) break; put(rest); } // three ways down from every town
+    while (mine.length < (home ? 3 : 1 + Math.floor(H.length / 6))) { const rest = cand.filter(c => c[2] < 20 && !mine.includes(c) && !m.ramps.has(c[0])); if (!rest.length) break; put(rest); }
   }
 }
 

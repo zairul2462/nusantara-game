@@ -90,6 +90,10 @@ export function counterMult(a, d = '') {
 }
 
 // ---------- buildings ----------
+// Trees can make room for most buildings: villagers cut them first (seconds for one villager), which gives wood
+export const CLEAR = { time: 9, wood: 40 };
+export const trees = t => t === 'forest' || t === 'jungle';
+export const mustClear = (type, t) => { const d = BUILDINGS[type]; return trees(t) && !d.on.includes(t) && d.on.includes('plains') && !d.start && !d.lair && !d.from && type !== 'kota'; };
 // on: allowed terrain. slots: max Rakyat. prod: per Rakyat per second.
 export const BUILDINGS = {
   istana:   { name: 'Istana', en: 'Palace', hp: 1500, cost: {}, time: 0, slots: 0, pop: 10, sight: 3, shoot: { range: 1, dps: 5 }, light: 3, on: ['plains'], start: true, city: true },
@@ -298,6 +302,9 @@ export const MOON = { warn: 30, wait: 4 }; // one full moon in a match: ghosts c
 const RELIC = { melaka: ['Taming Sari keris', 'Keris Taming Sari'], ayutthaya: ['Sword of Naresuan', 'Pedang Naresuan'], japan: ['Muramasa blade', 'Pedang Muramasa'] };
 export const relicName = k => P(RELIC[k] || RELIC.melaka), RELIC_FX = { atk: 1.6, def: 0.6 };
 export const TRADER = { first: 240, stay: 90, again: 210, offers: [['tiger', 6, 260], ['ponti', 3, 280], ['pirate', 14, 240], ['golem', 1, 420], ['dragon', 1, 600]] };
+// names of the lands around the wild places
+const PLACE_N = { l_lanun: ['Pirate beach', 'Pantai Lanun'], l_pokok: ['Haunted wood', 'Hutan Berhantu'], l_naga: ['Burnt land of the dragon', 'Tanah Hangus Naga'], l_batu: ['Valley of the stone giant', 'Lembah Gergasi Batu'], l_rimau: ['Tiger bamboo', 'Rimba Buluh Harimau'], l_emas: ['Land of gold', 'Bumi Emas'], l_bunian: ['Hidden village', 'Kampung Bunian'] };
+export const placeName = t => PLACE_N[t] ? P(PLACE_N[t]) : '';
 export const LAIR_IDS = Object.keys(LAIRS), LAIR_TAKE = 5; // seconds to stand beside it
 export const isLair = t => !!LAIRS[t];
 // how far a soldier reaches: guns from the third age on

@@ -33,7 +33,7 @@ class AI {
       if (prefer === 'far') sc = -sc;
       if (type === 'menara' || type === 'kubu') sc = Math.abs(sc - 3);
       if (type === 'pos') sc -= landGain(m, sim.hexOwner, i) * 1.5;
-      if (sim.occ[i]) sc += 2;
+      if (sim.occ[i]) sc += 2; if (m.terrain[i] === 'forest' || m.terrain[i] === 'jungle') sc += 6; // clears trees only when the open land is full
       sc += Math.random() * 0.5;
       if (sc < bs) { bs = sc; best = i; }
     }

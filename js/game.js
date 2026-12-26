@@ -1,5 +1,5 @@
 // One match on this phone: renderer + HUD + input. The host also steps the simulation here.
-import { MIX, MIX_ICON, TEAM, LEAD, rear, PLACE, creatureMax, makes, crewMax } from './data.js';
+import { CLEAR, trees, mustClear, placeName, MIX, MIX_ICON, TEAM, LEAD, rear, PLACE, creatureMax, makes, crewMax } from './data.js';
 import { Renderer } from './render.js';
 import {
   RES, resName, ageName, terrName, resLine, unitNote, AGE_UP, joinsQueue, unitTimeFor, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, BUILD_ORDER, BUILD_TABS, TRAINS, RESEARCH_IDS, researchCost,
@@ -75,7 +75,7 @@ export class Game {
     if (!this.running) return;
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now; this.bgLast = now;
     if (this.sim && !this.paused) this.tickSim(dt, 5);
-    this.R.frame(dt, (id) => this.groupOf(id)); if (this.snap) this.workSounds(dt);
+    this.R.frame(dt, (id) => this.groupOf(id)); if (this.snap) this.findPlaces(dt); if (this.snap) this.workSounds(dt);
     this.drawMinimap();
     requestAnimationFrame(this.loop.bind(this));
   }
@@ -127,6 +127,7 @@ export class Game {
     else if (k === 'nosettle' && mine(e[1])) { play('alert'); this.toast(T('The wagon cannot build there. Tap the wagon and move it', 'Gerabak tidak boleh bina di situ. Tekan gerabak dan gerakkan'), true); }
     else if ((k === 'sdie' || k === 'bdie') && this.R.seen(e[1])) { play('die', 0.6); if (e[2] === 'istana') { this.lastPalace = e[1]; if (mine(e[3])) this.toast(T('Your Palace was destroyed', 'Istana anda musnah'), true); } }
     else if (k === 'place' && mine(e[3])) play('build');
+    else if (k === 'cleared') { if (mine(e[2])) { play('done'); this.toast(T('Land is clear: +', 'Tanah sudah lapang: +') + e[3] + ' ' + ICON.wood); } }
     else if (k === 'built' && mine(e[3])) { play('done'); this.toast(bldName(this.kingdom(), e[2]) + T(' is ready', ' sudah siap')); }
     else if (k === 'repaired' && mine(e[3])) { play('done'); this.toast(bldName(this.kingdom(), e[2]) + T(' is repaired', ' sudah dibaiki')); }
     else if (k === 'trained' && mine(e[3]) && e[4]) { this.autoBanner(e[4]); }
@@ -233,6 +234,10 @@ export class Game {
     for (const b of L) { const g = makes(k, b[1], b[9] & 8 ? 0 : b[6], me.age, me.research.trade, boon); for (const r in g) E.rate[r] += g[r]; const d = BUILDINGS[b[1]]; if (d.prod) for (const r in d.prod) { E.n[r]++; E.men[r] += b[6]; E.room[r] += d.slots; E.kinds[b[1]] = (E.kinds[b[1]] || 0) + 1; } }
     return this._eco = E;
   }
+  // the first look at a new kind of land
+  findPlaces(dt) {
+    if ((this._fp = (this._fp || 0) - dt) > 0 || this.meta.spectate) return; this._fp = 1; this.found = this.found || new Set(); for (const b of this.snap.b) if (isLair(b[1]) && !this.found.has(b[1]) && this.R.explored[b[3]]) { this.found.add(b[1]); if (this.t > 5) { play('done', 0.5); this.toast(T('New land found: ', 'Tanah baharu ditemui: ') + '<b>' + placeName(b[1]) + '</b>', false, b[1]); } return; }
+  }
   crewOf(id) { const c = (this.snap.cw || []).find(x => x[0] === id); return c ? c[1] : 0; }
   sitesWaiting() { return this.snap.b.filter(b => b[2] === this.me_id && b[9] & 16); }
   // tap a number at the top: the story behind it
@@ -249,7 +254,7 @@ export class Game {
   // close to the ground you hear what the people do
   workSounds(dt) {
     if ((this._wsT = (this._wsT || 0) - dt) > 0) return; this._wsT = 0.28 + Math.random() * 0.4; const R = this.R; if (R.dist > 13) return; const L = [];
-    for (const b of this.snap.b) { const s = b[5] < 100 || b[9] & 2 ? this.crewOf(b[0]) && !(b[9] & 12) ? 'hammer' : '' : (b[6] || !BUILDINGS[b[1]].slots) && !(b[9] & 8) ? WORK_SOUND[b[1]] : ''; if (!s || !R.seen(b[3])) continue; const [x, z] = this.map.world(b[3]), d = Math.hypot(x - R.target.x, z - R.target.z); if (d < 5.5) L.push([s, 1 - d / 5.5, x - R.target.x]); }
+    for (const b of this.snap.b) { const s = b[5] < 100 || b[9] & 2 ? this.crewOf(b[0]) && !(b[9] & 12) ? b[9] & 32 ? 'chop' : 'hammer' : '' : (b[6] || !BUILDINGS[b[1]].slots) && !(b[9] & 8) ? WORK_SOUND[b[1]] : ''; if (!s || !R.seen(b[3])) continue; const [x, z] = this.map.world(b[3]), d = Math.hypot(x - R.target.x, z - R.target.z); if (d < 5.5) L.push([s, 1 - d / 5.5, x - R.target.x]); }
     if (!L.length) return; const q = L[Math.floor(Math.random() * L.length)]; ambient(q[0], q[1] * Math.min(1, (13.5 - R.dist) / 7), Math.max(-0.8, Math.min(0.8, q[2] / 5)));
   }
   // resources to show in red on top: what the open building lacks, or what you just tried to buy
@@ -389,7 +394,7 @@ export class Game {
   // an empty tile with something on it: what is it good for
   landInfo(h) {
     const m = this.map, t = m.terrain[h], d = m.deposit[h], k = this.kingdom(), out = this.R.owner[h] !== this.me_id ? T(' Outside your borders now.', ' Di luar sempadan anda sekarang.') : '';
-    if (d) this.toast(ICON[d] + ' ' + T('Hill with ', 'Bukit ') + resName(d).toLowerCase() + ': ' + (m.high(h) ? T('only a ', 'hanya untuk ') : T('best for a ', 'paling sesuai untuk ')) + bldName(k, d === 'gold' ? 'emas' : 'besi') + '.' + out); else if (t === 'forest' || t === 'jungle') this.toast(ICON.wood + ' ' + T('Trees: only a Lumber camp goes here. They never run out.', 'Hutan: hanya Kem Kayu boleh dibina di sini. Kayu tidak akan habis.') + out);
+    if (d) this.toast(ICON[d] + ' ' + T('Hill with ', 'Bukit ') + resName(d).toLowerCase() + ': ' + T('only a ', 'hanya untuk ') + bldName(k, d === 'gold' ? 'emas' : 'besi') + '.' + out); else if (t === 'forest' || t === 'jungle') this.toast(ICON.wood + ' ' + T('Trees: a Lumber camp here never runs out. Or build something else: villagers clear the trees first (+', 'Hutan: Kem Kayu di sini tidak akan kehabisan kayu. Atau bina bangunan lain: rakyat tebang pokok dahulu (+') + CLEAR.wood + ' ' + ICON.wood + ').' + out);
   }
   order(hex) {
     if (!this.sel.length) return;
@@ -483,7 +488,7 @@ export class Game {
   autoBox() { return `<label class="note auto"><input type="checkbox" data-act="auto" ${this.me.autoW ? 'checked' : ''}> ${T('others find jobs themselves', 'yang lain cari kerja sendiri')}</label>`; }
   openBuildingPanel(refresh) {
     const b = this.bld(this.selB); if (!b) return; const [id, type, , , hp, built, workers, queue, qp] = b, k = this.kingdom(), def = BUILDINGS[type], me = this.me, done = built >= 100, trains = done ? TRAINS[type] || [] : [], flag = (this.snap.f || []).some(f => f[0] === id);
-    let bar = `<span class="hp" title="${hp}%"><u style="width:${done ? hp : built}%;background:${!done ? '#f2c230' : hp > 50 ? '#7dde6a' : '#e85a4a'}"></u></span>`; if (!done) bar += `<span class="note">${b[9] & 16 ? T('waiting for a villager', 'menunggu rakyat') : b[9] & 4 ? T('builders on the way', 'pembina dalam perjalanan') : T('building ', 'sedang dibina ') + built + '%'}</span>`; bar += this.repairRow(b);
+    let bar = `<span class="hp" title="${hp}%"><u style="width:${done ? hp : built}%;background:${!done ? '#f2c230' : hp > 50 ? '#7dde6a' : '#e85a4a'}"></u></span>`; if (!done) bar += `<span class="note">${b[9] & 32 && !(b[9] & 20) ? T('clearing trees ', 'menebang pokok ') + Math.round(b[8] * 100) + '%' : b[9] & 16 ? T('waiting for a villager', 'menunggu rakyat') : b[9] & 4 ? T('builders on the way', 'pembina dalam perjalanan') : T('building ', 'sedang dibina ') + built + '%'}</span>`; bar += this.repairRow(b);
     if (trains.length) bar += `<button data-act="flag" class="${flag ? '' : 'primary'}">🚩 ${flag ? T('Move flag', 'Alih bendera') : T('Put flag', 'Letak bendera')}</button>${flag ? `<button data-act="noflag" aria-label="${T('Remove flag', 'Buang bendera')}">🚩 ✕</button>` : ''}`;
     if (done && def.slots) bar += this.autoBox();
     let c = ''; const card = (cls, key, name, text, inside, act = '') => `<div class="card ${cls}" ${act} ${this.tell(key, name, text)}>${inside}</div>`;
@@ -690,7 +695,7 @@ export class Game {
   buildLine(t) {
     const d = BUILDINGS[t]; return [this.useText(t), bldWhere(t) || T('On ', 'Di ') + (d.on.includes('plains') ? ['plains'] : d.on).map(terrName).join('/') + '.', t === 'balai' ? T('Build this first!', 'Bina ini dahulu!') : ''].filter(Boolean).join(' ');
   }
-  buildText() { const t = this.buildType, ok = this.validHexes(t).length, n = bldName(this.kingdom(), t); $('buildBarText').textContent = ok ? (t === 'kubu' ? T('Tap a green line to place ', 'Tekan garisan hijau untuk ') : T('Tap a green hex to place ', 'Tekan petak hijau untuk ')) + n : T('No free place for ', 'Tiada tempat untuk ') + n + (t !== 'pos' && BUILDINGS[t].on.includes('plains') && this.countMine('pos') < posMax(this.me.age) ? T('. Build a Border post for more land', '. Bina Pos Sempadan untuk lebih tanah') : ''); }
+  buildText() { const t = this.buildType, ok = this.validHexes(t).length, n = bldName(this.kingdom(), t); $('buildBarText').textContent = ok ? (t === 'kubu' ? T('Tap a green line to place ', 'Tekan garisan hijau untuk ') : T('Tap a green hex to place ', 'Tekan petak hijau untuk ')) + n + (this.validHexes(t).some(h => mustClear(t, this.map.terrain[h])) ? T('. On trees: slower, +', '. Atas hutan: lebih lama, +') + CLEAR.wood + ' ' + ICON.wood : '') : T('No free place for ', 'Tiada tempat untuk ') + n + (t !== 'pos' && BUILDINGS[t].on.includes('plains') && this.countMine('pos') < posMax(this.me.age) ? T('. Build a Border post for more land', '. Bina Pos Sempadan untuk lebih tanah') : ''); }
   enterBuild(t) {
     if (this.hideInfo) this.hideInfo(); this.magic = null; this.barBtns(false); this.buildType = t; this.select([]); const hexes = this.validHexes(t); this.R.setBuildHighlight(hexes);
     this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open');
@@ -730,7 +735,7 @@ export class Game {
     if (t === 'kota') { for (let i = 0; i < m.n; i++) if (!enemyOcc.has(i) && this.settleWhy(i) === null) out.push(i); return out; }
     for (let i = 0; i < m.n; i++) {
       if (owner[i] !== this.me_id || bOcc.has(i) || enemyOcc.has(i)) continue;
-      if (!def.on.includes(m.terrain[i]) || m.sloped(i)) continue;
+      if (!def.on.includes(m.terrain[i]) && !mustClear(t, m.terrain[i]) || m.sloped(i)) continue;
       if (def.deposit ? m.deposit[i] !== def.deposit : m.high(i) && m.deposit[i]) continue;
       if (def.coast && !m.coastal(i)) continue;
       if (def.land && (nearBoss(m, i) || landGain(m, owner, i) < POS_GAIN)) continue;
@@ -744,7 +749,7 @@ export class Game {
     if (this.snap.b.some(b => b[3] === hex && b[10] === undefined)) return T('This hex already has a building', 'Petak ini sudah ada bangunan');
     if (m.sloped(hex)) return T('Keep the ramp free: it is the way up the hill', 'Biarkan cerun kosong: itu jalan naik ke bukit');
     if (!def.deposit && m.high(hex) && m.deposit[hex]) return T('Only a mine can go on ore', 'Hanya lombong boleh dibina di sini');
-    if (!def.on.includes(m.terrain[hex])) return ['forest', 'jungle'].includes(m.terrain[hex]) ? T('Trees are only for the lumber camp', 'Hutan hanya untuk Kem Kayu') : `${bldName(this.kingdom(), t)}: ${this.buildLine(t)}`;
+    if (!def.on.includes(m.terrain[hex]) && !mustClear(t, m.terrain[hex])) return `${bldName(this.kingdom(), t)}: ${this.buildLine(t)}`;
     if (def.deposit && m.deposit[hex] !== def.deposit) return T('Needs hills with ', 'Perlu bukit ada ') + resName(def.deposit).toLowerCase();
     if (def.coast) return T('Must be beside water', 'Mesti di tepi air');
     if (def.land) return nearBoss(m, hex) ? T('Too close to the place of a boss', 'Terlalu dekat dengan tempat raja makhluk') : T('Too little new land here. Go closer to your border', 'Tanah baharu terlalu sedikit di sini. Pilih lebih dekat sempadan');
