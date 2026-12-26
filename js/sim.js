@@ -374,7 +374,8 @@ export class Sim {
     if (best >= 0) { this.setMove(s, best); s.look = seen[best] ? -1 : best; }
   }
   c_order(p, c) { // smart order: move / attack / merge depending on what is at the hex
-    let sq = this.mySquads(p, c.sq, true); const h = c.hex; const m = this.map; if (!sq.length || !(h >= 0 && h < m.n)) return;
+    let sq = this.mySquads(p, c.sq, true), h = c.hex; const m = this.map, mark = c.sid && this.squads.get(c.sid); if (mark && !mark.in && this.enemies(mark.owner, p.id) && this.occ[mark.hex] === mark.id && m.dist(mark.hex, h) <= 3) h = mark.hex; // it walked on while the order was on its way
+     if (!sq.length || !(h >= 0 && h < m.n)) return;
     const own = this.occ[h] && this.squads.get(this.occ[h]), toBoat = own && own.owner === p.id && own.type === 'boat' ? own : null;
     // soldiers inside a boat: the boat gets the order
     const set = new Set(); for (const s of sq) { const b = s.in ? this.squads.get(s.in) : s; if (b) { set.add(b); if (!c.auto) b.auto = false; } } sq = [...set];
@@ -1167,7 +1168,7 @@ export class Sim {
         b.queue.map(q => [q.u, q.n]), b.queue[0] ? r1(b.queue[0].t / b.queue[0].total) : b.cut > 0 ? r1(1 - b.cut / CLEAR.time) : 0, (b.hitT && this.t - b.hitT < 1 ? 1 : 0) + (b.rep > 0 ? 2 : 0) + (this.needsCrew(b) && b.crew.length && !this.crewAt(b) ? 4 : 0) + (this.needsCrew(b) && !b.crew.length && !b.self ? 16 : 0) + (b.scare > this.t ? 8 : 0) + (b.cut > 0 ? 32 : 0), ...(b.n !== undefined ? [b.n] : [])]),
       s: [...this.squads.values()].map(s => [s.id, s.owner, s.type, s.hex, s.path.length ? s.path[0] : -1, Math.round(s.prog * 100) / 100, s.count,
         Math.round(100 * s.hp / (s.boss ? s.full : this.fullHp(s) || 1)), s.cmd.k, s.form, s.fight ? (s.fhex ?? -1) : -1,
-        s.path.length ? s.path[s.path.length - 1] : -1, s.path.length && !(s.ice > this.t || s.stun > this.t) ? this.speedOf(s) * FORM[s.form].spd : 0, ...(s.type === 'boat' ? [this.cargo(s).length] : s.type === 'scout' ? [s.auto ? 1 : 0] : s.in ? [s.in] : [0]), ...(s.path.length > 1 ? s.path.slice(1, 3) : [])]), // the last ones: where it goes after this step, so the picture never has to stop and wait
+        s.path.length ? s.path[s.path.length - 1] : -1, s.path.length && !(s.ice > this.t || s.stun > this.t) ? this.speedOf(s) * FORM[s.form].spd : 0, ...(s.type === 'boat' ? [this.cargo(s).length] : s.type === 'scout' ? [s.auto ? 1 : 0] : s.in ? [s.in] : [0]), ...(s.path.length > 1 ? s.path.slice(1, 4) : [])]), // the last ones: where it goes after this step, so the picture never has to stop and wait
       f: [...this.buildings.values()].filter(b => b.rally >= 0).map(b => [b.id, b.rally]),
       cl: this.cleared,
       cp: this.lairs.filter(b => b.cp).map(b => [b.id, b.cp.o, Math.round(100 * b.cp.t / LAIR_TAKE)]),

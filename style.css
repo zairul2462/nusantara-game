@@ -437,3 +437,9 @@ body.panel-open #actions,body.panel-open #tools{display:none}
 @media (prefers-reduced-motion:reduce){.banner.war{animation:none}}
 .banner{padding:7px 0 7px;height:42px}.banner:not(.full){order:9}#bAll{height:42px}
 @media (max-height:500px) and (orientation:landscape){.banner{height:34px;padding:6px 0 6px}#bAll{height:34px}}
+/* the chosen army: picture, name, what it is good at */
+#sqInfo .who{width:46px;height:46px;object-fit:contain;margin:-4px 0;filter:drop-shadow(0 1px 2px #000)}
+#sqInfo .what{display:flex;flex-direction:column;min-width:0;line-height:1.2;color:#fff}#sqInfo .what b{font-size:13px}#sqInfo .what small{font-size:10.5px;color:#cdbd9f;white-space:normal;max-width:190px}
+#sqInfo .whos{display:inline-flex;gap:3px}#sqInfo .whos>span{position:relative;display:block;width:34px;height:36px}#sqInfo .whos img{width:34px;height:34px;object-fit:contain;filter:drop-shadow(0 1px 2px #000)}#sqInfo .whos b{position:absolute;right:0;bottom:-3px;font-size:11px;line-height:1;color:#fff;background:rgba(20,14,8,.85);border-radius:6px;padding:2px 4px}#sqInfo .whos em{align-self:center;font-style:normal}
+.toast img.who{display:inline-block;width:34px;height:34px;object-fit:contain;vertical-align:middle;margin:-6px 6px -6px -4px}.toast .win,.toast .lose{padding:1px 7px;border-radius:9px;color:#fff;background:#2f8a3e;margin-left:4px}.toast .lose{background:#c8321f}
+@media(max-width:560px){#sqInfo .who{width:42px;height:42px}#sqInfo .what small{max-width:128px;font-size:10px}#sqInfo .whos>span,#sqInfo .whos img{width:28px}}

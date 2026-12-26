@@ -8,6 +8,7 @@ import {
 } from './data.js';
 import { DT } from './sim.js';
 import { ARMIES } from './armies.js';
+import { COMMAND } from './command.js';
 import { pic } from './pics.js';
 import { T } from './lang.js';
 import { play, ambient, audioUnlock, setSound, soundOn } from './audio.js';
@@ -103,7 +104,7 @@ export class Game {
     for (let i = 0; i < 10; i++) this.groups[i] = this.groups[i].filter(id => ids.has(id));
     if (this.selB && !snap.b.some(b => b[0] === this.selB)) { this.selB = 0; if (this.panelKind === 'building') this.closePanel(); }
     this.R.selected = new Set(this.sel); this.R.selBuilding = this.selB;
-    this.watchHits(snap); this.watchArmies(snap); this.updateHud();
+    this.watchHits(snap); this.watchArmies(snap); this.watchOdds(); this.updateHud();
     if (snap.over && !this.ended && !this.overLook) { this.overLook = true; const fell = snap.over.how === 'conquest' && this.lastPalace !== undefined; if (fell) this.R.focusHex(this.lastPalace); setTimeout(() => { if (this.running && !this.ended) this.showEnd(snap.over); }, fell ? 3200 : 600); } // first look at the palace that falls
     if (!this.me.alive && !this.spectating && !this.ended) { this.spectating = true; this.toast(T('Your Palace has fallen. You can keep watching.', 'Istana anda telah tumbang. Anda boleh terus menonton.'), true); this.R.meta.spectate = true; this.R.refreshTiles(); }
     if (this.tipsOn && !this.tipShown) this.nextTip();
@@ -152,7 +153,7 @@ export class Game {
     document.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => { $(b.dataset.fold).classList.add('hidden'); document.querySelector(`[data-unfold="${b.dataset.fold}"]`).classList.remove('hidden'); });
     document.querySelectorAll('[data-unfold]').forEach(b => b.onclick = () => { $(b.dataset.unfold).classList.remove('hidden'); b.classList.add('hidden'); });
     this.bindBanners();
-    $('aBuild').onclick = () => { audioUnlock(); this.openBuild(); };
+    $('aBuild').onclick = () => { audioUnlock(); this.openBuild(); }; $('aTrain').onclick = () => { audioUnlock(); this.openTrain(); play('click'); };
     $('aMagic').onclick = () => { audioUnlock(); this.openMagic(); };
     $('aBoss').onclick = () => { audioUnlock(); this.aim = ''; this.openBoss(); };
     $('aLearn').onclick = () => { audioUnlock(); this.openResearch(); };
@@ -261,7 +262,7 @@ export class Game {
     const L = this.sel.map(id => this.squad(id)).filter(Boolean); if (!L.length) return; const k = this.kingdom(), one = L.length === 1 && L[0], n = L.reduce((a, s) => a + s[6], 0), hp = Math.round(L.reduce((a, s) => a + s[7] * s[6], 0) / Math.max(1, n));
     const mx = one && this.mixOf(one), name = mx && mx.length > 1 ? T('Army', 'Angkatan') : one ? this.uName(one[2]) : L.length + T(' squads', ' pasukan'), room = one ? this.roomIn(one) : 0, cap = !one ? 0 : mx.length > 1 || PLACE[one[2]] && MIX[one[2]] ? MAX_SQUAD : unitStats(k, one[2]).maxSquad || MAX_SQUAD, sum = {}; for (const s of L) for (const [t, c] of this.mixOf(s)) if (MIX[t]) sum[t] = (sum[t] || 0) + c;
     const kinds = Object.keys(MIX).filter(t => sum[t]), front = kinds.reduce((a, t) => a + (!rear(t) ? sum[t] * MIX[t] : 0), 0), back = kinds.reduce((a, t) => a + (!rear(t) ? 0 : sum[t] * MIX[t]), 0), sad = one && ((this.snap.fx || []).find(x => x[0] === one[0]) || [0, 0])[1] & 32, team = one ? Math.round(100 * ((mx.length > 1 && front >= TEAM.need && back >= TEAM.need ? TEAM.atk : 1) * (mx.length > 1 && sum.hero ? LEAD.atk : 1) * (sad ? LEAD.sad : 1) - 1)) : 0;
-    const h = `<b>${name}</b>${kinds.length > 1 ? `<span class="kinds">${kinds.map(t => `<span title="${this.uName(t)}">${MIX_ICON[t]}${sum[t]}</span>`).join('')}</span>` : ''}<span>${mx && (mx.length > 1 || PLACE[one[2]] && MIX[one[2]]) ? room : n}${cap > 1 ? '/' + cap : ''}</span>${team ? `<span class="team${team < 0 ? ' low' : ''}" title="${T('Attack: front and back row together, hero in front', 'Serangan: barisan depan dan belakang, wira di depan')}">${sad ? '😨' : '⚔️'}${team > 0 ? '+' : ''}${team}%</span>` : ''}<i><u style="width:${hp}%;background:${hp > 50 ? '#7dde6a' : hp > 25 ? '#f2c230' : '#e85a4a'}"></u></i>`; if (this._sqH !== h) { this._sqH = h; $('sqInfo').innerHTML = h; }
+    const role = this.armyRole(L), h = `${this.armyPics(L)}<span class="what"><b>${name}</b>${role ? `<small>${role}</small>` : ''}</span><span class="cnt">${mx && (mx.length > 1 || PLACE[one[2]] && MIX[one[2]]) ? room : n}${cap > 1 ? '/' + cap : ''}</span>${team ? `<span class="team${team < 0 ? ' low' : ''}" title="${T('Attack: front and back row together, hero in front', 'Serangan: barisan depan dan belakang, wira di depan')}">${sad ? '😨' : '⚔️'}${team > 0 ? '+' : ''}${team}%</span>` : ''}<i><u style="width:${hp}%;background:${hp > 50 ? '#7dde6a' : hp > 25 ? '#f2c230' : '#e85a4a'}"></u></i>`; if (this._sqH !== h) { this._sqH = h; $('sqInfo').innerHTML = h; }
     $('tMerge').classList.toggle('hot', L.length > 1 && L.some((a, i) => L.some((b, j) => j > i && this.joins(a, b) && this.roomIn(a) + this.roomIn(b) <= MAX_SQUAD))); $('tSplit').disabled = !(one && one[6] > 1); const kind = L.every(s => s[2] === L[0][2]) ? L[0][2] : '', spirit = kind === 'shaman' || kind === 'ghost', plain = !['boat', 'wagon', 'scout', 'shaman', 'ghost'].includes(kind), solo = false; for (const i of ['tSplit', 'tMerge', 'tForm']) $(i).classList.toggle('hidden', !plain);
     const x = $('tExtra'), load = L.reduce((a, s) => a + (s[2] === 'boat' ? s[13] || 0 : 0), 0), auto = kind === 'scout' && L.every(s => s[13]); x.classList.toggle('hidden', plain || solo || kind === 'ghost' || kind === 'boat' && !load); x.classList.toggle('primary', !auto); const M = magicOf(k), x2 = $('tExtra2'); x2.classList.toggle('hidden', kind !== 'shaman'); if (kind === 'shaman') { const t2 = `👻 ${unitName(k, 'ghost')} 🔮${M.ghost}`; if (x2.textContent !== t2) x2.textContent = t2; x2.classList.toggle('poor', this.me.sem < M.ghost); x.classList.toggle('poor', this.me.sem < M.cost || this.me.cool > 0); x2.onclick = () => this.enterMagic('ghost'); }
     const tx = kind === 'shaman' ? `${M.icon} ${M.name} ${this.me.cool > 0 ? Math.ceil(this.me.cool) + ' s' : '🔮' + M.cost}` : kind === 'scout' ? (auto ? T('👁 Exploring by itself: stop', '👁 Meninjau sendiri: henti') : T('👁 Explore by itself', '👁 Tinjau sendiri')) : kind === 'wagon' ? T('🏰 Build the town here', '🏰 Bina kota di sini') : T('⬇ Everybody out', '⬇ Turunkan semua') + ` (${load}/${boatCap(k) * L.length})`; if (x.textContent !== tx) x.textContent = tx;
@@ -294,7 +295,7 @@ export class Game {
   assignGroup(i) { for (let k = 0; k < 10; k++) this.groups[k] = this.groups[k].filter(id => !this.sel.includes(id)); this.groups[i] = this.sel.slice(); play('click'); this.toast(T('Saved to banner ', 'Disimpan di panji ') + (i + 1)); }
 
   // ---------- selection ----------
-  select(ids) { this.sel = ids; this.selB = 0; this.R.selected = new Set(ids); this.R.selBuilding = 0; if (ids.length && this.panelKind) this.closePanel(); this.updateHud(); }
+  select(ids) { this.sel = ids; this.selB = 0; this.R.selected = new Set(ids); this.R.selBuilding = 0; if (ids.length && this.panelKind) this.closePanel(); if (this.snap) this.watchOdds(); this.updateHud(); }
   selectBuilding(id) { this.R.life.selW = null; this.sel = []; this.selB = id; this.R.selected = new Set(); this.R.selBuilding = id; const b = this.bld(id); if (b && b[1] === 'balai' && b[5] >= 100) this.openResearch(true); else this.openBuildingPanel(); this.updateHud(); }
 
   selectWorker(w) { this.select([]); this.R.life.selW = w; this.openWorkerPanel(); }
@@ -308,7 +309,7 @@ export class Game {
       audioUnlock(); if (e.button === 1) e.preventDefault(); cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) {
         start = { x: e.clientX, y: e.clientY, t: performance.now(), btn: e.button }; mode = null; panFrom = this.R.groundAt(e.clientX, e.clientY); const aimed = this.magic === 'strike' && this.aimHex >= 0, over = aimed ? this.R.pickHex(e.clientX, e.clientY) : -1; if (aimed && over >= 0 && e.button === 0 && this.map.dist(over, this.aimHex) <= BOSSES[this.aim].r) mode = 'aim';
-        const hex = this.R.pickHex(e.clientX, e.clientY); const sq = hex >= 0 && this.snap ? this.on.find(s => s[3] === hex && s[1] === this.me_id) : null;
+        const hex = this.R.pickHex(e.clientX, e.clientY); const near = hex >= 0 && this.snap ? this.armyAt(e.clientX, e.clientY, e.pointerType === 'touch') : null, sq = near ? (near[1] === this.me_id ? near : null) : hex >= 0 && this.snap && !this.snap.b.some(b => this.map.on(b, hex)) ? this.on.find(s => s[3] === hex && s[1] === this.me_id) : null;
         dragSq = sq && e.button === 0 && !e.altKey && !this.magic ? sq : null;
       } else if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: this.R.dist, ang: Math.atan2(b.y - a.y, b.x - a.x) }; mode = 'pinch'; }
     });
@@ -348,15 +349,18 @@ export class Game {
     if (hex < 0 || !this.snap) return; if (this.magic) { this.castAt(hex); return; }
     if (this.flagB) { this.putFlag(this.flagB, hex); return; } if (this.selB && !this.panelKind) { this.selB = 0; this.R.selBuilding = 0; }
     if (!this.buildType && !this.sel.length && x >= 0) { const w = this.R.life.pick(x, y, touch); if (w && w.o === this.me_id) { this.selectWorker(w); play('click'); return; } }
+    // the army or the sign nearest to the finger comes first, only then the tile
+    const aim = !this.buildType && x >= 0, hit = aim ? this.armyAt(x, y, touch) : null, pin = aim && !hit ? this.pinAt(x, y, touch) : null;
+    if (hit && this.sel.length && this.foe(hit[1])) { this.attack(hit); return; } if (hit) hex = hit[3]; else if (pin) { hex = pin[3]; if (!this.sel.length && pin[2] === this.me_id) { this.selectBuilding(pin[0]); play('click'); return; } }
     if (this.buildType === 'kubu') { // walls go on the grid lines
       const all = this.validEdges(), q = x >= 0 ? this.R.pickEdge(x, y, all) : null; if (!q) { this.toast(T('Tap a green line inside your borders', 'Tekan garisan hijau dalam sempadan anda'), true); return; }
       if (!canPay(this.me.res, BUILDINGS.kubu.cost)) { this.needMore(BUILDINGS.kubu.cost); return; }
       this.send({ type: 'build', b: 'kubu', hex: q[0], n: q[1] }); this.R.setBuildHighlight(all.filter(e => e !== q)); return;
     }
-    if (this.sel.length && !this.buildType && x >= 0) { // soldiers chosen, an enemy villager tapped
+    if (this.sel.length && !this.buildType && x >= 0 && !hit && !pin) { // soldiers chosen, an enemy villager tapped
       const w = this.R.life.pick(x, y, touch, true), b = w && this.bld(w.at || w.job || 0) || w && this.snap.b.find(b => b[2] === w.o && b[1] === 'istana'); if (b && this.foe(b[2])) { this.send({ type: 'order', sq: this.sel.slice(), hex: b[3], b: b[0], v: 1 }); this.R.pingTarget(b[3], 0xff5a4a); play('order'); this.toast(T('Attack the villagers!', 'Serang rakyat!')); this.select([]); return; }
     }
-    const wall = x >= 0 && !this.buildType ? this.R.pickWall(x, y, touch) : null;
+    const wall = x >= 0 && !this.buildType && !hit && !pin ? this.R.pickWall(x, y, touch) : null;
     if (wall) {
       const mineW = wall[2] === this.me_id, foe = this.meta.players[wall[2]].team !== this.meta.players[this.me_id].team;
       if (this.sel.length && foe) { this.send({ type: 'order', sq: this.sel.slice(), hex: wall[3], b: wall[0] }); this.R.pingTarget(wall[3], 0xff5a4a); play('order'); this.select([]); return; }
@@ -373,8 +377,7 @@ export class Game {
       } else this.toast(this.buildWhy(this.buildType, hex), true);
       return;
     }
-    const sq = this.on.find(s => s[3] === hex && (s[1] === this.me_id || this.R.seen(hex)));
-    const b = this.snap.b.find(x => this.map.on(x, hex));
+    const b = this.snap.b.find(x => this.map.on(x, hex)), sq = hit || (aim && b && !isLair(b[1]) ? null : this.on.find(s => s[3] === hex && (s[1] === this.me_id || this.R.seen(hex)))); // an army in a town stands on the street: a tap on the house means the house
     if (sq && sq[1] === this.me_id && sq[2] === 'boat' && !this.sel.includes(sq[0]) && this.sel.some(id => { const s = this.squad(id); return s && s[8] !== 'in' && !UNITS[s[2]].naval; })) { this.order(hex); this.toast(T('They go to the boat. Then tap the boat and tap the land you want', 'Mereka pergi ke bot. Kemudian tekan bot dan tekan daratan tujuan')); return; }
     if (sq && sq[1] === this.me_id && !this.sel.includes(sq[0])) { this.select([sq[0]]); play('click'); return; }
     if (sq && sq[1] === this.me_id && this.sel.includes(sq[0])) { if (b && b[2] === this.me_id) { this.selectBuilding(b[0]); play('click'); } else { this.select([]); } return; }
@@ -383,7 +386,7 @@ export class Game {
     if (b && isLair(b[1]) && this.R.explored[hex]) { this.lairB = b[0]; this.openLair(); play('click'); return; }
     if (b && (this.R.explored[hex])) { this.toast(`${this.meta.players[b[2]].name}: ${bldName(this.meta.players[b[2]].kingdom, b[1])}`); return; }
     if (sq && isBoss(sq[2]) || Object.values(this.map.sites).includes(hex) && this.R.explored[hex]) { this.aim = ''; if (this.panelKind !== 'boss') this.openBoss(); play('click'); return; }
-    if (sq) { const pk = this.meta.players[sq[1]]; this.toast(`${pk.name}: ${sq[6] > 1 ? sq[6] + ' ' : ''}${this.mixOf(sq).length > 1 ? this.mixOf(sq).map(([t, n]) => MIX_ICON[t] + n).join(' ') : unitName(pk.kingdom, sq[2], this.P[sq[1]].age)}`); return; }
+    if (sq) { const pk = this.meta.players[sq[1]]; this.toast(`${this.foePic(sq)}${pk.name}: ${sq[6] > 1 ? sq[6] + ' ' : ''}${this.mixOf(sq).length > 1 ? this.mixOf(sq).map(([t, n]) => MIX_ICON[t] + n).join(' ') : unitName(pk.kingdom, sq[2], this.P[sq[1]].age)}`); return; }
     if (this.panelKind) { this.closePanel(); return; } if (this.R.explored[hex]) this.landInfo(hex);
   }
   // an empty tile with something on it: what is it good for
@@ -394,7 +397,7 @@ export class Game {
   order(hex) {
     if (!this.sel.length) return;
     const enemy = this.on.find(s => s[3] === hex && s[1] !== this.me_id && this.meta.players[s[1]].team !== this.meta.players[this.me_id].team) || this.snap.b.find(b => this.map.on(b, hex) && !isLair(b[1]) && this.meta.players[b[2]].team !== this.meta.players[this.me_id].team);
-    this.send({ type: 'order', sq: this.sel.slice(), hex }); this.R.pingTarget(hex, enemy ? 0xff5a4a : 0xffe066); play('order');
+    this.send({ type: 'order', sq: this.sel.slice(), hex }); this.R.pingTarget(hex, enemy ? 0xff5a4a : 0xffe066); if (enemy && enemy[8] !== undefined && UNITS[enemy[2]]) this.R.aimed = { id: enemy[0], t: this.R.time + 4 }; play('order');
     this.select([]); // order given: free the finger, tap the squad or banner again to give a new order
   }
   // the flag of a training building: new soldiers go there
@@ -454,7 +457,7 @@ export class Game {
   closePanel() { this.panelKind = null; if (this.hideInfo) this.hideInfo(); if (this.flagB) this.exitFlag(); this.R.life.selW = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); if (this.buildType || this.magic) this.exitBuild(); if (this.selB) { this.selB = 0; this.R.selBuilding = 0; } }
   refreshPanelSoon() { const now = performance.now(); if (now - (this._busy || 0) < 600) return; // do not redraw under a moving finger
     if (now - (this._lastPanel || 0) < 500) return; this._lastPanel = now; this.refreshPanel(); }
-  refreshPanel() { if (this.panelKind === 'building') this.openBuildingPanel(true); else if (this.panelKind === 'worker') this.openWorkerPanel(); else if (this.panelKind === 'research') this.openResearch(true); else if (this.panelKind === 'build') this.openBuild(true); else if (this.panelKind === 'magic') this.openMagic(true); else if (this.panelKind === 'lair') this.openLair(); else if (this.panelKind === 'boss') this.openBoss(true); }
+  refreshPanel() { if (this.panelKind === 'building') this.openBuildingPanel(true); else if (this.panelKind === 'worker') this.openWorkerPanel(); else if (this.panelKind === 'research') this.openResearch(true); else if (this.panelKind === 'build') this.openBuild(true); else if (this.panelKind === 'train') this.openTrain(); else if (this.panelKind === 'magic') this.openMagic(true); else if (this.panelKind === 'lair') this.openLair(); else if (this.panelKind === 'boss') this.openBoss(true); }
   // a wild place that is not mine: what it gives and how to take it
   openLair() {
     const b = this.bld(this.lairB); if (!b) { this.closePanel(); return; } if (b[2] === this.me_id) { this.selectBuilding(b[0]); return; }
@@ -490,10 +493,7 @@ export class Game {
     let c = ''; const card = (cls, key, name, text, inside, act = '') => `<div class="card ${cls}" ${act} ${this.tell(key, name, text)}>${inside}</div>`;
     if (!done || b[9] & 2) { const n = this.crewOf(id), mx = crewMax(type), any = me.idle > 0 || this.snap.b.some(x => x[2] === this.me_id && x[6] > 0); c += card('wide', 'crew', T('Builders', 'Pembina'), T('More builders are faster: 5 are twice as fast as 2. + takes a free villager, or calls one from work.', 'Lebih ramai pembina lebih laju: 5 orang dua kali laju daripada 2. + ambil rakyat bebas, atau panggil dari kerja.'), `<div class="t">👷 ${done ? T('Repairing', 'Membaiki') : T('Building', 'Membina')}</div><div class="stepper"><button data-act="cm" aria-label="−1" ${n ? '' : 'disabled'}>−</button><b class="wnum ${n >= mx ? 'full' : n ? 'some' : 'none'}">${n}/${mx}</b><button data-act="cp" aria-label="+1" ${any && n < mx ? '' : 'disabled'}>+</button></div><div class="d">${n ? T('Free villagers: ', 'Rakyat bebas: ') + me.idle : me.idle ? T('Press + to start', 'Tekan + untuk mula') : T('Nobody is free. + calls one from work', 'Tiada yang bebas. + panggil dari kerja')}</div>`); }
     if (done && def.slots) { const prod = def.prod ? Object.keys(def.prod)[0] : null; c += card('wide', 'work', T('Villagers working', 'Rakyat bekerja'), T('More villagers make more. ', 'Lebih ramai rakyat, lebih banyak hasil. ') + T('Without a job now: ', 'Tiada kerja sekarang: ') + me.idle, `<div class="t">${prod ? ICON[prod] + ' ' : ''}${T('Villagers working', 'Rakyat bekerja')}</div><div class="stepper"><button data-act="wm" aria-label="−1">−</button><b class="wnum ${workers >= def.slots ? 'full' : workers ? 'some' : 'none'}">${workers}/${def.slots}</b><button data-act="wp" aria-label="+1" ${me.idle && workers < def.slots ? '' : 'disabled'}>+</button></div><span class="men" aria-hidden="true">${'<i class="on"></i>'.repeat(workers)}${'<i></i>'.repeat(Math.max(0, def.slots - workers))}</span>`); }
-    for (const u of trains) {
-      const cost = unitCost(k, u, me.age), full = queue.length >= 5, why = this.trainWhy(b, u, 1, true), st = u === 'rakyat' ? null : unitStats(k, u), single = st && (st.max || st.maxSquad === 1), big = u === 'rakyat' ? 5 : (st.maxSquad && st.maxSquad < 5 ? st.maxSquad : 5);
-      c += `<div class="card unit ${why ? 'locked' : ''}" ${this.tell('u-' + u, this.uName(u), st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina'), why)}>${this.picture(u, true)}<div class="t">${this.uName(u)}</div><div class="cost">${costHtml(cost, me.res)}</div><div class="have">${T('You have', 'Anda ada')} <b>${this.haveOf(u)}${PLACE[u] && this.creaMax(u, type) < 99 ? '/' + this.creaMax(u, type) : ''}</b></div>${this.makingRow(u, queue, qp)}<div class="btns">${[1, big].slice(0, single ? 1 : 2).map(n => `<button data-act="train" data-u="${u}" data-n="${n}" class="${!canPay(me.res, cost, n) ? 'poor' : why || full && this.trainWhy(b, u, n) ? 'no' : ''}">+${n}</button>`).join('')}</div></div>`;
-    }
+    for (const u of trains) c += this.unitCard(b, u);
     const sell = Math.round(30 * (1 + 0.1 * (me.research.trade - 1) + (k === 'melaka' ? 0.3 : 0))); // same sum as c_trade in sim.js
     if (type === 'pasar' && done) for (const [kk, a, x, g, y] of [['sellFood', 100, 'food', sell, 'gold'], ['sellWood', 100, 'wood', sell, 'gold'], ['buyFood', 50, 'gold', 100, 'food'], ['buyWood', 50, 'gold', 100, 'wood'], ['buyIron', 80, 'gold', 40, 'iron']]) c += card('mini trade', kk, T('Trade', 'Tukar'), `${a} ${resName(x)} → ${g} ${resName(y)}`, `<span class="${me.res[x] < a ? 'low' : ''}">${ICON[x]}<b>${a}</b></span><em>↓</em><span>${ICON[y]}<b>${g}</b></span>`, `data-act="trade" data-k="${kk}" data-x="${x}" data-a="${a}"`);
     if (type === 'wonder' && done && this.o.winMode === 'wonder') c += card('wide', 'wonder', T('Hold it to win', 'Pertahankan untuk menang'), T('Do not let it fall.', 'Jangan biarkan ia tumbang.'), `<div class="t">${T('Time left to win', 'Masa lagi untuk menang')}</div><b class="wnum some">${fmt(WONDER_HOLD - me.wonderHold)}</b>`);
@@ -504,7 +504,7 @@ export class Game {
     this.bindPanel({
       cm: () => this.send({ type: 'crew', b: id, d: -1 }), cp: () => this.send({ type: 'crew', b: id, d: 1 }), wm: () => this.send({ type: 'workers', b: id, d: -1 }), wp: () => this.send({ type: 'workers', b: id, d: 1 }), auto: () => this.send({ type: 'autoW', on: !this.me.autoW }),
       flag: () => this.enterFlag(id), look: () => { this.R.lookIn(type, b[3]); this.closePanel(); }, noflag: () => this.send({ type: 'rally', b: id, hex: -1 }), cancel: d => this.send({ type: 'cancel', b: id, u: d.u }),
-      train: d => { const c = unitCost(k, d.u, this.me.age), n = +d.n, why = this.trainWhy(this.bld(id), d.u, n); if (!canPay(this.me.res, c, n)) this.needMore(c, n); else if (why) this.toast(why, true); else this.send({ type: 'train', b: id, u: d.u, n }); },
+      train: d => this.trainAt(id, d.u, +d.n),
       repair: () => this.send({ type: 'repair', b: id }), repairAll: () => this.send({ type: 'repair', all: true }), trade: d => { if (this.me.res[d.x] < +d.a) this.needMore({ [d.x]: +d.a }); else this.send({ type: 'trade', kind: d.k }); },
       gate: d => { const g = buildCostFor(k, 'pintu', this.countMine('pintu')); if (d.to === 'pintu' && !canPay(this.me.res, g)) this.needMore(g); else this.send({ type: 'gate', b: id, to: d.to }); }, demolish: () => this.demolish(id),
       shift: () => { if ((this.bld(id) || [])[7]?.length) { this.toast(T('Finish the training first', 'Habiskan latihan dahulu'), true); return; } this.enterBuild(type, id); },
@@ -545,6 +545,13 @@ export class Game {
     let n = 0, sec = 0, left = 0, last = 0; queue.forEach(([t, c], i) => { sec += unitTimeFor(this.kingdom(), t) * c * (i ? 1 : 1 - qp); if (t === u) { n += c; left = sec; last = c; } }); if (!n) return '';
     const now = queue[0][0] === u;
     return `<div class="mk ${now ? 'now' : ''}"><u style="width:${now ? Math.round(qp * 100) : 0}%"></u><span>${now ? T('Making', 'Latih') : T('Next', 'Nanti')} <b>${n}</b></span><em>${fmt(Math.ceil(left))}</em><button data-act="cancel" data-u="${u}" aria-label="${T('Take back ', 'Batalkan ') + last}">−${last}</button></div>`;
+  }
+  trainAt(id, u, n) { const b = this.bld(id); if (!b) return; const c = unitCost(this.kingdom(), u, this.me.age), why = this.trainWhy(b, u, n); if (!canPay(this.me.res, c, n)) this.needMore(c, n); else if (why) this.toast(why, true); else this.send({ type: 'train', b: id, u, n }); }
+  // the card of one kind of soldier, made in building b
+  unitCard(b, u, pre = '') {
+    const k = this.kingdom(), me = this.me, [, type, , , , , , queue, qp] = b;
+      const cost = unitCost(k, u, me.age), full = queue.length >= 5, why = this.trainWhy(b, u, 1, true), st = u === 'rakyat' ? null : unitStats(k, u), single = st && (st.max || st.maxSquad === 1), big = u === 'rakyat' ? 5 : (st.maxSquad && st.maxSquad < 5 ? st.maxSquad : 5);
+      return `<div class="card unit ${why ? 'locked' : ''}" ${this.tell(pre + 'u-' + u, this.uName(u), st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina'), why)}>${this.picture(u, true)}<div class="t">${this.uName(u)}</div><div class="cost">${costHtml(cost, me.res)}</div><div class="have">${T('You have', 'Anda ada')} <b>${this.haveOf(u)}${PLACE[u] && this.creaMax(u, type) < 99 ? '/' + this.creaMax(u, type) : ''}</b></div>${this.makingRow(u, queue, qp)}<div class="btns">${[1, big].slice(0, single ? 1 : 2).map(n => `<button data-act="train" data-u="${u}" data-n="${n}" class="${!canPay(me.res, cost, n) ? 'poor' : why || full && this.trainWhy(b, u, n) ? 'no' : ''}">+${n}</button>`).join('')}</div></div>`;
   }
   trainWhy(b, u, n = 1, anyLine = false) {
     const me = this.me; const k = this.kingdom(); const [, , , , , , , queue] = b;
@@ -852,4 +859,4 @@ export class Game {
     $('endDlg').classList.remove('hidden');
   }
 }
-Object.assign(Game.prototype, ARMIES);
+Object.assign(Game.prototype, ARMIES, COMMAND);

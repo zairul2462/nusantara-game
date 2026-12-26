@@ -5,6 +5,7 @@ import { citizen, worker, traffic, prop, unitModel } from './units.js';
 import { BUILDINGS, isLair } from './data.js';
 import { BIG } from './hex.js';
 import { Court } from './court.js';
+import { RAIL } from './rail.js';
 import { walkMesh, moveList, canWalk, track, turn, FOOT, OX, PET, ROLL } from './walk.js';
 
 const TAU = Math.PI * 2, hash = n => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -79,8 +80,8 @@ export class Life {
     }
     if (age >= 2) { let ring = []; for (const b of linked) for (const h of m.foot(b[1], b[3])) for (let k = 0; k < 6; k++) { const a = this.corner[h * 6 + k], c = this.corner[h * 6 + (k + 1) % 6], e = this.E.get(a < c ? a * 65536 + c : c * 65536 + a); if (e && e.land && e.ok && !e.water && !shut.has(a) && !shut.has(c) && !this.core.has(a) && !this.core.has(c)) ring.push(e); }
       for (let n = -1; n !== ring.length;) { n = ring.length; ring = ring.filter(e => net.has(e.a) || net.has(e.b) ? (add(e), false) : true); } } // only pieces that join the streets, no loose bits up on a hill edge
-    T.used = new Set(E.keys()); this.paintRoads(T, [...E.values()], linked); this.makeTours(T, [...E.values()], old, start); T.lanes = linked.length;
-    if (old) { if (old.age === age && old.used.size === E.size && [...E.keys()].every(k => old.used.has(k)) && old.lanes === linked.length) { for (const k of ['mesh', 'glow']) if (old[k]) this.dropMesh(old[k]); } else this.startFade(T, old); }
+    T.used = new Set(E.keys()); T.rail = age >= 2 ? this.planRail(T, linked) : null; this.paintRoads(T, [...E.values()], linked); this.makeTours(T, [...E.values()], old, start); T.lanes = linked.length;
+    if (old) { if (old.age === age && old.used.size === E.size && [...E.keys()].every(k => old.used.has(k)) && old.lanes === linked.length && String(old.rail && old.rail.n) === String(T.rail && T.rail.n)) { for (const k of ['mesh', 'glow']) if (old[k]) this.dropMesh(old[k]); } else this.startFade(T, old); }
     // people walking around each building, bits in the yard
     for (const b of bs) {
       if (b[5] < 100 || BIG.has(b[1])) continue; const [x, z] = m.world(b[3]), y = m.height[b[3]], t = b[1], n = { pasar: 5, kota: 4, istana: 3, rumah: 2, balai: 2, wonder: 5 }[t] || (hash(b[0]) < 0.4 ? 1 : 0);
@@ -170,7 +171,7 @@ export class Life {
     const quad = (pp, cc, a, b, c, d, h, s = 1) => { col.set(h).multiplyScalar(s); if ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) < 0) [b, d] = [d, b]; for (const v of [a, b, c, a, c, d]) { pp.push(...v); cc.push(col.r, col.g, col.b); } };
     const glow = [0, 0, 0, { melaka: 0x4ff0ff, ayutthaya: 0xffc83c, japan: 0xff86d4, majapahit: 0xff9a3a, khmer: 0x5affd8, daiviet: 0x8aff6a, ming: 0xffd23c, joseon: 0x7ae0ff, chola: 0xffa83a, mongol: 0x7ab8ff }[this.R.meta.players[T.o].kingdom] || 0x4ff0ff][age], base = [0xdcbb80, 0xcdb58a, 0x77756f, 0x2f3b48][age];
     // lines on one side of the middle: inner edge, outer edge, height, colour, glowing
-    const LINES = [[[0.036, 0.054, 0.003, 0xc09c62]], [[w - 0.012, w + 0.012, 0.012, 0xf0e6d0]], [[w - 0.032, w, 0.012, 0xc8c0ae], [LANE[2] - 0.0275, LANE[2] - 0.0205, 0.004, 0xc4ccd4], [LANE[2] + 0.0205, LANE[2] + 0.0275, 0.004, 0xc4ccd4]], [[w - 0.026, w, 0.012, 0xf2efe4], [w - 0.036, w - 0.028, 0.006, glow, true]]][age];
+    const LINES = [[[0.036, 0.054, 0.003, 0xc09c62]], [[w - 0.012, w + 0.012, 0.012, 0xf0e6d0]], [[w - 0.032, w, 0.012, 0xc8c0ae]], [[w - 0.026, w, 0.012, 0xf2efe4], [w - 0.036, w - 0.028, 0.006, glow, true]]][age];
     const deg = new Map(); for (const e of edges) for (const [n, o] of [[e.a, e.b], [e.b, e.a]]) { if (!deg.has(n)) deg.set(n, []); deg.get(n).push(o); }
     const bank = (a, b, hx, hz) => { const h = m.pick(hx, hz); if (h < 0) return; const hy = Math.max(m.height[h], -0.14); if (Math.max(a[1], b[1]) - hy > 0.045) { quad(P, C, [a[0], Math.min(a[1], hy), a[2]], [b[0], Math.min(b[1], hy), b[2]], b, a, 0xa98a60, 0.95); } };
     for (const e of edges) {
@@ -205,6 +206,7 @@ export class Life {
     // short lane from the street to each front door
     const ids = new Set(edges.map(e => e.id)), has = (a, b) => ids.has(a < b ? a * 65536 + b : b * 65536 + a);
     for (const b of bs) if (!COAST.has(b[1]) && !WALLS.has(b[1])) { const c = b[3] * 6, f = this.corner[c + 1]; if (!deg.has(f)) continue; const [x, z] = m.world(b[3]), n = N[f], y = m.height[b[3]] + 0.012, hw = [0.045, 0.055, 0.065, 0.065][age], near = (has(f, this.corner[c]) ? 1 : 0) + (has(f, this.corner[c + 2]) ? 1 : 0), zs = 1 - [0, 0.03, 0.075][near] - w * [0, 0.5, 0.72][near], y0 = n.y + up + 0.0135; quad(P, C, [x - hw * 1.5, y0, z + zs], [x + hw * 1.5, y0, z + zs], [x + hw, y, z + 0.44], [x - hw, y, z + 0.44], base, 1); if (age === 3) quad(GP, GC, [x - 0.006, y0 + 0.004, z + zs - 0.05], [x + 0.006, y0 + 0.004, z + zs - 0.05], [x + 0.006, y + 0.004, z + 0.5], [x - 0.006, y + 0.004, z + 0.5], glow); }
+    if (T.rail) this.paintRail(T, quad, P, C, GP, GC, glow);
     const mk = (p, c, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(p.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); const me = new THREE.Mesh(g, mat); me.receiveShadow = true; this.R.scene.add(me); return me; };
     if (P.length) T.mesh = mk(P, C, this.roadMat); if (GP.length) T.glow = mk(GP, GC, this.glowMat);
   }
@@ -218,7 +220,7 @@ export class Life {
     for (const s of [...out.keys()]) {
       if (!out.get(s).length) continue; const st = [[s, -1]], tour = []; while (st.length) { const [n, from] = st[st.length - 1], L = out.get(n); if (L.length) { let i = L.findIndex(q => q !== from); if (i < 0) i = 0; const nx = L.splice(i, 1)[0]; st.push([nx, n]); } else tour.push(st.pop()[0]); }
       tour.reverse(); const L = tour.length - 1; if (L < 4) continue; const age = T.age, tr = { n: tour, L, cars: [], air: [], walk: [] };
-      const nc = Math.min(18, Math.max(1, Math.round(L / [7, 6, 5, 6][age]))); for (let i = 0; i < nc; i++) { const h = hash(i * 13 + T.o * 101 + age), s0 = i / nc * L; tr.cars.push({ s: s0, k: age === 0 ? 'oxcart' : age === 1 ? (h < 0.5 ? 'oxcart' : 'carriage') : age === 2 ? (i % 3 === 0 && L > 14 ? 'train' : 'car') : (i % 3 === 0 && L > 14 ? 'maglev' : 'pod'), c: Math.floor(h * 97) }); }
+      const nc = Math.min(18, Math.max(1, Math.round(L / [7, 6, 5, 6][age]))); for (let i = 0; i < nc; i++) { const h = hash(i * 13 + T.o * 101 + age), s0 = i / nc * L; tr.cars.push({ s: s0, k: age === 0 ? 'oxcart' : age === 1 ? (h < 0.5 ? 'oxcart' : 'carriage') : age === 2 ? 'car' : 'pod', c: Math.floor(h * 97) }); }
       if (age === 3) { const na = Math.min(26, Math.round(L / 2.6)); for (let i = 0; i < na; i++) tr.air.push({ s: i / na * L + hash(i) * 0.4, lv: i % 3, k: hash(i * 7) < 0.14 ? 'flybus' : 'flycar', c: Math.floor(hash(i * 3) * 97) }); }
       const nw = Math.min(46, Math.round(L * [0.55, 0.7, 0.9, 0.8][age])); for (let i = 0; i < nw; i++) tr.walk.push({ s: (i + hash(i * 5 + T.o) * 0.8) / nw * L, g: Math.floor(hash(i * 17 + T.o) * 2.5), c: Math.floor(hash(i * 29) * CLOTH.length) });
       settle(tr); T.tours.push(tr);
@@ -306,13 +308,13 @@ export class Life {
     const dw = Math.min(dt, 0.1), cit = (age, g, x, y, z, w, c, s = 0.82) => { const q = g === 2 ? s * 0.72 : s; track(w, x, z, dw, q, FOOT); w.hd = w.hd === undefined ? w.th || 0 : turn(w.hd, w.th || 0, dw * 9); this.put('c' + age + g, () => citizen(age, g), x, y, z, w.hd, q, CLOTH[c], null, w); }; const small = R.dist < 26;
     for (const T of this.towns.values()) {
       const age = T.age, own = R.pcol[T.o], ally = R.allies.has(T.o) || R.meta.spectate, vis = ally ? () => true : (x, z) => { const h = m.pick(x, z); return h >= 0 && R.seen(h); };
+      if (T.rail && R.dist < 34) this.drawRail(T, t, dw, near, vis, own, puff);
       for (const s of T.statics) if (near(s.x, s.z)) this.put(s.n, () => prop(s.n), s.x, s.y, s.z, s.r, s.s, own);
       if (R.dist < 34) for (const tr of T.tours) {
         const V = [0.17, 0.2, 0.42, 0.55][age];
         for (const c of tr.cars) {
           if (c.born > t) continue; const s = c.s + t * V; this.along(tr, s, LANE[age], o); if (!near(o.x, o.z) || !vis(o.x, o.z)) continue; const col = c.k === 'oxcart' ? own : CLOTH[c.c % CLOTH.length];
-          if (c.k === 'train' || c.k === 'maglev') { const mg = c.k === 'maglev', kk = mg ? 'maglevhead' : 'loco', cc = mg ? SKY[c.c % 3 ? 0 : 1] : own; this.put(kk, () => traffic(kk), o.x, o.y, o.z, o.r, 1, cc, null, track(c, o.x, o.z, dw, 1, ROLL)); if (!mg) { const u = t * 1.4; for (let i = 0; i < 4; i++) { const q = (u + i / 4) % 1; this.along(tr, s + 0.09 - q * 0.42, LANE[age], o); puff(o.x, o.y + 0.21 + q * 0.2, o.z, 0.018 + q * 0.045); } } for (let i = 0; i < 3; i++) { this.along(tr, s - (mg ? 0.25 : 0.27) * (i + 1) - (i > 0 && !mg ? 0.0 : 0), LANE[age], o); const n = mg ? 'maglev' : i === 0 ? 'coal' : 'wagon'; this.put(n, () => traffic(n), o.x, o.y, o.z, o.r, 1, cc); } }
-          else if (c.k === 'pod') this.put('flycar', () => traffic('flycar'), o.x, o.y + 0.04, o.z, o.r, 0.95, SKY[c.c % SKY.length]);
+          if (c.k === 'pod') this.put('flycar', () => traffic('flycar'), o.x, o.y + 0.04, o.z, o.r, 0.95, SKY[c.c % SKY.length]);
           else this.put(c.k, () => traffic(c.k), o.x, o.y, o.z, o.r, 1.05, col, null, track(c, o.x, o.z, dw, 1.05, c.k === 'car' ? ROLL : c.k === 'oxcart' ? OX : FOOT));
         }
         for (const c of tr.air) { if (c.born > t) continue; this.along(tr, c.s + t * (0.75 + c.lv * 0.14), 0.05 + c.lv * 0.05, o); if (near(o.x, o.z) && vis(o.x, o.z)) this.put(c.k, () => traffic(c.k), o.x, o.y + 0.62 + c.lv * 0.24 + Math.sin(t * 1.5 + c.s) * 0.015, o.z, o.r, 1, SKY[c.c % SKY.length]); }
@@ -376,3 +378,4 @@ export class Life {
     const p = this.R.place.get(w.job); if (!p || !LOAD[p.type]) return; const h = this.cityOf(T, p.hex), [x, z] = this.map.world(h), a = (50 + (w.seed % 9) * 10) * Math.PI / 180; w.load = LOAD[p.type]; w.trip = 1; this.walkTo(w, { hex: h, x: x + Math.cos(a) * 0.7, z: z + Math.sin(a) * 0.62 }, o);
   }
 }
+Object.assign(Life.prototype, RAIL);

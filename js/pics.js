@@ -11,6 +11,12 @@ function setup() {
   const sun = new THREE.DirectionalLight(0xffefd0, 2.1); sun.position.set(-4, 7, 5); scene.add(sun);
   matV = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }); matT = matV.clone();
 }
+// cut away the empty border, so a soldier fills the picture
+let flat = null;
+function tight(src) {
+  if (!flat) flat = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); const c = flat.canvas; c.width = c.height = S; flat.drawImage(src, 0, 0, S, S); const D = flat.getImageData(0, 0, S, S).data; let x0 = S, y0 = S, x1 = 0, y1 = 0; for (let i = 3, p = 0; i < D.length; i += 4, p++) if (D[i] > 24) { const x = p % S, y = p / S | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (x1 <= x0) return src.toDataURL();
+  const w = Math.max(x1 - x0, y1 - y0) + 5, k = document.createElement('canvas'); k.width = k.height = 128; k.getContext('2d').drawImage(src, (x0 + x1 - w) / 2, (y0 + y1 - w) / 2, w, w, 0, 0, 128, 128); return k.toDataURL();
+}
 // picture address, or '' when it cannot be made
 export function pic(kingdom, type, age, color, unit = false) {
   const key = [kingdom, type, age, unit ? color : ''].join(); if (done.has(key)) return done.get(key); let url = '';
@@ -22,7 +28,7 @@ export function pic(kingdom, type, age, color, unit = false) {
     // move the camera so that all corners just fit
     const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize(), up = new THREE.Vector3().crossVectors(dir, side), t = Math.tan(13 * Math.PI / 180) * 0.97; let d = 0.1;
     for (let i = 0; i < 8; i++) { const p = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c); d = Math.max(d, p.dot(dir) + Math.max(Math.abs(p.dot(side)), Math.abs(p.dot(up))) / t); }
-    cam.position.copy(c).addScaledVector(dir, d * 0.93); cam.lookAt(c); scene.add(g); r.render(scene, cam); url = r.domElement.toDataURL(); scene.remove(g); for (const x of own) x.dispose();
+    cam.position.copy(c).addScaledVector(dir, d * 0.93); cam.lookAt(c); scene.add(g); r.render(scene, cam); url = unit ? tight(r.domElement) : r.domElement.toDataURL(); scene.remove(g); for (const x of own) x.dispose();
   } catch (e) { console.warn('no picture', type, e); }
   done.set(key, url); return url;
 }

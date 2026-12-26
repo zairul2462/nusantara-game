@@ -5,6 +5,7 @@ import { buildingGeometry, unitGeometry, decoGeometry } from './models.js';
 import { makes, crewMax, RESEARCH_IDS, MIX, MIX_ICON, BUILDINGS, UNITS, AGE_PROD_MULT, boatCap, extraOf, unitStats, MAGIC, LAIRS, isLair, reachOf, BOSSES, BOSS_IDS, isBoss, nightAt, isDark, sightOf } from './data.js';
 import { leadModel, homeModel, trophyModel, traderModel, relicModel } from './bosses.js';
 import { Life } from './life.js';
+import { March } from './march.js';
 import { Kit } from './kit.js';
 import { climb, BIG } from './hex.js';
 import { Effects } from './effects.js';
@@ -14,16 +15,16 @@ import { BIOME, layPlaces, seaSteps, bedColor, tintTexture, shoreTexture, beachM
 
 const TOP = { plains: 0x8fb950, forest: 0x6a9a42, jungle: 0x5a913f, hills: 0xa8a070, mountain: 0x8c8a80, shallow: 0x6fb7c8, sea: 0x2f6f98 };
 const TOWN = [0xc8a96a, 0xc4b084, 0x9c9686, 0xc9ccc0].map(c => new THREE.Color(c));
-const v3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0), q5 = new THREE.Quaternion(), c3 = new THREE.Color();
+const _w = [0, 0, 0], v3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0), q5 = new THREE.Quaternion(), c3 = new THREE.Color();
 
 const BLD_ICON = { istana: '👑', rumah: '🏠', sawah: '🌾', jeti: '🐟', kayu: '🪓', emas: '🪙', besi: '⛏', pasar: '💰', kota: '🏰', pos: '🚩', balai: '📜', berek: '⚔', panah: '🏹', kandang: '🐎', pandai: '💣', pelabuhan: '⚓', menara: '👁', wonder: '⭐', pintu: '🚪', tiang: '🧿', mistik: '🔮' }; for (const k in LAIRS) BLD_ICON[k] = LAIRS[k].icon;
 const SOFT = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor, premultipliedAlpha: true }; // light on light gets warmer, never white
 const LIT = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, premultipliedAlpha: true }; // lights up what is there, so the ground keeps its own colours
 const RES_ICON = { gold: '🪙', food: '🌾', wood: '🪵', iron: '⛏', folk: '🧍', health: '❤', horse: '🐎' };
 const MOONSKY = new THREE.Color(0x3a5488), def0 = isLair, SKY = [new THREE.Color(0xa9cfe0), new THREE.Color(0x141f3a)], SUN = [new THREE.Color(0xffefd0), new THREE.Color(0x8fb0ff)], AIR = [new THREE.Color(0xfff6e6), new THREE.Color(0x7f9ad8)];
-const TALL = { b_garuda: 1.85, b_laut: 1.55, b_ogre: 1.75, dragon: 1.62, golem: 1.15, ogre: 0.85, ponti: 0.8, galah: 1.75, minyak: 0.62, duyung: 0.58 };
-const HUGE = { dragon: [0.72, 0.62], golem: [0.8, 0.62], ponti: [0.3, 0.32], minyak: [0.3, 0.32], galah: [0.64, 0.5] }; // room one of them needs on a tile
-const CREATURE = { b_garuda: 2.3, b_laut: 2.1, b_ogre: 2.1, dragon: 1.5, golem: 1.5, ogre: 1.35, ponti: 1.3, tiger: 1.05, minyak: 1.3, galah: 1.3, duyung: 1.4 };
+const TALL = { b_garuda: 1.72, b_laut: 1.45, b_ogre: 1.62, dragon: 1.12, golem: 0.86, ogre: 0.72, ponti: 0.62, galah: 1.28, minyak: 0.48, duyung: 0.48 };
+const HUGE = { dragon: [0.54, 0.5], golem: [0.58, 0.46], ponti: [0.23, 0.25], minyak: [0.23, 0.25], galah: [0.46, 0.38] }; // room one of them needs on a tile
+const CREATURE = { b_garuda: 2.95, b_laut: 2.7, b_ogre: 2.7, dragon: 1.35, golem: 1.4, ogre: 1.5, ponti: 1.3, tiger: 1.05, minyak: 1.3, galah: 1.25, duyung: 1.4 };
 export class Renderer {
   constructor(canvas, map, meta) {
     this.canvas = canvas; this.map = map; this.meta = meta; // meta: {players:[{id,kingdom,color,team}], me}
@@ -35,7 +36,7 @@ export class Renderer {
     this.scene.background = new THREE.Color(0xa9cfe0);
     this.scene.fog = new THREE.Fog(0xa9cfe0, 30, 70);
     this.cam = new THREE.PerspectiveCamera(38, 1, 0.5, 200);
-    this.target = new THREE.Vector3(); this.dist = 11; this.pitch = 0.8; this.yaw = 0; this.yawGoal = null; this.BS = 1.02; this.US = 1.2; this.place = new Map();
+    this.target = new THREE.Vector3(); this.dist = 11; this.pitch = 0.8; this.yaw = 0; this.yawGoal = null; this.BS = 1.02; this.US = 0.88; this.place = new Map();
     this.hemi = new THREE.HemisphereLight(0xfff6e6, 0x9a8a68, 1.5); this.scene.add(this.hemi); this.nightOn = false; this.dark = 0; this.shake = 0; this.reveal = new Map(); this.acts = []; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const sun = this.sun = new THREE.DirectionalLight(0xffefd0, 1.9); sun.position.set(-8, 12, 6.8); this.scene.add(sun); this.scene.add(sun.target);
     // real shadows; switched off by itself on a slow phone (see frame)
@@ -53,7 +54,7 @@ export class Renderer {
     this.buildTerrain();
     this.bGroups = new Map(); this.uGroups = new Map();
     this.flagPole = this.inst(decoGeometry('flag'), this.matV, 400); this.flagCloth = this.inst(decoGeometry('cloth'), this.matT, 400);
-    this.makeWorld(); this.makeMarkers(); this.life = new Life(this);
+    this.makeWorld(); this.makeMarkers(); this.life = new Life(this); this.march = new March(this);
     this.overlay = document.getElementById('labels'); this.octx = this.overlay.getContext('2d');
     this.resize(); window.addEventListener('resize', () => this.resize());
   }
@@ -276,6 +277,7 @@ export class Renderer {
   makeMarkers() {
     const ring = new THREE.RingGeometry(0.84, 0.92, 6); ring.rotateX(-Math.PI / 2); ring.rotateY(Math.PI / 6);
     this.selMesh = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthTest: false }), 64);
+    { const c = new THREE.RingGeometry(0.8, 0.92, 28); c.rotateX(-Math.PI / 2); this.foeMesh = new THREE.InstancedMesh(c, new THREE.MeshBasicMaterial({ color: 0xff3a28, transparent: true, opacity: 0.85, depthTest: false }), 64); this.foeMesh.count = 0; this.foeMesh.renderOrder = 5; this.foeMesh.frustumCulled = false; this.scene.add(this.foeMesh); }
     this.selMesh.count = 0; this.selMesh.renderOrder = 5; this.selMesh.frustumCulled = false; this.scene.add(this.selMesh);
     const hex = new THREE.CircleGeometry(0.9, 6); hex.rotateX(-Math.PI / 2); hex.rotateY(Math.PI / 6);
     this.hlMesh = new THREE.InstancedMesh(hex, new THREE.MeshBasicMaterial({ color: 0x9dffb0, transparent: true, opacity: 0.5, depthWrite: false }), this.map.n);
@@ -525,6 +527,8 @@ export class Renderer {
   }
 
   // ---------- squads ----------
+  // steps already walked on the way it has: 0 = in the middle of its own tile, 1 = the next one
+  stepU(q, now) { if (q[4] < 0) return 0; const m = this.map, cost = h => ({ forest: 1.5, jungle: 1.5, hills: 1.5 }[m.terrain[h]] || 1), F = [q[4], ...q.slice(14).filter(h => h >= 0)]; let left = Math.min(1, (now - this.snapT) / 1000) * q[12], u = q[5]; for (let i = 0; i < F.length; i++) { const c = cost(F[i]), room = i + 1 - u; if (left / c <= room) return u + left / c; left -= room * c; u = i + 1; } return u; }
   squadPos(q, now) {
     const m = this.map; const [x0, z0] = m.world(q[3]);
     if (q[4] < 0) return [x0, z0];
@@ -535,31 +539,36 @@ export class Renderer {
   }
   formation(n, form) {
     const out = [];
-    if (form === 'line') { const ranks = n > 14 ? 3 : 2, per = Math.ceil(n / ranks); for (let i = 0; i < n; i++) out.push([(i % per - (per - 1) / 2) * 0.17, (Math.floor(i / per) - (ranks - 1) / 2) * 0.2]); }
-    else if (form === 'square' && n > 14) { const o = Math.ceil(n * 0.64); for (let i = 0; i < n; i++) { const w = i < o, a = (w ? i / o : (i - o) / (n - o)) * Math.PI * 2, q = w ? 0.48 : 0.25; out.push([Math.cos(a) * q, Math.sin(a) * q]); } }
-    else if (form === 'square') { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push([Math.cos(a) * 0.32, Math.sin(a) * 0.32]); } }
-    else { const side = Math.ceil(Math.sqrt(n)); for (let i = 0; i < n; i++) out.push([(i % side - (side - 1) / 2) * 0.2, (Math.floor(i / side) - (Math.ceil(n / side) - 1) / 2) * 0.2]); }
+    if (form === 'line') { const ranks = n > 14 ? 3 : 2, per = Math.ceil(n / ranks); for (let i = 0; i < n; i++) out.push([(i % per - (per - 1) / 2) * 0.135, (Math.floor(i / per) - (ranks - 1) / 2) * 0.155]); }
+    else if (form === 'square' && n > 14) { const o = Math.ceil(n * 0.64); for (let i = 0; i < n; i++) { const w = i < o, a = (w ? i / o : (i - o) / (n - o)) * Math.PI * 2, q = w ? 0.38 : 0.2; out.push([Math.cos(a) * q, Math.sin(a) * q]); } }
+    else if (form === 'square') { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push([Math.cos(a) * 0.25, Math.sin(a) * 0.25]); } }
+    else { const side = Math.ceil(Math.sqrt(n)); for (let i = 0; i < n; i++) out.push([(i % side - (side - 1) / 2) * 0.15, (Math.floor(i / side) - (Math.ceil(n / side) - 1) / 2) * 0.155]); }
     return out;
   }
   // a mixed army: every kind has its own rows, the ones who fight close stand in front. K = [[type, figures]] from front to back
   rows(K, form) {
-    const L = []; for (const [t, n] of K) { const big = t === 'siege' || t === 'cavalry' || t === 'tiger', [gx, gz] = HUGE[t] || (big ? [0.32, 0.34] : [0.19, 0.2]), per = HUGE[t] ? Math.floor(1.6 / gx) : Math.max(1, Math.floor((form === 'line' ? 1.45 : form === 'square' ? 0.85 : 1.1) / gx)); for (let a = 0; a < n; a += per) L.push([Math.min(per, n - a), gx, gz]); }
+    const L = []; for (const [t, n] of K) { const big = t === 'siege' || t === 'cavalry' || t === 'tiger', [gx, gz] = HUGE[t] || (big ? [0.25, 0.28] : [0.145, 0.155]), per = HUGE[t] ? Math.floor(1.3 / gx) : Math.max(1, Math.floor((form === 'line' ? 1.15 : form === 'square' ? 0.66 : 0.88) / gx)); for (let a = 0; a < n; a += per) L.push([Math.min(per, n - a), gx, gz]); }
     const deep = L.reduce((a, x) => a + x[2], 0), sq = Math.min(1, 1.45 / deep), out = []; let z = deep / 2; for (const [n, gx, gz] of L) { z -= gz / 2; for (let i = 0; i < n; i++) out.push([(i - (n - 1) / 2) * gx, z * sq]); z -= gz / 2; } return out;
   }
   layoutSquads(dt, now) {
     const s = this.snap; if (!s) return;
     const m = this.map; const groups = new Map();
     const alive = new Set();
-    this.leads = []; this.mix = new Map(s.mx || []); this.drawnSquads = []; const onHex = new Map(), work = []; for (const q of s.s) if (q[8] !== 'in') { onHex.set(q[3], q[0]); }
+    this.march.refresh(s); this.leads = []; this.mix = new Map(s.mx || []); this.drawnSquads = []; const onHex = new Map(), work = []; for (const q of s.s) if (q[8] !== 'in') { onHex.set(q[3], q[0]); }
     for (const q of s.s) {
       const [id, owner, type, hex, next, prog, count, hpPct, ck, form, fhex] = q;
       if (ck === 'in') continue; const visible = this.allies.has(owner) || (this.seen(hex) && !this.ninjaHidden(q));
       if (!visible) continue;
       alive.add(id);
       let st = this.sqState.get(id);
-      const [tx, tz] = this.squadPos(q, now);
+      let [tx, tz] = this.squadPos(q, now); const old = !!st;
       if (!st) { st = { x: tx, z: tz, face: Math.PI, y: 0, fig: [], hit: -9, shot: -9, n: count }; this.sqState.set(id, st); }
-      const k = 1 - Math.exp(-dt * 9), jump = Math.hypot(tx - st.x, tz - st.z) > 4 ? 1 : k, sx = (tx - st.x) * jump, sz = (tz - st.z) * jump; st.x += sx; st.z += sz;
+      // in a town: along the streets, two by two
+      let way = null, wd = 0; if (!UNITS[type].naval && !UNITS[type].over && type !== 'ghost' && !isBoss(type) && !(type === 'scout' && s.p[owner] && s.p[owner][2] >= 2)) {
+        if (st.hx !== hex) { st.H = st.hx !== undefined && m.nb(st.hx).includes(hex) ? [...(st.H || []), st.hx].slice(-3) : []; st.hx = hex; } if (next < 0) st.H = [];
+        const H = [...st.H, hex, ...(next >= 0 ? [next, ...q.slice(14).filter(h => h >= 0)] : [])]; way = this.march.line(st, H, st.H.length); if (way) { const u = this.stepU(q, now); wd = this.march.dist(way, u); if (st.dir && st.dir !== way.turn) st.sg = -(st.sg || 1); st.dir = way.turn; if (!way.runs.some(r => u > r[0] - 0.3 && u < r[1] + 0.3)) way.off = true; else way.off = false; const p = this.march.put(way, wd, 0, _w); tx = p[0]; tz = p[1]; if (!old) { st.x = tx; st.z = tz; } }
+      } const inTown = way && !way.off; st.col = old ? Math.min(1, Math.max(0, (st.col || 0) + (inTown ? 3 : -3) * dt)) : inTown ? 1 : 0;
+      const k = 1 - Math.exp(-dt * 9), jump = Math.hypot(tx - st.x, tz - st.z) > 4 ? 1 : k, soft = way && jump < 1 ? Math.min(1, 3.4 * dt * (1 + 2 * Math.max(0, Math.hypot(tx - st.x, tz - st.z) - 0.6)) / (Math.hypot(tx - st.x, tz - st.z) * jump + 1e-6)) : 1, sx = (tx - st.x) * jump * soft, sz = (tz - st.z) * jump * soft; st.x += sx; st.z += sz;
       let dir = null;
       if (next >= 0) { const [x1, z1] = m.world(next); dir = Math.hypot(sx, sz) > dt * 0.25 ? Math.atan2(sx, sz) : Math.hypot(x1 - st.x, z1 - st.z) > 0.2 ? Math.atan2(x1 - st.x, z1 - st.z) : null; }
       else if (fhex >= 0) { const [x1, z1] = m.world(fhex); dir = Math.atan2(x1 - st.x, z1 - st.z); }
@@ -573,28 +582,29 @@ export class Renderer {
       const MX = this.mix.get(id), KN = (MX || [[type, count]]).map(([t, n]) => [t, figs(t, n)]), nFig = KN.reduce((a, x) => a + x[1], 0);
       const slots = MX || nFig > 1 && HUGE[type] ? this.rows(KN, form) : nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => type === 'siege' || naval || type === 'cavalry' || type === 'tiger' || type === 'ponti' || type === 'minyak' ? [a * 1.75, b * (tank ? 2.2 : 1.9)] : [a * 1.02, b * 1.02]);
       const cos = Math.cos(st.face), sin = Math.sin(st.face);
-      const fighting = fhex >= 0, moving = next >= 0, close1 = t => fighting && !moving && reachOf(unitStats(pk.kingdom, t), t, age) < 2, scOf = type => CREATURE[type] || (type === 'mecha' || type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : type === 'wagon' ? 1.15 : type === 'shaman' ? 1.3 : type === 'ghost' ? ({ japan: 1.15, majapahit: 1.15, mongol: 1.2, khmer: 1.2, ming: 1.15, joseon: 1.15, chola: 1.2 }[pk.kingdom] || 1.4) * (1 + Math.max(0, q[7] - 100) / 160) : 1) * ((this.fxOf.get(q[0]) || 0) & 512 ? 0.78 : 1);
+      const fighting = fhex >= 0, moving = next >= 0, close1 = t => fighting && !moving && reachOf(unitStats(pk.kingdom, t), t, age) < 2, scOf = type => CREATURE[type] || (type === 'mecha' ? 1.35 : type === 'scout' ? 1.25 : type === 'cavalry' ? 0.95 : naval ? 1.12 : type === 'wagon' ? 1.4 : type === 'siege' ? 1.12 : type === 'shaman' ? 1.3 : type === 'ghost' ? ({ japan: 1.15, majapahit: 1.15, mongol: 1.2, khmer: 1.2, ming: 1.15, joseon: 1.15, chola: 1.2 }[pk.kingdom] || 1.4) * (1 + Math.max(0, q[7] - 100) / 160) : 1) * ((this.fxOf.get(q[0]) || 0) & 512 ? 0.78 : 1);
       const Q = []; for (const [t, n] of KN) { const k = pk.kingdom + '|' + t + '|' + age, sc = scOf(t) * (t === 'hero' && KN.length > 1 ? 1.25 : 1); if (!groups.has(k)) groups.set(k, []); const o = { type: t, tank: tankOf(t), key: k, sc, US: sc * this.US, G: gaitOf(pk.kingdom, t, age), melee: close1(t), cls: UNITS[t].cls, big: ['cavalry', 'golem', 'galah', 'ogre', 'tiger', 'hero', 'mecha'].includes(t) ? 0.1 : 0 }; for (let i = 0; i < n; i++) Q.push(o); }
       const melee = Q.some(o => o.melee); Object.assign(st, { key, owner, boat: naval });
       // men who fell since the last picture
       const hurt = fighting || this.hurtAt && this.time - Math.max(this.hurtAt.get(hex) ?? -9, this.hurtAt.get(next) ?? -9) < 1.5; { const have = new Map(); for (const f of st.fig) { if (!have.has(f.key)) have.set(f.key, []); have.get(f.key).push(f); } st.fig = Q.map(o => { const f = have.get(o.key)?.shift() || {}; f.key = o.key; f.sc = o.sc; f.cls = o.cls; return f; }); if (hurt) for (const l of have.values()) for (const f of l) this.fall(st, f); }
       const foeId = onHex.get(fhex), foe = melee && foeId ? this.sqState.get(foeId) : null, ex = fhex >= 0 ? m.world(fhex) : null;
+      const cl = way && st.col > 0 && nFig > 0 ? this.march.column(st, Q, HUGE) : null, cs = st.col * st.col * (3 - 2 * st.col), yk = [];
       work.push(() => {
       slots.forEach(([ox, oz], i) => {
-        const F = st.fig[i], { type, sc, US, G, melee, big } = Q[i], list = groups.get(Q[i].key); let wx = st.x + ox * cos + oz * sin, wz = st.z - ox * sin + oz * cos, face = st.face, pitch = 0, close = false;
+        const F = st.fig[i], { type, sc, US, G, melee, big } = Q[i], list = groups.get(Q[i].key); let wx = st.x + ox * cos + oz * sin, wz = st.z - ox * sin + oz * cos, face = st.face, pitch = 0, close = false; if (cl) { const p = this.march.put(way, wd + cl[i][0] * (st.sg || 1), cl[i][1], _w); wx += (p[0] - wx) * cs; wz += (p[1] - wz) * cs; yk[i] = p[2]; }
         if (F.x === undefined || Math.hypot(F.x - st.x, F.z - st.z) > 3) { F.x = wx; F.z = wz; F.face = face; F.ph = Math.random(); }
         if (melee && ex) { // run up to a man of the other side and fight him
-          let gx, gz, gap; const B = foe && foe.key.includes('|b_'), E = foe && foe.fig.length && foe.fig[i % foe.fig.length]; if (B) { const a = Math.atan2(st.x - ex[0], st.z - ex[1]) + ((i + 0.5) / nFig - 0.5) * 1.5, r = (foe.key.includes('laut') ? 0.98 : 0.74) + (i % 3) * 0.17; gx = ex[0] + Math.sin(a) * r; gz = ex[1] + Math.cos(a) * r; gap = 0.02; } else if (E && E.x !== undefined) { const side = Math.floor(i / foe.fig.length) * 0.9 * (i % 2 ? 1 : -1); gx = E.x + Math.cos(face) * side * 0.16; gz = E.z - Math.sin(face) * side * 0.16; gap = 0.16 + big; } else { const a = face + Math.PI + ((i + 0.5) / nFig - 0.5) * 2.4, wall = this.walls.get(m.edge(hex, fhex)); if (wall) { const e = this.edgeAt(hex, fhex), c = ((i % 7) + 0.5) / 7 - 0.5; gx = e.x + e.ux * c * 0.9; gz = e.z + e.uz * c * 0.9; gap = 0.14 + Math.floor(i / 7) * 0.15 + big; } else { gx = ex[0] + Math.sin(a) * 0.58; gz = ex[1] + Math.cos(a) * 0.58; gap = 0.08 + big; } }
+          let gx, gz, gap; const B = foe && foe.key.includes('|b_'), E = foe && foe.fig.length && foe.fig[i % foe.fig.length]; if (B) { const a = Math.atan2(st.x - ex[0], st.z - ex[1]) + ((i + 0.5) / nFig - 0.5) * 1.5, r = (foe.key.includes('laut') ? 0.98 : 0.74) + (i % 3) * 0.17; gx = ex[0] + Math.sin(a) * r; gz = ex[1] + Math.cos(a) * r; gap = 0.02; } else if (E && E.x !== undefined) { const side = Math.floor(i / foe.fig.length) * 0.9 * (i % 2 ? 1 : -1); gx = E.x + Math.cos(face) * side * 0.16; gz = E.z - Math.sin(face) * side * 0.16; gap = 0.125 + big * 0.8; } else { const a = face + Math.PI + ((i + 0.5) / nFig - 0.5) * 2.4, wall = this.walls.get(m.edge(hex, fhex)); if (wall) { const e = this.edgeAt(hex, fhex), c = ((i % 7) + 0.5) / 7 - 0.5; gx = e.x + e.ux * c * 0.9; gz = e.z + e.uz * c * 0.9; gap = 0.14 + Math.floor(i / 7) * 0.15 + big; } else { gx = ex[0] + Math.sin(a) * 0.58; gz = ex[1] + Math.cos(a) * 0.58; gap = 0.08 + big; } }
           const dx = gx - F.x, dz = gz - F.z, L = Math.hypot(dx, dz) || 1; wx = gx - dx / L * gap; wz = gz - dz / L * gap; if (Math.hypot(gx - st.x, gz - st.z) > 2.1) { wx = st.x + ox * cos + oz * sin; wz = st.z - ox * sin + oz * cos; } else { face = Math.atan2(dx, dz); close = L < gap + 0.12; if (B && close) face = Math.atan2(ex[0] - F.x, ex[1] - F.z); }
         }
-        const mx = wx - F.x, mz = wz - F.z, ml = Math.hypot(mx, mz), step = moving && !melee ? ml * (1 - Math.exp(-dt * 11)) : Math.min(ml, dt * (type === 'cavalry' ? 1.9 : 1.25)), run = ml > 0.03 && !moving; if (ml > 1e-4) { F.x += mx / ml * step; F.z += mz / ml * step; } const sp = dt > 0 ? step / dt : 0; if (!naval && !close && sp > 0.3 && ml > 0.02) face = Math.atan2(mx, mz); if (G) stride(F, step / US, dt, G); // the legs follow the distance really covered
+        const mx = wx - F.x, mz = wz - F.z, ml = Math.hypot(mx, mz), step = moving && !melee ? Math.min(ml * (1 - Math.exp(-dt * 11)), way ? 3.8 * dt * (1 + 2 * Math.max(0, ml - 0.6)) : 9) : Math.min(ml, dt * (type === 'cavalry' ? 1.9 : 1.25)), run = ml > 0.03 && !moving; if (ml > 1e-4) { F.x += mx / ml * step; F.z += mz / ml * step; } const sp = dt > 0 ? step / dt : 0; if (!naval && !close && sp > 0.3 && ml > 0.02) face = Math.atan2(mx, mz); if (G) stride(F, step / US, dt, G); // the legs follow the distance really covered
         let df = face - F.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; F.face += df * Math.min(1, dt * 11); wx = F.x; wz = F.z; face = F.face;
         let fwd = 0; let hit = 0; if (close) { const u = (this.time * (type === 'cavalry' || big ? 0.85 : 1.15) + F.ph) % 1; if (u >= 0.15 && u < 0.5 && !F.hit) { F.hit = true; this.FX.strike(type, F, US, age, pk.kingdom, owner, !foe); } else if (u < 0.15) F.hit = false; if (u < 0.34) { hit = Math.sin(u / 0.34 * Math.PI); pitch = hit * 0.12; if (!G) fwd = hit * 0.075; } else if (u < 0.5) pitch = -0.1 * Math.sin((u - 0.34) / 0.16 * Math.PI); } // strike, then lean back
         const rec = this.time - st.shot; if (rec < 0.35 && !melee) { pitch = -0.12 * Math.sin(rec / 0.35 * Math.PI); fwd = type === 'siege' ? -0.05 * Math.sin(rec / 0.35 * Math.PI) : 0; }
         if (type === 'dragon' && rec < 0.9) { pitch = 0; hit = Math.sin(rec / 0.9 * Math.PI) * 0.7; } if (moving && (type === 'golem' || type === 'dragon' || type === 'galah' || type === 'cavalry') && Math.random() < dt * (type === 'cavalry' ? 1.2 : 5)) this.puff(wx + (Math.random() - 0.5) * 0.2, F.y + 0.03 || 0, wz + (Math.random() - 0.5) * 0.2, 0xcdb98a, type === 'cavalry' ? 0.05 : 0.09, 0.6, 0.15);
         if (isBoss(type)) { const u = this.time - st.shot; F.wp = ((F.wp || 0) + dt * (type === 'b_garuda' ? 0.8 : 0.42)) % 1; F.wu = 0.6; F.wa = u < 0.6 ? -Math.sin(u / 0.6 * Math.PI) : 0.85; pitch = 0; fwd = 0; }
         const air = type === 'scout' && age >= 2; let bob = air ? 0.28 + Math.sin(this.time * 1.6 + id) * 0.05 : !G && !naval ? Math.sin(this.time * 2.2 + i) * 0.008 : 0; if (type === 'ghost' && pk.kingdom === 'ming') bob = Math.abs(Math.sin((F.wp || 0) * Math.PI * 2)) * 0.09 * (F.wa || 0); // stiff legs: it hops
-        F.y = nFig > 1 && !naval && (slope || melee || run) ? Math.max(this.floor(wx, wz), st.y < -0.05 || this.dry(m.pick(wx, wz)) ? -9 : -0.05) : st.y;
+        F.y = nFig > 1 && !naval && (slope || melee || run) ? Math.max(this.floor(wx, wz), st.y < -0.05 || this.dry(m.pick(wx, wz)) ? -9 : -0.05) : cl && cs > 0.5 ? Math.max(st.y, yk[i]) : st.y;
         if (type === 'hero' && nFig > 1) this.leads.push([wx, F.y, wz, face, owner]); list.push([wx + Math.sin(face) * fwd, F.y + bob + (naval ? Math.sin(this.time * 2 + i) * 0.01 : 0), wz + Math.cos(face) * fwd, face, owner, sc, pitch, 0, F.wp || 0, F.wu || 0.6, F.wa > 0.02 ? F.wa : -hit, F.wd || 0]);
       }); });
       const D = { q, x: st.x, y: st.y, z: st.z }; this.drawnSquads.push(D); // the number floats above the men, also when they run forward
@@ -617,10 +627,12 @@ export class Renderer {
     this.leads.slice(0, 40).forEach(([x, y, z, face, o], j) => { m4.compose(v3.set(x - Math.sin(face) * 0.07 + Math.cos(face) * 0.05, y, z - Math.cos(face) * 0.07 - Math.sin(face) * 0.05), q4.setFromAxisAngle(yAxis, Math.sin(this.time * 1.4 + j) * 0.18), s3.setScalar(this.US)); this.leadPole.setMatrixAt(j, m4); this.leadFlag.setMatrixAt(j, m4); this.leadFlag.setColorAt(j, this.pcol[o]); }); for (const g of [this.leadPole, this.leadFlag]) { g.count = Math.min(40, this.leads.length); g.instanceMatrix.needsUpdate = true; if (g.instanceColor) g.instanceColor.needsUpdate = true; } // the hero carries the flag of the kingdom
     // selection rings
     let k = 0;
-    for (const d of this.drawnSquads) if (this.selected.has(d.q[0]) && k < 64) { m4.makeTranslation(d.x, d.y + 0.03, d.z); this.selMesh.setMatrixAt(k++, m4); }
+    for (const d of this.drawnSquads) if (this.selected.has(d.q[0]) && k < 64) { m4.makeScale(0.66, 1, 0.66).setPosition(d.x, d.y + 0.03, d.z); this.selMesh.setMatrixAt(k++, m4); }
     if (this.selBuilding) { const b = s.b.find(x => x[0] === this.selBuilding); if (b && b[10] !== undefined) { const p = this.place.get(b[0]); if (p) { m4.makeScale(0.62, 1, 0.62).setPosition(p.x, p.y + 0.03, p.z); this.selMesh.setMatrixAt(k++, m4); } } else if (b && !BIG.has(b[1])) { const [x, z] = m.world(b[3]); m4.makeTranslation(x, Math.max(m.height[b[3]], 0) + 0.03, z); this.selMesh.setMatrixAt(k++, m4); } }
     { const b = this.selBuilding && s.b.find(x => x[0] === this.selBuilding), on = !!b && BIG.has(b[1]); if (on && this.hotBig) { if (!this.selBig) { this.selBig = new THREE.Mesh(this.hotBig.geometry, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthTest: false, side: THREE.DoubleSide })); this.selBig.renderOrder = 5; this.scene.add(this.selBig); } const [x, z] = m.mid(b[1], b[3]); this.selBig.position.set(x, m.height[b[3]] + 0.04, z); } if (this.selBig) this.selBig.visible = on; }
     this.selMesh.count = k; this.selMesh.instanceMatrix.needsUpdate = true;
+    // red rings: who can be attacked now. The one that was just chosen keeps a beating ring
+    { let n = 0; const A = this.aimed && this.aimed.t > this.time ? this.aimed.id : 0; for (const d of this.drawnSquads) { const id = d.q[0], hot = id === A; if (n >= 64 || !hot && !(this.odds && this.odds.has(id))) continue; const c = hot ? 0.58 + 0.08 * Math.sin(this.time * 9) : 0.52; m4.makeScale(c, 1, c).setPosition(d.lx ?? d.x, d.y + 0.032, d.lz ?? d.z); this.foeMesh.setMatrixAt(n++, m4); } this.foeMesh.count = n; this.foeMesh.instanceMatrix.needsUpdate = true; }
   }
   ninjaHidden(q) {
     if (q[2] === 'ghost' && !this.meta.spectate) return this.ghostHidden(q);
@@ -726,7 +738,7 @@ export class Renderer {
   // a small pin above every roof that shows what the building is
   drawIcons(ctx, proj, W, H) {
     this.team = new Map(this.snap.cw || []); this.boon = 1 + 0.1 * this.snap.b.filter(b => b[1] === 'l_bunian' && b[2] === this.meta.me).length;
-    if (this.dist > 30) return; const R = this.dist < 14 ? 13 : this.dist < 21 ? 11 : 9, list = [];
+    this.pins = []; if (this.dist > 30) return; const R = this.dist < 14 ? 13 : this.dist < 21 ? 11 : 9, list = [];
     for (const b of this.snap.b) {
       const [id, type, owner, hex, , built] = b, ic = BLD_ICON[type], p = this.place.get(id); if (!ic || !p) continue;
       if (!this.allies.has(owner) && !this.explored[hex] && !this.meta.spectate) continue;
@@ -735,7 +747,7 @@ export class Renderer {
     list.sort((a, b) => b[2] - a[2]); ctx.save(); ctx.font = Math.round(R * 1.22) + 'px system-ui, "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
     const small = '700 ' + Math.max(9, Math.round(R * 0.88)) + 'px system-ui, sans-serif', big = ctx.font, me = this.meta.me;
     for (const [sx, sy0, , ic, owner, built, b] of list) {
-      const hint = b[1] === 'balai' && owner === me && built >= 100 ? this.hint : null, pulse = hint && hint.go ? 0.5 + 0.5 * Math.sin(this.time * 4) : 0, sy = sy0 - pulse * 5, cy = sy - R - 5;
+      const hint = b[1] === 'balai' && owner === me && built >= 100 ? this.hint : null, pulse = hint && hint.go ? 0.5 + 0.5 * Math.sin(this.time * 4) : 0, sy = sy0 - pulse * 5, cy = sy - R - 5; this.pins.push([sx, cy, R, b[0]]);
       if (hint && hint.go) { ctx.globalAlpha = 0.35 + pulse * 0.4; ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(sx, cy, R + 5 + pulse * 5, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = built < 100 ? 0.6 : 1; ctx.fillStyle = this.meta.players[owner].color; ctx.beginPath(); ctx.moveTo(sx - R * 0.55, cy + R * 0.75); ctx.lineTo(sx, sy); ctx.lineTo(sx + R * 0.55, cy + R * 0.75); ctx.fill();
       ctx.beginPath(); ctx.arc(sx, cy, R + 1.8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2b1d12'; ctx.beginPath(); ctx.arc(sx, cy, R, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(b[9] & 8 ? '😱' : ic, sx, cy + 1);
       const cp = def0(b[1]) && (this.snap.cp || []).find(c => c[0] === b[0]); if (cp) { ctx.lineWidth = 5; ctx.strokeStyle = '#1a120a'; ctx.beginPath(); ctx.arc(sx, cy, R + 5, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 4; ctx.strokeStyle = this.meta.players[cp[1]].color; ctx.beginPath(); ctx.arc(sx, cy, R + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cp[2] / 100); ctx.stroke(); } // being taken
@@ -764,12 +776,13 @@ export class Renderer {
     if (this.gain) { this.gain = this.gain.filter(g => this.time - g.t < 1.6); for (const g of this.gain) { const [wx, wz] = m2.world(g.hex), u = this.time - g.t, [sx, sy, sz] = proj(g.x ?? wx, 0.95, g.z ?? wz); if (sz > 1) continue; ctx.save(); ctx.globalAlpha = Math.min(1, (1.6 - u) * 2); ctx.font = '800 15px system-ui, "Segoe UI Emoji", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,8,.85)'; ctx.fillStyle = g.own ? '#a8f088' : '#ff8a7a'; const tx = (g.own ? '+' : '−') + g.n + ' ' + RES_ICON[g.k]; ctx.strokeText(tx, sx, sy - 14 - u * 16); ctx.fillText(tx, sx, sy - 14 - u * 16); ctx.restore(); } } // what a thief takes
     const mine = d => d.q[1] === this.meta.me ? 1 : 0;
     for (const d of (this.drawnSquads || []).slice().sort((a, b) => mine(a) - mine(b))) { // my own on top
-      const q = d.q; const [sx, sy, sz] = proj(d.lx ?? d.x, d.y + (TALL[q[2]] ? TALL[q[2]] : q[2] === 'mecha' ? 1.05 : q[2] === 'ghost' ? (this.meta.players[q[1]].kingdom === 'melaka' ? 0.5 : 0.85) : q[2] === 'shaman' ? 0.72 : q[2] === 'scout' ? 0.85 : 0.52), d.lz ?? d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+      const q = d.q; const [sx, sy, sz] = proj(d.lx ?? d.x, d.y + (TALL[q[2]] ? TALL[q[2]] : q[2] === 'mecha' ? 0.86 : q[2] === 'ghost' ? (this.meta.players[q[1]].kingdom === 'melaka' ? 0.42 : 0.66) : q[2] === 'shaman' ? 0.56 : q[2] === 'scout' ? 0.75 : 0.42), d.lz ?? d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) { d.sx = undefined; continue; } d.sx = sx; d.sy = sy;
+      const od = this.odds && this.odds.get(q[0]), chance = x => { if (od === undefined) return; ctx.font = '800 11px system-ui, sans-serif'; const t = od + '%', w = ctx.measureText(t).width + 8; ctx.fillStyle = 'rgba(20,14,8,.9)'; roundRect(ctx, x, sy - 9, w + 2, 18, 9); ctx.fill(); ctx.fillStyle = od >= 50 ? '#2f8a3e' : '#c8321f'; roundRect(ctx, x + 1, sy - 8, w, 16, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(t, x + 1 + w / 2, sy + 0.5); ctx.font = '600 10px system-ui, sans-serif'; };
       const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + boatCap(this.meta.players[q[1]].kingdom) : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : q[2] === 'shaman' ? '🔮' : q[2] === 'ghost' ? '👻 ' + q[6] : q[2] === 'dragon' ? '🐉' : q[2] === 'golem' ? '🗿' : q[2] === 'galah' ? '🎋' : q[2] === 'duyung' ? '🧜 ' + q[6] : q[2] === 'ogre' ? '👹' : isBoss(q[2]) ? BOSSES[UNITS[q[2]].boss].icon : (this.dist < 17 && this.mix && this.mix.has(q[0]) ? this.mix.get(q[0]).map(x => MIX_ICON[x[0]]).join('') + ' ' : '') + q[6];
-      if (isBoss(q[2])) { ctx.save(); ctx.font = '22px system-ui, "Segoe UI Emoji", sans-serif'; ctx.fillText(txt, sx, sy - 16); ctx.restore(); ctx.fillStyle = '#160c08'; ctx.fillRect(sx - 41, sy - 3, 82, 9); ctx.fillStyle = q[7] > 50 ? '#e8483a' : q[7] > 25 ? '#f08a24' : '#ffd84a'; ctx.fillRect(sx - 39.5, sy - 1.5, 79 * q[7] / 100, 6); continue; }
+      if (isBoss(q[2])) { ctx.save(); ctx.font = '22px system-ui, "Segoe UI Emoji", sans-serif'; ctx.fillText(txt, sx, sy - 16); ctx.restore(); ctx.fillStyle = '#160c08'; ctx.fillRect(sx - 41, sy - 3, 82, 9); ctx.fillStyle = q[7] > 50 ? '#e8483a' : q[7] > 25 ? '#f08a24' : '#ffd84a'; ctx.fillRect(sx - 39.5, sy - 1.5, 79 * q[7] / 100, 6); chance(sx + 45); continue; }
       const fl = this.fxOf.get(q[0]) || 0, g = groupOf ? groupOf(q[0]) : 0, mark = (fl & 1 ? '☠' : '') + (fl & 2 ? '🛡' : '') + (fl & 4 ? '❄' : '') + (fl & 16 ? '✨' : '') + (fl & 32 ? '😨' : '') + (fl & 64 ? '🌑' : '') + (fl & 128 ? '🌸' : '') + (fl & 256 ? '🌨' : '') + (fl & 512 ? '🫘' : '') + (fl & 1024 ? '⚡' : '') + (fl & 2048 && this.allies.has(q[1]) ? '🌿' : '') + (fl & 8 ? RES_ICON[unitStats(this.meta.players[q[1]].kingdom, 'ghost').steal] || '💰' : '');
       if (mine(d)) { this.armyFlag(ctx, sx, sy, txt, g, col, q, mark, fl); continue; }
-      const w = Math.max(18, ctx.measureText(txt).width + 8) + (g ? 12 : 0);
+      const w = Math.max(18, ctx.measureText(txt).width + 8) + (g ? 12 : 0); chance(sx + w / 2 + 3);
       ctx.fillStyle = 'rgba(20,16,12,0.78)'; roundRect(ctx, sx - w / 2, sy - 8, w, 16, 8); ctx.fill(); if (!this.allies.has(q[1])) { ctx.strokeStyle = '#ff5a48'; ctx.lineWidth = 1.2; ctx.stroke(); }
       ctx.fillStyle = col; roundRect(ctx, sx - w / 2, sy - 8, 5, 16, 3); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.fillText(txt, sx + (g ? -4 : 2), sy + 0.5);
