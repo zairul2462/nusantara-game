@@ -57,7 +57,7 @@ class AI {
       for (const [k] of want) { if (sim.canResearch(p, k) === true && this.saving() !== 'research-block') { this.cmd({ type: 'research', id: k }); break; } }
     }
     // --- villagers
-    const wantRak = L.rakyat[age];
+    const wantRak = L.rakyat[age] + 3; // three more: the builders
     const istQ = home.queue.length;
     if (p.rakyat < wantRak && istQ < 2 && p.cap - p.pop >= 2) this.cmd({ type: 'train', b: home.id, u: 'rakyat', n: Math.min(5, wantRak - p.rakyat, p.cap - p.pop) });
     // --- houses
@@ -67,7 +67,7 @@ class AI {
     // --- economy buildings
     let free = 0; for (const b of this.mine()) if (b.built >= 1) free += (BUILDINGS[b.type].slots || 0) - b.workers;
     const building = this.mine().filter(b => b.built < 1 && BUILDINGS[b.type].slots).length;
-    if (free + building * 3 < 3 + (p.idle > 0 ? p.idle : 0)) {
+    if (free + building * 3 < 3 + Math.max(0, p.idle - p.keep)) {
       const slots = {}; let tot = 0;
       for (const b of this.mine()) { const d = BUILDINGS[b.type]; if (d.slots && d.prod) { const k = Object.keys(d.prod)[0]; slots[k] = (slots[k] || 0) + d.slots; tot += d.slots; } }
       const opts = ECO.map(([t, k, share]) => [t, (slots[k] || 0) / Math.max(1, tot) - share]).sort((a, b) => a[1] - b[1]);
@@ -170,7 +170,7 @@ class AI {
     }
     const home = this.istana();
     const house = this.mine('mistik').find(b => b.built >= 1); if (house && !house.queue.length && sim.canTrain(p, house, 'hero', 1) === true && p.res.gold > 400) this.cmd({ type: 'train', b: house.id, u: 'hero', n: 1 });
-    for (const b of this.mine()) if (isLair(b.type) && TRAINS[b.type] && !b.queue.length && Math.random() < 0.25) { const u = TRAINS[b.type][0], n = UNITS[u].max || UNITS[u].maxSquad === 3 ? 1 : 5; if (sim.canTrain(p, b, u, n) === true) { this.cmd({ type: 'train', b: b.id, u, n }); break; } }
+    for (const b of this.mine()) if (isLair(b.type) && TRAINS[b.type] && !b.queue.length && Math.random() < 0.25) { const u = TRAINS[b.type][0], n = UNITS[u].maxSquad <= 3 ? 1 : 5; if (sim.canTrain(p, b, u, n) === true) { this.cmd({ type: 'train', b: b.id, u, n }); break; } }
     if (home && !counts.scout && sim.t > 20 && sim.t < 400 && sim.canTrain(p, home, 'scout', 1) === true) this.cmd({ type: 'train', b: home.id, u: 'scout', n: 1 });
   }
   enemiesInLand() {

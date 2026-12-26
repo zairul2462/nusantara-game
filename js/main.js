@@ -4,6 +4,7 @@ import { T, setLang, applyPage } from './lang.js';
 import { generateMap } from './hex.js';
 import { Sim } from './sim.js';
 import { makeAI } from './ai.js';
+const SEATS = 16;
 import { Game } from './game.js';
 import { audioUnlock, play } from './audio.js';
 import { NATIONS, landName, nationName, face, openNations, draw as drawNations } from './nations.js';
@@ -34,6 +35,7 @@ $('btnSolo').onclick = () => { audioUnlock(); openLobby(false); };
 $('btnHost').onclick = async () => { audioUnlock(); const N = await net(); openLobby(true, N.newRoomCode()); };
 $('btnJoin').onclick = async () => { audioUnlock(); const code = $('joinCode').value; if (!code.trim()) { $('menuNote').textContent = T('Type the room code first.', 'Taip kod bilik dahulu.'); return; } joinRoom(code); };
 $('btnHow').onclick = () => show('how');
+$('btnResume').onclick = () => { audioUnlock(); resume(); };
 $('btnNations').onclick = () => { audioUnlock(); openNations({ browse: true, onBack: () => show('menu'), onPick: k => { openLobby(false); const m = mine(), o = lobby.slots[1]; if (o.kingdom === k) o.kingdom = m.kingdom; m.kingdom = k; renderLobby(); } }); show('nations'); };
 $('btnHowBack').onclick = () => show('menu');
 $('btnFull').onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch (e) { } };
@@ -73,10 +75,10 @@ function renderMaps() {
   $('sizes').querySelectorAll('button').forEach(b => b.onclick = () => { lobby.size = b.dataset.size; play('click'); renderLobby(); broadcastLobby(); }); $('btnNewMap').classList.toggle('hidden', !isHost);
 }
 function openLobby(asHost, code) {
-  isHost = true; online = !!asHost; lobby = { code: code || null, slots: defaultSlots(online), teams: 'ffa', win: 'conquest', boss: +(Q.get('boss') ?? 10), night: +(Q.get('night') ?? 1), seed: newSeed(), map: MAP_IDS.includes(Q.get('map')) ? Q.get('map') : 'padang', size: SIZES[Q.get('size')] ? Q.get('size') : '' };
+  isHost = true; online = !!asHost; lobby = { code: code || null, slots: defaultSlots(online), teams: 'ffa', win: 'conquest', boss: +(Q.get('boss') ?? 10), night: +(Q.get('night') ?? 1), crea: +(Q.get('crea') ?? 1), seed: newSeed(), map: MAP_IDS.includes(Q.get('map')) ? Q.get('map') : 'padang', size: SIZES[Q.get('size')] ? Q.get('size') : '' };
   lobbyText();
   $('codeBox').classList.toggle('hidden', !online); $('roomCode').textContent = code || '';
-  $('btnStart').classList.remove('hidden'); for (const x of ['setTeams', 'setWin', 'setBoss', 'setNight']) $(x).disabled = false;
+  $('btnStart').classList.remove('hidden'); for (const x of ['setTeams', 'setWin', 'setBoss', 'setNight', 'setCrea']) $(x).disabled = false;
   show('lobby'); renderLobby();
   if (online) startRoom(code, true);
 }
@@ -84,27 +86,27 @@ async function joinRoom(code) {
   const N = await net(); isHost = false; online = true; lobby = null;
   lobbyText();
   $('codeBox').classList.remove('hidden'); $('roomCode').textContent = N.cleanCode(code);
-  $('btnStart').classList.add('hidden'); for (const x of ['setTeams', 'setWin', 'setBoss', 'setNight']) $(x).disabled = true;
+  $('btnStart').classList.add('hidden'); for (const x of ['setTeams', 'setWin', 'setBoss', 'setNight', 'setCrea']) $(x).disabled = true;
   $('slots').innerHTML = '<p class="tiny">' + T('Connecting to the room…', 'Menyambung ke bilik…') + '</p>';
-  show('lobby'); startRoom(code, false);
+  show('lobby'); await startRoom(code, false);
 }
-async function startRoom(code, host) {
+async function startRoom(code, host, term = 0) {
   const N = await net();
   if (room) await room.leave();
   status(T('Connecting…', 'Menyambung…'));
   room = new N.Room(code, { uid, name: myName }, host, {
-    onStatus: (s) => { if (s === 'SUBSCRIBED') { status(host ? T('Room open. Share the code or link.', 'Bilik dibuka. Kongsi kod atau pautan.') : T('Connected. Waiting for the host…', 'Bersambung. Menunggu tuan rumah…')); if (!host) { room.send('join', { uid, name: myName, kingdom: 'melaka' }); room.send('hello', { uid }); } else broadcastLobby(); } else if (s !== 'SUBSCRIBED') status(T('Connection: ', 'Sambungan: ') + s.toLowerCase()); },
+    onStatus: (s) => { if (s === 'SUBSCRIBED') { status(host ? T('Room open. Share the code or link.', 'Bilik dibuka. Kongsi kod atau pautan.') : T('Connected. Waiting for the host…', 'Bersambung. Menunggu tuan rumah…')); if (!isHost) { if (!game && !resuming) room.send('join', { uid, name: myName, kingdom: 'melaka' }); room.send('hello', { uid, name: myName }); } else if (game && game.sim) game.sim._tv.net = -1; else broadcastLobby(); } else if (s !== 'SUBSCRIBED') status(T('Connection: ', 'Sambungan: ') + s.toLowerCase()); },
     onPresence: (list) => { presence = list; if (isHost) hostPresence(); else clientPresence(); },
     onJoin: (p) => hostJoin(p), onPick: (p) => hostPick(p), onCmd: (p) => hostCmd(p), onHello: (p) => hostHello(p),
     onLobby: (p) => { lobby = p; lobbyText(); renderLobby(); },
-    onStart: (p) => clientStart(p), onSnap: (p) => { if (game && !game.sim) game.applySnap(p); },
-    onKick: (p) => { alert(p.full ? T('The room is full', 'Bilik penuh') : T('You were removed from the room', 'Anda dikeluarkan dari bilik')); quitToMenu(); },
-  });
+    onStart: (p) => clientStart(p), onSnap: (p) => { silent = 0; if (game && !game.sim) game.applySnap(p); }, onSave: (o, e, bye) => { lastSave = o; if (bye && !isHost) silent = Math.max(silent, WAIT); }, onDemote: (e) => demote(e),
+    onKick: (p) => { alert(p.started ? T('This battle has already started, without a free seat for you', 'Pertempuran ini sudah bermula, tiada tempat kosong untuk anda') : p.full ? T('The room is full', 'Bilik penuh') : T('You were removed from the room', 'Anda dikeluarkan dari bilik')); forget(); quitToMenu(); },
+  }); room.term = term;
 }
 function broadcastLobby() { if (room && isHost && !game) room.send('lobby', lobby); }
 setInterval(() => {
   if (!online || game || !room) return; if (isHost) { hostPresence(); return; }
-  if (room.open && !(lobby && lobby.slots.some(s => s.uid === uid))) room.send('join', { uid, name: myName, kingdom: 'melaka' }); // ask again until we have a seat
+  if (room.open && !resuming && !(lobby && lobby.slots.some(s => s.uid === uid))) room.send('join', { uid, name: myName, kingdom: 'melaka' }); // ask again until we have a seat
 }, 3000);
 const missing = new Map(); // players in a seat but not on the line, since when
 
@@ -126,21 +128,27 @@ function hostPresence() {
   if (game && game.sim) {
     for (const p of game.sim.players) {
       if (!p.human || p.uid === uid || !p.alive) continue;
-      if (!here.has(p.uid) && !dropTimers.has(p.uid) && !p.ai) dropTimers.set(p.uid, setTimeout(() => { if (!p.ai) { p.ai = 'normal'; game.sim.ai.set(p.id, makeAI(game.sim, p.id, 'normal')); game.toast(p.name + T(' left: the computer takes over', ' keluar: komputer mengambil alih')); } }, 20000));
-      if (here.has(p.uid) && dropTimers.has(p.uid)) { clearTimeout(dropTimers.get(p.uid)); dropTimers.delete(p.uid); if (p.ai && p.wasHuman) { p.ai = null; game.sim.ai.delete(p.id); game.toast(p.name + T(' is back', ' kembali')); } }
-      if (p.ai) p.wasHuman = true;
+      if (!here.has(p.uid) && !dropTimers.has(p.uid) && !p.ai) dropTimers.set(p.uid, setTimeout(() => { dropTimers.delete(p.uid); if (!p.ai && game && game.sim) { p.ai = 'normal'; game.sim.ai.set(p.id, makeAI(game.sim, p.id, 'normal')); game.toast(p.name + T(' left: the computer takes over', ' keluar: komputer mengambil alih')); } }, 20000));
+      if (here.has(p.uid)) seatBack(p);
     }
   }
 }
+// the person is here again: the computer gives the kingdom back
+function seatBack(p) { if (dropTimers.has(p.uid)) { clearTimeout(dropTimers.get(p.uid)); dropTimers.delete(p.uid); } if (p.ai) { p.ai = null; game.sim.ai.delete(p.id); game.toast(p.name + T(' is back', ' kembali')); } }
 function clientPresence() {
   const hostHere = presence.some(p => p.host);
   if (game && !hostHere) { if (!clientPresence.t) clientPresence.t = setTimeout(() => { if (game && !presence.some(p => p.host)) { game.toast(T('The host has left the battle', 'Tuan rumah telah keluar'), true); } }, 12000); }
   else if (clientPresence.t) { clearTimeout(clientPresence.t); clientPresence.t = null; }
 }
-function hostCmd(p) { if (!game || !game.sim) return; const pl = game.sim.players.find(x => x.uid === p.uid); if (pl && !pl.ai) game.sim.command(pl.id, p.cmd); }
+function hostCmd(p) { if (!game || !game.sim) return; const pl = game.sim.players.find(x => x.uid === p.uid && x.human); if (!pl) return; if (pl.ai) seatBack(pl); game.sim.command(pl.id, p.cmd); }
 function hostHello(p) {
   if (!game || !game.sim) { if (lobby) broadcastLobby(); return; }
-  const pl = game.sim.players.find(x => x.uid === p.uid); if (!pl) return;
+  let pl = game.sim.players.find(x => x.uid === p.uid && x.human);
+  if (!pl) { // the same person in another browser has a new id: the name and an empty seat decide
+    const here = new Set(presence.map(q => q.uid)); pl = p.name && game.sim.players.find(x => x.human && x.uid !== uid && x.name === p.name && !here.has(x.uid)); if (!pl) { room.send('kick', { uid: p.uid, started: 1 }); return; }
+    if (dropTimers.has(pl.uid)) { clearTimeout(dropTimers.get(pl.uid)); dropTimers.delete(pl.uid); } pl.uid = p.uid; startInfo.players[pl.id].uid = p.uid;
+  }
+  if (pl.alive) seatBack(pl);
   game.sim._tv.net = -1; // force borders in the next snapshot
   room.send('start', { ...startInfo, to: p.uid });
 }
@@ -160,7 +168,7 @@ function pickNation(i) { const who = lobby.slots[i].uid; openNations({ now: lobb
 function renderLobby() {
   const box = $('slots'); if (!lobby) return;
   const canEdit = isHost; const teams = lobby.teams;
-  $('setTeams').value = lobby.teams; $('setWin').value = lobby.win; $('setBoss').value = String(lobby.boss ?? 10); $('setNight').value = String(lobby.night ?? 1);
+  $('setTeams').value = lobby.teams; $('setWin').value = lobby.win; $('setBoss').value = String(lobby.boss ?? 10); $('setNight').value = String(lobby.night ?? 1); $('setCrea').value = String(lobby.crea ?? 1);
   const off = [], rows = lobby.slots.map((s, i) => {
     const kindSel = canEdit && s.kind !== 'human' ? `<select data-i="${i}" data-f="kind">${[['open', online ? T('Open (for a player)', 'Terbuka (untuk pemain)') : null], ...['easy', 'normal', 'hard'].map(l => ['ai:' + l, 'AI · ' + LEVEL()[l]]), ['closed', T('Closed', 'Tutup')]].filter(o => o[1]).map(([v, l]) => `<option value="${v}" ${(s.kind === 'ai' ? 'ai:' + s.ai : s.kind) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
       : `<span class="nm">${s.kind === 'human' ? (s.uid === uid ? '★ ' : '') + esc(s.name) : s.kind === 'ai' ? 'AI · ' + LEVEL()[s.ai] : s.kind === 'open' ? T('Open', 'Terbuka') : T('Closed', 'Tutup')}</span>`;
@@ -196,8 +204,51 @@ $('setTeams').onchange = () => { lobby.teams = $('setTeams').value; renderLobby(
 $('setWin').onchange = () => { lobby.win = $('setWin').value; broadcastLobby(); };
 $('setBoss').onchange = () => { lobby.boss = +$('setBoss').value; broadcastLobby(); };
 $('setNight').onchange = () => { lobby.night = +$('setNight').value; broadcastLobby(); };
+$('setCrea').onchange = () => { lobby.crea = +$('setCrea').value; broadcastLobby(); };
 $('btnLeaveLobby').onclick = () => quitToMenu();
 $('btnCopyCode').onclick = async () => { const link = location.origin + location.pathname + '?room=' + encodeURIComponent($('roomCode').textContent); try { await navigator.clipboard.writeText(link); status(T('Link copied: ', 'Pautan disalin: ') + link); } catch (e) { status(link); } };
+
+// ---------- going on when somebody drops out ----------
+// The host sends the whole match every few seconds. If the host is gone, the next player on the list goes on with it.
+const WAIT = 10, STEP = 6; let silent = 0, down = 0, lastSave = null, saveT = 0, resuming = false;
+const termOf = (old, seat) => (Math.floor(old / SEATS) + 1) * SEATS + (SEATS - 1 - seat), hostSeat = () => room && room.term ? SEATS - 1 - room.term % SEATS : -1;
+setInterval(() => {
+  if (game && game.sim && !document.hidden && ++saveT % 5 === 0) keepHere();
+  if (!game || !online || !room) return;
+  if (!room.open) { if (++down % 8 === 0) room.again(); } else down = 0;
+  if (game.sim) { if (saveT % 15 === 5) room.sendSave({ info: startInfo, sim: game.sim.save() }); if (saveT % 3 === 0) hostPresence(); return; }
+  if (!room.open || game.ended) return; silent++; if (silent === 5) game.toast(T('Waiting for the host…', 'Menunggu tuan rumah…'), true); if (silent < WAIT || !lastSave) return;
+  const here = new Set(presence.map(p => p.uid)), gone = hostSeat(), line = startInfo.players.map((p, i) => [p, i]).filter(([p, i]) => p.human && i !== gone && here.has(p.uid)), k = line.findIndex(([p]) => p.uid === uid);
+  if (k >= 0 && silent >= WAIT + k * STEP) takeOver();
+}, 1000);
+function simArgs(info) { return { seed: info.seed, map: info.map, size: info.size, slots: info.players, winMode: info.win, boss: info.boss ?? 10, night: info.night ?? 1, crea: info.crea ?? 1, aiFactory: makeAI }; }
+function takeOver() {
+  const info = lastSave.info, me = startInfo.players.findIndex(p => p.uid === uid); let sim; try { sim = Sim.load(simArgs(info), lastSave.sim); } catch (e) { console.warn('take over', e); lastSave = null; return; }
+  startInfo = info; sim.players.forEach((p, i) => { if (!p.wild) p.uid = info.players[i].uid; }); sim.netOn = true; isHost = true; room.isHost = true; room.live = true; room.term = termOf(room.term, me); silent = 0;
+  game.setRole(sim, c => sim.command(me, c), s => room && room.sendSnap(s)); room.hello(); hostPresence(); keepHere();
+  game.toast(T('The host left. The battle goes on from your phone', 'Tuan rumah keluar. Pertempuran diteruskan dari telefon anda'));
+}
+// somebody else runs the match now
+function demote(term) {
+  if (!game || !room) return; isHost = false; room.isHost = false; room.live = false; room.term = term; silent = 0; for (const t of dropTimers.values()) clearTimeout(t); dropTimers.clear();
+  game.setRole(null, c => room && room.send('cmd', { uid, cmd: c }), null); room.hello(); room.send('hello', { uid, name: myName }); game.toast(T('You are back. Another player is the host now', 'Anda kembali. Pemain lain jadi tuan rumah sekarang'));
+}
+// the match is also kept on this device, for the button Continue
+const KEEP = 'nus-save', keepInfo = (sim) => ({ at: Date.now(), code: online && room ? room.code : null, term: room ? room.term : 0, info: startInfo, sim });
+function keepHere() { try { if (!game || game.ended || !game.me || !game.me.alive) { forget(); return; } localStorage.setItem(KEEP, JSON.stringify(keepInfo(game.sim ? game.sim.save() : null))); } catch (e) { } }
+function forget() { try { localStorage.removeItem(KEEP); } catch (e) { } showResume(); }
+function kept() { try { const k = JSON.parse(localStorage.getItem(KEEP)); return k && k.info && Date.now() - k.at < (k.code ? 45 : 60 * 24) * 6e4 ? k : null; } catch (e) { return null; } }
+function showResume() { $('btnResume').classList.toggle('hidden', !kept()); }
+window.addEventListener('pagehide', () => { if (game && !game.ended) keepHere(); });
+async function resume() {
+  const k = kept(); if (!k) { forget(); return; } const mine = k.info.players.findIndex(p => p.uid === uid); if (mine < 0) { forget(); return; }
+  if (!k.code) { isHost = true; online = false; startInfo = k.info; beginMatch(k.info, true, k.sim); return; }
+  resuming = true; const N = await net(); isHost = false; online = true; lobby = null; lobbyText(); $('codeBox').classList.remove('hidden'); $('roomCode').textContent = k.code; $('btnStart').classList.add('hidden'); $('slots').innerHTML = '<p class="tiny">' + T('Looking for your battle…', 'Mencari pertempuran anda…') + '</p>'; show('lobby'); await startRoom(k.code, false);
+  for (let i = 0; i < 16 && !game && resuming; i++) await new Promise(r => setTimeout(r, 500)); if (game || !resuming) { resuming = false; return; }
+  if (!k.sim) { status(T('Nobody is in that battle now', 'Tiada sesiapa dalam pertempuran itu sekarang')); resuming = false; return; }
+  isHost = true; room.isHost = true; room.live = true; room.term = termOf(Math.max(k.term, room.term), mine); startInfo = k.info; await room.hello(); beginMatch(k.info, true, k.sim); room.send('start', startInfo); resuming = false; // nobody answers: go on from here, friends can come in again
+}
+showResume();
 
 // ---------- start ----------
 let startInfo = null;
@@ -207,28 +258,28 @@ $('btnStart').onclick = () => {
   if (act.length < 2) return;
   const players = act.map((s, i) => ({ name: s.kind === 'ai' ? aiName(s.kingdom) : s.name, kingdom: s.kingdom, color: s.color, uid: s.uid, ai: s.kind === 'ai' ? s.ai : null, human: s.kind === 'human',
     team: lobby.teams === 'ffa' ? i : lobby.teams === '2' ? (s.idx % 2) : s.team }));
-  startInfo = { seed: lobby.seed, map: lobby.map, size: lobby.size, players, win: lobby.win, boss: lobby.boss, night: lobby.night };
+  startInfo = { seed: lobby.seed, map: lobby.map, size: lobby.size, players, win: lobby.win, boss: lobby.boss, night: lobby.night, crea: lobby.crea };
   if (online && room) room.send('start', startInfo);
   beginMatch(startInfo, true);
 };
 function clientStart(p) {
   if (game && game.sim) return;
   if (game) return; // already playing (rejoin snapshots continue)
-  startInfo = p; beginMatch(p, false);
+  resuming = false; startInfo = p; beginMatch(p, false);
 }
-function beginMatch(info, host) {
+function beginMatch(info, host, data = null) {
   const meIdx = info.players.findIndex(p => p.uid === uid);
   if (meIdx < 0) { alert(T('This battle started without you.', 'Pertempuran ini bermula tanpa anda.')); quitToMenu(); return; }
   closeColours(); for (const s of ['menu', 'lobby', 'how', 'nations']) $(s).classList.add('hidden');
   const meta = { players: info.players.map((p, i) => ({ id: i, ai: !!p.ai, name: p.ai ? aiName(p.kingdom) : p.name, kingdom: p.kingdom, color: p.color, team: p.team })), me: meIdx };
-  let sim = null, map;
+  let sim = null, map; silent = 0; down = 0; saveT = 0; lastSave = null; if (room && host) { room.live = true; if (!room.term) room.term = termOf(0, meIdx); }
   if (host) {
-    sim = new Sim({ seed: info.seed, map: info.map, size: info.size, slots: info.players, winMode: info.win, boss: info.boss ?? 10, night: info.night ?? 1, aiFactory: makeAI });
+    sim = data ? Sim.load(simArgs(info), data) : new Sim(simArgs(info));
     sim.players.forEach((p, i) => { if (!p.wild) p.uid = info.players[i].uid; });
     sim.netOn = online; map = sim.map;
   } else map = generateMap(info.seed, mapSizeFor(info.players.length, info.size), info.players.length, info.map).map;
   game = new Game({
-    map, meta, sim, winMode: info.win, night: info.night ?? 1,
+    map, meta, sim, winMode: info.win, night: info.night ?? 1, crea: info.crea ?? 1,
     send: host ? (c) => sim.command(meIdx, c) : (c) => room && room.send('cmd', { uid, cmd: c }),
     net: host && online ? (snap) => room.sendSnap(snap) : null,
     onQuit: () => quitToMenu(),
@@ -237,9 +288,10 @@ function beginMatch(info, host) {
   const fast = +(Q.get('fast') || 0); if (fast && sim) for (let i = 0; i < fast * 10; i++) { sim.step(); sim.snapshot('local'); }
 }
 async function quitToMenu() {
-  if (game) { game.destroy(); game = null; }
-  if (room) { await room.leave(); room = null; }
-  lobby = null; isHost = false; startInfo = null; show('menu');
+  const go = !!game && online; resuming = false; if (game) { if (game.ended || game.me && !game.me.alive) forget(); else keepHere(); if (go && game.sim && room && !game.ended) await room.sendSave({ info: startInfo, sim: game.sim.save() }, true); }
+  if (game) { game.destroy(); game = null; } for (const t of dropTimers.values()) clearTimeout(t); dropTimers.clear();
+  if (room) { const r = room; room = null; await r.leave(go); }
+  lobby = null; isHost = false; startInfo = null; show('menu'); showResume();
 }
 
 // ---------- test hooks ----------

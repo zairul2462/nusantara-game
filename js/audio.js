@@ -4,6 +4,18 @@ export function audioUnlock() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination); } catch (e) { ctx = null; }
 }
+// quiet sounds of people at work, only when you look from close by. pan: -1 left .. 1 right
+export function ambient(name, vol, pan = 0) {
+  if (!ctx || !on || !(vol > 0.03)) return; const t = ctx.currentTime, out = ctx.createGain(); out.gain.value = Math.min(1, vol) * 0.5; if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; out.connect(p); p.connect(master); } else out.connect(master);
+  const hit = (type, f, at, dur, v, f2) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + dur); env(g, at, 0.003, v, dur); o.connect(g); g.connect(out); o.start(at); o.stop(at + dur + 0.05); };
+  const rub = (type, f, f2, at, dur, v, q = 1, a = 0.004) => { const s = noise(dur + 0.05), b = ctx.createBiquadFilter(), g = ctx.createGain(); b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, at); b.frequency.exponentialRampToValueAtTime(f2, at + dur); env(g, at, a, v, dur); s.connect(b); b.connect(g); g.connect(out); s.start(at); }, r = 0.92 + Math.random() * 0.16;
+  if (name === 'chop') { rub('bandpass', 1100 * r, 500, t, 0.09, 0.8, 1.4); hit('triangle', 210 * r, t, 0.1, 0.5, 110); }
+  else if (name === 'pick') { hit('sine', 2350 * r, t, 0.22, 0.13); hit('sine', 3720 * r, t, 0.14, 0.07); rub('highpass', 3000, 2000, t, 0.05, 0.25); }
+  else if (name === 'hoe') { rub('bandpass', 650 * r, 280, t, 0.16, 0.55, 0.9, 0.02); if (Math.random() < 0.3) rub('highpass', 4200, 5200, t + 0.12, 0.3, 0.1, 0.5, 0.12); }
+  else if (name === 'net') { rub('bandpass', 1500 * r, 420, t, 0.34, 0.42, 0.8, 0.03); hit('sine', 420 * r, t + 0.12, 0.09, 0.14, 820); }
+  else if (name === 'coins') { for (let i = 0; i < 2; i++) hit('sine', (2900 + i * 760) * r, t + i * 0.07, 0.16, 0.08); }
+  else if (name === 'hammer') { hit('square', 330 * r, t, 0.05, 0.14, 200); rub('bandpass', 1900 * r, 900, t, 0.05, 0.5, 2); }
+}
 export function setSound(v) { on = v; }
 export function soundOn() { return on; }
 function noise(dur) { const b = ctx.createBuffer(1, Math.max(1, ctx.sampleRate * dur | 0), ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = ctx.createBufferSource(); s.buffer = b; return s; }

@@ -1,5 +1,5 @@
 // One match on this phone: renderer + HUD + input. The host also steps the simulation here.
-import { MIX, MIX_ICON, TEAM, LEAD } from './data.js';
+import { MIX, MIX_ICON, TEAM, LEAD, rear, PLACE, creatureMax, makes, crewMax } from './data.js';
 import { Renderer } from './render.js';
 import {
   RES, resName, ageName, terrName, resLine, unitNote, AGE_UP, joinsQueue, unitTimeFor, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, BUILD_ORDER, BUILD_TABS, TRAINS, RESEARCH_IDS, researchCost,
@@ -8,7 +8,7 @@ import {
 import { DT } from './sim.js';
 import { pic } from './pics.js';
 import { T } from './lang.js';
-import { play, audioUnlock, setSound, soundOn } from './audio.js';
+import { play, ambient, audioUnlock, setSound, soundOn } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const ICON = {
@@ -17,6 +17,7 @@ const ICON = {
   gold: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="#f2c230" stroke="#a87a10"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="#a87a10"/></svg>',
   iron: '<svg viewBox="0 0 16 16"><path d="M2 12 4 5h8l2 7z" fill="#9aa0a8" stroke="#5a6068"/></svg>',
 };
+const WORK_ICON = { food: '🌾', wood: '🪓', gold: '🪙', iron: '⛏' }, WORK_SOUND = { sawah: 'hoe', kayu: 'chop', emas: 'pick', besi: 'pick', jeti: 'net', pelabuhan: 'net', pasar: 'coins' };
 const missing = (res, c, n = 1) => Object.keys(c).filter(k => res[k] < Math.ceil(c[k]) * n);
 // "Need 40 more wood", in red
 const noRes = (res, c, n = 1) => T('Need ', 'Perlu ') + missing(res, c, n).map(k => `<b class="low">${Math.ceil(c[k]) * n - res[k]} ${resName(k).toLowerCase()}</b>`).join(', ') + T(' more', ' lagi');
@@ -26,8 +27,8 @@ const art = (n) => `<img alt="" class="art" src="assets/art/${n}.webp">`; // pai
 const fmt = (t) => { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 
 const TIPS = [
-  { id: 'start', text: () => T('Welcome! Tap your <b>Palace</b> and train <b>villagers</b>. They find work by themselves. <b>Tap a villager</b> to choose the job.', 'Selamat datang! Tekan <b>Istana</b> dan latih <b>Rakyat</b>. Mereka cari kerja sendiri. <b>Tekan seorang rakyat</b> untuk pilih kerjanya.'), when: g => true },
-  { id: 'farm', text: () => T('Tap <b>Build</b>, pick <b>Rice field</b> and tap a green hex. A <b>Lumber camp</b> goes on trees for wood.', 'Tekan <b>Bina</b>, pilih <b>Sawah</b> dan tekan petak hijau. <b>Kem Kayu</b> dibina di hutan untuk dapat kayu.'), when: g => g.me.rakyat >= 4 },
+  { id: 'start', text: () => T('Welcome! Tap your <b>Palace</b> and train <b>villagers</b>. They find work by themselves, but a few stay free: <b>only free villagers build</b>. See 🧍 at the top.', 'Selamat datang! Tekan <b>Istana</b> dan latih <b>Rakyat</b>. Mereka cari kerja sendiri, tetapi beberapa orang kekal bebas: <b>hanya rakyat bebas boleh membina</b>. Lihat 🧍 di atas.'), when: g => true },
+  { id: 'farm', text: () => T('Tap <b>Build</b>, pick <b>Rice field</b> and tap a green hex. A <b>Lumber camp</b> goes on trees for wood.', 'Tekan <b>Bina</b>, pilih <b>Sawah</b> dan tekan petak hijau. <b>Kem Kayu</b> dibina di hutan untuk dapat kayu.'), when: g => g.t > 8 },
   { id: 'house', text: () => T('Population full? Build a <b>House</b>: +8 population.', 'Penduduk penuh? Bina <b>Rumah</b>: +8 penduduk.'), when: g => g.me.cap - g.me.pop <= 2 },
   { id: 'balai', text: () => T('Build a <b>Hall of learning</b>. Tap it to upgrade: it unlocks new buildings and the next age.', 'Bina <b>Balai Ilmu</b>. Tekan bangunan itu untuk naik taraf: ia membuka bangunan baharu dan zaman seterusnya.'), when: g => g.t > 60 },
   { id: 'army', text: () => T('Build <b>Barracks</b> and train a squad. Tap the squad, then tap a hex to move. Tap an enemy to attack.', 'Bina <b>Berek</b> dan latih pasukan. Tekan pasukan, kemudian tekan petak untuk bergerak. Tekan musuh untuk menyerang.'), when: g => g.t > 100 },
@@ -60,6 +61,11 @@ export class Game {
     this.last = performance.now();
     requestAnimationFrame(this.loop.bind(this));
     // host keeps the battle running when the page is hidden (phone screen off / other app)
+    this.runHidden();
+  }
+  // this phone becomes the host (sim given), or stops being it
+  setRole(sim, send, net) { this.sim = sim; this.o.send = send; this.o.net = net; this.acc = this.netAcc = 0; if (this.bg) { clearInterval(this.bg); this.bg = null; } if (sim) { this.applySnap(sim.snapshot('local', true)); this.runHidden(); } }
+  runHidden() {
     if (this.sim) { this.bgLast = performance.now(); this.bg = setInterval(() => { const now = performance.now(); const dt = (now - this.bgLast) / 1000; this.bgLast = now; if (document.hidden && this.running) { this.acc += Math.min(dt, 5) - DT * 0; this.tickSim(0, 60); this.last = now; } }, 250); }
   }
   destroy() { this.running = false; window.removeEventListener('nus-lang', this.onLang); if (this.onKey) window.removeEventListener('keydown', this.onKey); if (this.bg) clearInterval(this.bg); $('hud').classList.add('hidden'); $('panel').classList.add('hidden'); $('buildBar').classList.add('hidden'); document.body.classList.remove('panel-open', 'sel'); const pb = $('panelBody'); pb.replaceWith(pb.cloneNode(false)); $('cardInfo').classList.add('hidden'); this.R.r.dispose(); const ctx = $('labels').getContext('2d'); ctx.clearRect(0, 0, 9999, 9999); }
@@ -69,7 +75,7 @@ export class Game {
     if (!this.running) return;
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now; this.bgLast = now;
     if (this.sim && !this.paused) this.tickSim(dt, 5);
-    this.R.frame(dt, (id) => this.groupOf(id));
+    this.R.frame(dt, (id) => this.groupOf(id)); if (this.snap) this.workSounds(dt);
     this.drawMinimap();
     requestAnimationFrame(this.loop.bind(this));
   }
@@ -83,6 +89,7 @@ export class Game {
     }
   }
   applySnap(snap) {
+    if (this.R.fresh && this.snap && snap.t < this.snap.t - 1) this.R.fresh(); // went back a few seconds: a new host
     this.snap = snap; this.t = snap.t; this.on = snap.s.filter(s => s[8] !== 'in'); // soldiers inside a boat stand on no hex
     const P = snap.p.map(a => ({ id: a[0], alive: !!a[1], age: a[2], ageUp: a[3], res: Object.fromEntries(RES.map((k, i) => [k, a[4][i]])), pop: a[5], cap: a[6], research: Object.fromEntries(RESEARCH_IDS.map((k, i) => [k, a[7][i]])), researching: a[8] || null, idle: a[9], rakyat: a[10], score: a[11], wonderHold: a[12], autoW: !!a[13], kills: a[14], sem: a[15] || 0, cool: a[16] || 0, pow: a[17] || [-1, -1, -1] })); // pow: -1 not yours, 0 ready, else seconds to wait
     this.P = P; this.me = P[this.me_id];
@@ -126,6 +133,8 @@ export class Game {
     else if (k === 'split' && mine(e[3])) this.autoBanner(e[1]);
     else if (k === 'age') { if (mine(e[1])) { play('gong'); this.toast(T('Your kingdom reached the ', 'Kerajaan anda mencapai ') + ageName(e[2])); } else this.toast(this.meta.players[e[1]].name + T(' reached the ', ' mencapai ') + ageName(e[2])); }
     else if (k === 'research' && mine(e[1])) { play('done'); this.toast(resLine(e[2]).name + T(' level ', ' tahap ') + e[3] + T(' done', ' siap')); }
+    else if (k === 'folk') { if (mine(e[1])) { play('alert'); this.toast(T('Your villagers are being attacked! They stop working', 'Rakyat anda diserang! Mereka berhenti bekerja'), true); this.lastAttackHex = e[2]; } }
+    else if (k === 'vdie') { if (this.R.seen(e[1])) play('die', 0.4); }
     else if (k === 'alert' && mine(e[1])) { play('alert'); this.toast(T('You are under attack!', 'Anda diserang!'), true); this.lastAttackHex = e[2]; }
     else if (this.spiritEvent(e) || this.bossEvent(e)) { /* shown there */ }
     else if (k === 'elim') this.toast(this.meta.players[e[1]].name + T(' has been defeated', ' telah tewas'), mine(e[1]));
@@ -152,7 +161,8 @@ export class Game {
     $('aLearn').onclick = () => { audioUnlock(); this.openResearch(); };
     $('aAge').onclick = () => { audioUnlock(); this.openResearch(); };
     $('panelClose').onclick = () => this.closePanel(); this.bindInfo();
-    $('buildBarCancel').onclick = () => this.exitBuild();
+    $('buildBarCancel').onclick = () => this.exitBuild(); $('buildBarOk').onclick = () => this.fireStrike(); $('buildBarNext').onclick = () => { play('click'); this.nextPalace(); };
+    $('resList').onpointerdown = e => { const c = e.target.closest('[data-r]'); if (c) { audioUnlock(); play('click'); this.tapRes(c.dataset.r); } };
     $('tSplit').onclick = () => this.toolSplit();
     $('tMerge').onclick = () => { if (this.sel.length >= 2) { this.send({ type: 'merge', sq: this.sel }); play('order'); } else this.toolMergeNearby(); };
     $('tForm').onclick = () => { if (!this.sel.length) return; const s = this.squad(this.sel[0]); const order = ['block', 'line', 'square']; const f = order[(order.indexOf(s[9]) + 1) % 3]; this.send({ type: 'formation', sq: this.sel, f }); this.toast({ block: T('Block: balanced', 'Blok: seimbang'), line: T('Line: +15% attack, -15% defence', 'Barisan: +15% serangan, -15% pertahanan'), square: T('Square: +30% defence, slow', 'Segi empat: +30% pertahanan, perlahan') }[f]); };
@@ -194,7 +204,7 @@ export class Game {
     this.drawRanks();
     const me = this.me; if (!me) return;
     const lowK = this.lowSet();
-    $('resList').innerHTML = RES.map(k => `<span title="${resName(k)}" class="${lowK[k] ? 'low' : ''}">${ICON[k]}${me.res[k]}</span>`).join('') + `<span title="${T('Population', 'Penduduk')}">👥${me.pop}/${me.cap}</span>`;
+    const E = this.economy(), wait = this.sitesWaiting().length, rh = RES.map(k => `<button data-r="${k}" class="rs ${lowK[k] ? 'low' : ''}" aria-label="${resName(k)}"><span>${ICON[k]}${me.res[k]}</span><small><i>${WORK_ICON[k]}${E.n[k]}</i> <b>+${Math.round(E.rate[k] * 60)}</b></small></button>`).join('') + `<button data-r="men" class="rs men" aria-label="${T('Population and free villagers', 'Penduduk dan rakyat bebas')}"><span>👥${me.pop}/${me.cap}</span><small class="${wait ? 'bad' : me.idle ? 'ok' : ''}">🧍${me.idle} ${T('free', 'bebas')}</small></button>`; if (this._rh !== rh) { this._rh = rh; $('resList').innerHTML = rh; }
     $('ageChip').textContent = ageName(me.age) + (me.ageUp >= 0 ? ' ' + Math.round(me.ageUp * 100) + '%' : '');
     const win = this.o.winMode;
     $('timer').textContent = win === 'score' ? fmt(MATCH_SECONDS - this.t) : fmt(this.t); { const sky = !this.R.nightOn || nightAt(this.t) <= 0.5 ? '' : this.snap.mn ? '🌕' : '🌙'; if (sky) $('timer').textContent = sky + $('timer').textContent; }
@@ -213,9 +223,34 @@ export class Game {
     this.wantHall = !hall && !this.countMine('balai') && this.lockWhy('balai') === null && me.rakyat >= 5; $('aBuild').classList.toggle('call', this.wantHall && !this.buildType); $('aBuild').textContent = T('Build', 'Bina');
     const sh = this.shaman(); $('aMagic').classList.toggle('hidden', me.age < 1); $('aMagic').textContent = sh ? (this.snap.mn ? '🌕 ' + T('Free', 'Percuma') : '👻 ' + me.sem) : '👻'; $('aMagic').classList.toggle('ready', !!sh && (this.snap.mn || me.sem >= MAGIC[this.kingdom()].ghost));
     const bo = this.snap.bs || [], tr = this.snap.tr, own = me.pow.some(v => v >= 0), can = me.pow.some(v => v === 0), rest = Math.min(...me.pow.filter(v => v > 0)), up = bo.some(b => b[1]), soon = bo.some(b => b[2] >= 0 && b[2] <= 60), sale = tr && tr[7] < 0; $('aBoss').classList.toggle('hidden', !(own || up || soon || sale)); $('aBoss').classList.toggle('ready', !!(can || sale)); this.powerReady(me.pow); const bt = can ? BOSS_IDS.filter((k, i) => me.pow[i] === 0).map(k => BOSSES[k].power).join('') : own ? '⏳' + fmt(rest) : sale && !up ? '⛵' : '👹'; if ($('aBoss').textContent !== bt) $('aBoss').textContent = bt;
-    const team = this.meta.players[this.me_id].team; $('danger').classList.toggle('hidden', !(this.snap.st || []).some(x => this.meta.players[x[2]].team === team));
+    const team = this.meta.players[this.me_id].team; $('danger').classList.toggle('hidden', !(this.snap.st || []).some(x => x[2] >= 0 && this.meta.players[x[2]].team === team));
     $('aAge').classList.toggle('ready', this.ageReady() === true);
     $('aAge').textContent = me.age >= 3 ? T('Top age', 'Zaman akhir') : me.ageUp >= 0 ? Math.round(me.ageUp * 100) + '%' : T('Age up', 'Naik zaman');
+  }
+  // what my land makes in a second, how many work places there are, and who works there
+  economy() {
+    if (this._eco && this._eco.t === this.t) return this._eco; const me = this.me, k = this.kingdom(), E = { t: this.t, rate: { food: 0, wood: 0, gold: 0, iron: 0 }, n: { food: 0, wood: 0, gold: 0, iron: 0 }, men: { food: 0, wood: 0, gold: 0, iron: 0 }, room: { food: 0, wood: 0, gold: 0, iron: 0 }, kinds: {} }, L = this.snap.b.filter(b => b[2] === this.me_id && b[5] >= 100), boon = 1 + 0.1 * L.filter(b => b[1] === 'l_bunian').length;
+    for (const b of L) { const g = makes(k, b[1], b[9] & 8 ? 0 : b[6], me.age, me.research.trade, boon); for (const r in g) E.rate[r] += g[r]; const d = BUILDINGS[b[1]]; if (d.prod) for (const r in d.prod) { E.n[r]++; E.men[r] += b[6]; E.room[r] += d.slots; E.kinds[b[1]] = (E.kinds[b[1]] || 0) + 1; } }
+    return this._eco = E;
+  }
+  crewOf(id) { const c = (this.snap.cw || []).find(x => x[0] === id); return c ? c[1] : 0; }
+  sitesWaiting() { return this.snap.b.filter(b => b[2] === this.me_id && b[9] & 16); }
+  // tap a number at the top: the story behind it
+  tapRes(r) {
+    const E = this.economy(), k = this.kingdom(); if (r === 'men') { this.openFree(); return; }
+    const L = Object.keys(E.kinds).filter(t => BUILDINGS[t].prod[r]).map(t => E.kinds[t] + ' ' + bldName(k, t)).join(', '); this.toast(`<b>${resName(r)}: +${Math.round(E.rate[r] * 60)} ${T('a minute', 'seminit')}</b><br>${L ? L + ' · ' + E.men[r] + '/' + E.room[r] + T(' villagers', ' rakyat') : T('No work place for it yet', 'Belum ada tempat kerja untuknya')}${r !== 'iron' ? '<br>' + T('Your Palace and towns give a little too', 'Istana dan kota juga beri sedikit') : ''}`);
+  }
+  // show the villagers without a job
+  openFree() {
+    const A = this.R.life.wk.get(this.me_id) || [], L = A.filter(w => !w.job); this._fi = ((this._fi ?? -1) + 1) % Math.max(1, L.length); const w = L[this._fi], s = this.sitesWaiting()[0];
+    if (!w) { this.toast(s ? T('Nobody is free to build. Train villagers at the Palace, or tap the building and call one from work', 'Tiada rakyat bebas untuk membina. Latih rakyat di Istana, atau tekan bangunan itu dan panggil dari kerja') : T('Everybody has a job. Train villagers at the Palace to build faster', 'Semua ada kerja. Latih rakyat di Istana untuk membina lebih laju'), !!s); if (s) this.R.focusHex(s[3]); if (!s) { const p = this.snap.b.find(b => b[2] === this.me_id && b[1] === 'istana'); if (p) this.selectBuilding(p[0]); } return; }
+    this.R.target.x = w.x; this.R.target.z = w.z; if (this.R.dist > 9) this.R.dist = 9; this.selectWorker(w);
+  }
+  // close to the ground you hear what the people do
+  workSounds(dt) {
+    if ((this._wsT = (this._wsT || 0) - dt) > 0) return; this._wsT = 0.28 + Math.random() * 0.4; const R = this.R; if (R.dist > 13) return; const L = [];
+    for (const b of this.snap.b) { const s = b[5] < 100 || b[9] & 2 ? this.crewOf(b[0]) && !(b[9] & 12) ? 'hammer' : '' : (b[6] || !BUILDINGS[b[1]].slots) && !(b[9] & 8) ? WORK_SOUND[b[1]] : ''; if (!s || !R.seen(b[3])) continue; const [x, z] = this.map.world(b[3]), d = Math.hypot(x - R.target.x, z - R.target.z); if (d < 5.5) L.push([s, 1 - d / 5.5, x - R.target.x]); }
+    if (!L.length) return; const q = L[Math.floor(Math.random() * L.length)]; ambient(q[0], q[1] * Math.min(1, (13.5 - R.dist) / 7), Math.max(-0.8, Math.min(0.8, q[2] / 5)));
   }
   // resources to show in red on top: what the open building lacks, or what you just tried to buy
   lowSet() {
@@ -228,10 +263,10 @@ export class Game {
   // small bar in the corner instead of a big window
   squadBar() {
     const L = this.sel.map(id => this.squad(id)).filter(Boolean); if (!L.length) return; const k = this.kingdom(), one = L.length === 1 && L[0], n = L.reduce((a, s) => a + s[6], 0), hp = Math.round(L.reduce((a, s) => a + s[7] * s[6], 0) / Math.max(1, n));
-    const mx = one && this.mixOf(one), name = mx && mx.length > 1 ? T('Army', 'Angkatan') : one ? this.uName(one[2]) : L.length + T(' squads', ' pasukan'), room = one ? this.roomIn(one) : 0, cap = !one ? 0 : mx.length > 1 ? MAX_SQUAD : unitStats(k, one[2]).maxSquad || MAX_SQUAD, sum = {}; for (const s of L) for (const [t, c] of this.mixOf(s)) if (MIX[t]) sum[t] = (sum[t] || 0) + c;
-    const kinds = Object.keys(MIX).filter(t => sum[t]), front = kinds.reduce((a, t) => a + (UNITS[t].range < 2 ? sum[t] * MIX[t] : 0), 0), back = kinds.reduce((a, t) => a + (UNITS[t].range < 2 ? 0 : sum[t] * MIX[t]), 0), sad = one && ((this.snap.fx || []).find(x => x[0] === one[0]) || [0, 0])[1] & 32, team = one ? Math.round(100 * ((mx.length > 1 && front >= TEAM.need && back >= TEAM.need ? TEAM.atk : 1) * (mx.length > 1 && sum.hero ? LEAD.atk : 1) * (sad ? LEAD.sad : 1) - 1)) : 0;
-    const h = `<b>${name}</b>${kinds.length > 1 ? `<span class="kinds">${kinds.map(t => `<span title="${this.uName(t)}">${MIX_ICON[t]}${sum[t]}</span>`).join('')}</span>` : ''}<span>${mx && mx.length > 1 ? room : n}${cap > 1 ? '/' + cap : ''}</span>${team ? `<span class="team${team < 0 ? ' low' : ''}" title="${T('Attack: front and back row together, hero in front', 'Serangan: barisan depan dan belakang, wira di depan')}">${sad ? '😨' : '⚔️'}${team > 0 ? '+' : ''}${team}%</span>` : ''}<i><u style="width:${hp}%;background:${hp > 50 ? '#7dde6a' : hp > 25 ? '#f2c230' : '#e85a4a'}"></u></i>`; if (this._sqH !== h) { this._sqH = h; $('sqInfo').innerHTML = h; }
-    $('tMerge').classList.toggle('hot', L.length > 1 && L.some((a, i) => L.some((b, j) => j > i && this.joins(a, b) && this.roomIn(a) + this.roomIn(b) <= MAX_SQUAD))); $('tSplit').disabled = !(one && one[6] > 1); const kind = L.every(s => s[2] === L[0][2]) ? L[0][2] : '', spirit = kind === 'shaman' || kind === 'ghost', plain = !['boat', 'wagon', 'scout', 'shaman', 'ghost', 'dragon', 'golem'].includes(kind), solo = kind === 'dragon' || kind === 'golem'; for (const i of ['tSplit', 'tMerge', 'tForm']) $(i).classList.toggle('hidden', !plain);
+    const mx = one && this.mixOf(one), name = mx && mx.length > 1 ? T('Army', 'Angkatan') : one ? this.uName(one[2]) : L.length + T(' squads', ' pasukan'), room = one ? this.roomIn(one) : 0, cap = !one ? 0 : mx.length > 1 || PLACE[one[2]] ? MAX_SQUAD : unitStats(k, one[2]).maxSquad || MAX_SQUAD, sum = {}; for (const s of L) for (const [t, c] of this.mixOf(s)) if (MIX[t]) sum[t] = (sum[t] || 0) + c;
+    const kinds = Object.keys(MIX).filter(t => sum[t]), front = kinds.reduce((a, t) => a + (!rear(t) ? sum[t] * MIX[t] : 0), 0), back = kinds.reduce((a, t) => a + (!rear(t) ? 0 : sum[t] * MIX[t]), 0), sad = one && ((this.snap.fx || []).find(x => x[0] === one[0]) || [0, 0])[1] & 32, team = one ? Math.round(100 * ((mx.length > 1 && front >= TEAM.need && back >= TEAM.need ? TEAM.atk : 1) * (mx.length > 1 && sum.hero ? LEAD.atk : 1) * (sad ? LEAD.sad : 1) - 1)) : 0;
+    const h = `<b>${name}</b>${kinds.length > 1 ? `<span class="kinds">${kinds.map(t => `<span title="${this.uName(t)}">${MIX_ICON[t]}${sum[t]}</span>`).join('')}</span>` : ''}<span>${mx && (mx.length > 1 || PLACE[one[2]]) ? room : n}${cap > 1 ? '/' + cap : ''}</span>${team ? `<span class="team${team < 0 ? ' low' : ''}" title="${T('Attack: front and back row together, hero in front', 'Serangan: barisan depan dan belakang, wira di depan')}">${sad ? '😨' : '⚔️'}${team > 0 ? '+' : ''}${team}%</span>` : ''}<i><u style="width:${hp}%;background:${hp > 50 ? '#7dde6a' : hp > 25 ? '#f2c230' : '#e85a4a'}"></u></i>`; if (this._sqH !== h) { this._sqH = h; $('sqInfo').innerHTML = h; }
+    $('tMerge').classList.toggle('hot', L.length > 1 && L.some((a, i) => L.some((b, j) => j > i && this.joins(a, b) && this.roomIn(a) + this.roomIn(b) <= MAX_SQUAD))); $('tSplit').disabled = !(one && one[6] > 1); const kind = L.every(s => s[2] === L[0][2]) ? L[0][2] : '', spirit = kind === 'shaman' || kind === 'ghost', plain = !['boat', 'wagon', 'scout', 'shaman', 'ghost'].includes(kind), solo = false; for (const i of ['tSplit', 'tMerge', 'tForm']) $(i).classList.toggle('hidden', !plain);
     const x = $('tExtra'), load = L.reduce((a, s) => a + (s[2] === 'boat' ? s[13] || 0 : 0), 0), auto = kind === 'scout' && L.every(s => s[13]); x.classList.toggle('hidden', plain || solo || kind === 'ghost' || kind === 'boat' && !load); x.classList.toggle('primary', !auto); const M = magicOf(k), x2 = $('tExtra2'); x2.classList.toggle('hidden', kind !== 'shaman'); if (kind === 'shaman') { const t2 = `👻 ${unitName(k, 'ghost')} 🔮${M.ghost}`; if (x2.textContent !== t2) x2.textContent = t2; x2.classList.toggle('poor', this.me.sem < M.ghost); x.classList.toggle('poor', this.me.sem < M.cost || this.me.cool > 0); x2.onclick = () => this.enterMagic('ghost'); }
     const tx = kind === 'shaman' ? `${M.icon} ${M.name} ${this.me.cool > 0 ? Math.ceil(this.me.cool) + ' s' : '🔮' + M.cost}` : kind === 'scout' ? (auto ? T('👁 Exploring by itself: stop', '👁 Meninjau sendiri: henti') : T('👁 Explore by itself', '👁 Tinjau sendiri')) : kind === 'wagon' ? T('🏰 Build the town here', '🏰 Bina kota di sini') : T('⬇ Everybody out', '⬇ Turunkan semua') + ` (${load}/${BOAT_CAP * L.length})`; if (x.textContent !== tx) x.textContent = tx;
     x.onclick = () => { if (kind === 'shaman') { this.enterMagic('power'); return; } play('order'); this.send({ type: kind === 'scout' ? 'auto' : kind === 'wagon' ? 'unpack' : 'unload', sq: this.sel, on: !auto }); if (kind === 'wagon') { const w = this.settleWhy(L[0][3]); if (w) this.toast(w, true); else this.select([]); } };
@@ -275,7 +310,7 @@ export class Game {
     cv.addEventListener('pointerdown', e => {
       audioUnlock(); if (e.button === 1) e.preventDefault(); cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) {
-        start = { x: e.clientX, y: e.clientY, t: performance.now(), btn: e.button }; mode = null; panFrom = this.R.groundAt(e.clientX, e.clientY);
+        start = { x: e.clientX, y: e.clientY, t: performance.now(), btn: e.button }; mode = null; panFrom = this.R.groundAt(e.clientX, e.clientY); const aimed = this.magic === 'strike' && this.aimHex >= 0, over = aimed ? this.R.pickHex(e.clientX, e.clientY) : -1; if (aimed && over >= 0 && e.button === 0 && this.map.dist(over, this.aimHex) <= BOSSES[this.aim].r) mode = 'aim';
         const hex = this.R.pickHex(e.clientX, e.clientY); const sq = hex >= 0 && this.snap ? this.on.find(s => s[3] === hex && s[1] === this.me_id) : null;
         dragSq = sq && e.button === 0 && !e.altKey && !this.magic ? sq : null;
       } else if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: this.R.dist, ang: Math.atan2(b.y - a.y, b.x - a.x) }; mode = 'pinch'; }
@@ -287,13 +322,14 @@ export class Game {
       const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
       if (start.btn === 1 || (start.btn === 0 && e.altKey)) { mode = 'rotate'; this.R.rotateBy(-(e.clientX - (start.rx ?? start.x)) * 0.008); start.rx = e.clientX; return; }
       if (!mode && moved > 10) mode = dragSq ? 'split' : 'pan';
+      if (mode === 'aim') { const h = this.R.pickHex(e.clientX, e.clientY); if (h >= 0 && h !== this.aimHex) this.aimAt(h); return; }
       if (mode === 'pan') this.R.pan(panFrom, e.clientX, e.clientY);
       if (mode === 'split') { const h = this.R.pickHex(e.clientX, e.clientY); if (h >= 0) this.R.setBuildHighlight([h]); }
     });
     const up = e => {
       if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
       if (mode === 'pinch') { if (pts.size === 0) { mode = null; start = null; } return; }
-      if (mode === 'rotate') { start = null; mode = null; dragSq = null; return; }
+      if (mode === 'aim' || mode === 'rotate') { start = null; mode = null; dragSq = null; return; }
       if (!start) return;
       const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
       const hex = this.R.pickHex(e.clientX, e.clientY);
@@ -314,11 +350,14 @@ export class Game {
   tap(hex, x = -1, y = -1, touch = false) {
     if (hex < 0 || !this.snap) return; if (this.magic) { this.castAt(hex); return; }
     if (this.flagB) { this.putFlag(this.flagB, hex); return; } if (this.selB && !this.panelKind) { this.selB = 0; this.R.selBuilding = 0; }
-    if (!this.buildType && !this.sel.length && x >= 0) { const w = this.R.life.pick(x, y, touch); if (w) { this.selectWorker(w); play('click'); return; } }
+    if (!this.buildType && !this.sel.length && x >= 0) { const w = this.R.life.pick(x, y, touch); if (w && w.o === this.me_id) { this.selectWorker(w); play('click'); return; } }
     if (this.buildType === 'kubu') { // walls go on the grid lines
       const all = this.validEdges(), q = x >= 0 ? this.R.pickEdge(x, y, all) : null; if (!q) { this.toast(T('Tap a green line inside your borders', 'Tekan garisan hijau dalam sempadan anda'), true); return; }
       if (!canPay(this.me.res, BUILDINGS.kubu.cost)) { this.needMore(BUILDINGS.kubu.cost); return; }
       this.send({ type: 'build', b: 'kubu', hex: q[0], n: q[1] }); this.R.setBuildHighlight(all.filter(e => e !== q)); return;
+    }
+    if (this.sel.length && !this.buildType && x >= 0) { // soldiers chosen, an enemy villager tapped
+      const w = this.R.life.pick(x, y, touch, true), b = w && this.bld(w.at || w.job || 0) || w && this.snap.b.find(b => b[2] === w.o && b[1] === 'istana'); if (b && this.foe(b[2])) { this.send({ type: 'order', sq: this.sel.slice(), hex: b[3], b: b[0], v: 1 }); this.R.pingTarget(b[3], 0xff5a4a); play('order'); this.toast(T('Attack the villagers!', 'Serang rakyat!')); this.select([]); return; }
     }
     const wall = x >= 0 && !this.buildType ? this.R.pickWall(x, y, touch) : null;
     if (wall) {
@@ -345,7 +384,12 @@ export class Game {
     if (b && (this.R.explored[hex])) { this.toast(`${this.meta.players[b[2]].name}: ${bldName(this.meta.players[b[2]].kingdom, b[1])}`); return; }
     if (sq && isBoss(sq[2]) || Object.values(this.map.sites).includes(hex) && this.R.explored[hex]) { this.aim = ''; if (this.panelKind !== 'boss') this.openBoss(); play('click'); return; }
     if (sq) { const pk = this.meta.players[sq[1]]; this.toast(`${pk.name}: ${sq[6] > 1 ? sq[6] + ' ' : ''}${this.mixOf(sq).length > 1 ? this.mixOf(sq).map(([t, n]) => MIX_ICON[t] + n).join(' ') : unitName(pk.kingdom, sq[2], this.P[sq[1]].age)}`); return; }
-    if (this.panelKind) this.closePanel();
+    if (this.panelKind) { this.closePanel(); return; } if (this.R.explored[hex]) this.landInfo(hex);
+  }
+  // an empty tile with something on it: what is it good for
+  landInfo(h) {
+    const m = this.map, t = m.terrain[h], d = m.deposit[h], k = this.kingdom(), out = this.R.owner[h] !== this.me_id ? T(' Outside your borders now.', ' Di luar sempadan anda sekarang.') : '';
+    if (d) this.toast(ICON[d] + ' ' + T('Hill with ', 'Bukit ') + resName(d).toLowerCase() + ': ' + (m.high(h) ? T('only a ', 'hanya untuk ') : T('best for a ', 'paling sesuai untuk ')) + bldName(k, d === 'gold' ? 'emas' : 'besi') + '.' + out); else if (t === 'forest' || t === 'jungle') this.toast(ICON.wood + ' ' + T('Trees: only a Lumber camp goes here. They never run out.', 'Hutan: hanya Kem Kayu boleh dibina di sini. Kayu tidak akan habis.') + out);
   }
   order(hex) {
     if (!this.sel.length) return;
@@ -354,8 +398,9 @@ export class Game {
     this.select([]); // order given: free the finger, tap the squad or banner again to give a new order
   }
   // the flag of a training building: new soldiers go there
-  enterFlag(id) { this.flagB = id; this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); this.flagText(); $('buildBar').classList.remove('hidden'); }
+  enterFlag(id) { this.barBtns(false); this.flagB = id; this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); this.flagText(); $('buildBar').classList.remove('hidden'); }
   flagText() { $('buildBarText').textContent = T('Tap where new soldiers should go', 'Tekan tempat askar baharu perlu pergi'); }
+  barBtns(on) { for (const i of ['buildBarOk', 'buildBarNext']) $(i).classList.toggle('hidden', !on); }
   putFlag(id, hex) {
     const b = this.bld(id), m = this.map; if (!b) { this.exitFlag(); return; } const sea = b[1] === 'jeti' || b[1] === 'pelabuhan';
     if (!(m.comp[hex] >= 0) || m.isWater(hex) !== sea || this.snap.b.some(x => x[3] === hex && x[10] === undefined)) { this.toast(sea ? T('Put this flag on the water', 'Letak bendera ini di atas air') : T('Pick free land for the flag', 'Pilih tanah kosong untuk bendera'), true); return; }
@@ -431,20 +476,22 @@ export class Game {
       const all = mine.filter(b => b[1] === t); if (!all.length) continue; const sl = BUILDINGS[t].slots, used = all.reduce((a, b) => a + b[6], 0), free = all.filter(b => b[6] < sl && (!cur || b[0] !== cur[0])).sort((a, b) => this.map.dist(a[3], here) - this.map.dist(b[3], here))[0], prod = Object.keys(BUILDINGS[t].prod)[0], on = cur && cur[1] === t, room = free ? Math.min(group, sl - free[6]) : 0;
       h += `<div class="card unit ${free ? '' : 'locked'} ${on ? 'on' : ''}" ${this.tell('job-' + t, JOB[t], bldName(k, t) + ' · ' + T('makes ', 'hasil ') + resName(prod).toLowerCase())}>${this.picture(t)}<div class="t">${JOB[t]}</div><div class="cost">${ICON[prod]}<b class="wn">${used}/${sl * all.length}</b></div><div class="btns"><button data-act="send" data-b="${free ? free[0] : 0}" data-n="1" ${free ? '' : 'disabled'}>${free ? T('Send', 'Hantar') : T('Full', 'Penuh')}</button>${room > 1 ? `<button data-act="send" data-b="${free[0]}" data-n="${room}">+${room}</button>` : ''}</div></div>`;
     }
+    const kp = (this.snap.kp || [])[this.me_id] ?? 0; h += `<div class="card wide" ${this.tell('keep', T('Free for building', 'Bebas untuk membina'), T('This many villagers do not look for a job. They build and repair. More builders are faster.', 'Rakyat sebanyak ini tidak mencari kerja. Mereka membina dan membaiki. Lebih ramai lebih laju.'))}><div class="t">👷 ${T('Keep free to build', 'Kekal bebas membina')}</div><div class="stepper"><button data-act="keep" data-n="${kp - 1}" ${kp > 0 ? '' : 'disabled'} aria-label="−1">−</button><b class="wnum some">${kp}</b><button data-act="keep" data-n="${kp + 1}" ${kp < 10 ? '' : 'disabled'} aria-label="+1">+</button></div><div class="d">${T('Free now: ', 'Bebas sekarang: ')}${me.idle}</div></div>`;
     h += `<div class="card unit" data-act="build"><div class="big">＋</div><div class="t">${T('New work place', 'Tempat kerja baharu')}</div></div></div>`; this.openPanel('worker', h);
-    this.bindPanel({ send: d => { const b = +d.b, n = +d.n; if (!b) return; this.send({ type: 'send', from: w.job || 0, to: b, n }); this.R.pingTarget(this.bld(b)[3], 0x7dff9a); this.toast((n > 1 ? n + T(' villagers go', ' rakyat pergi') : T('Villager goes', 'Rakyat pergi')) + T(' to ', ' ke ') + bldName(k, this.bld(b)[1])); play('order'); this.closePanel(); }, build: () => { this.buildTab = 'res'; this.openBuild(); }, auto: () => this.send({ type: 'autoW', on: !this.me.autoW }) });
+    this.bindPanel({ send: d => { const b = +d.b, n = +d.n; if (!b) return; this.send({ type: 'send', from: w.job || 0, to: b, n }); this.R.pingTarget(this.bld(b)[3], 0x7dff9a); this.toast((n > 1 ? n + T(' villagers go', ' rakyat pergi') : T('Villager goes', 'Rakyat pergi')) + T(' to ', ' ke ') + bldName(k, this.bld(b)[1])); play('order'); this.closePanel(); }, build: () => { this.buildTab = 'res'; this.openBuild(); }, keep: d => this.send({ type: 'keep', n: +d.n }), auto: () => this.send({ type: 'autoW', on: !this.me.autoW }) });
   }
-  autoBox() { return `<label class="note auto"><input type="checkbox" data-act="auto" ${this.me.autoW ? 'checked' : ''}> ${T('villagers find jobs themselves', 'rakyat cari kerja sendiri')}</label>`; }
+  autoBox() { return `<label class="note auto"><input type="checkbox" data-act="auto" ${this.me.autoW ? 'checked' : ''}> ${T('others find jobs themselves', 'yang lain cari kerja sendiri')}</label>`; }
   openBuildingPanel(refresh) {
     const b = this.bld(this.selB); if (!b) return; const [id, type, , , hp, built, workers, queue, qp] = b, k = this.kingdom(), def = BUILDINGS[type], me = this.me, done = built >= 100, trains = done ? TRAINS[type] || [] : [], flag = (this.snap.f || []).some(f => f[0] === id);
-    let bar = `<span class="hp" title="${hp}%"><u style="width:${done ? hp : built}%;background:${!done ? '#f2c230' : hp > 50 ? '#7dde6a' : '#e85a4a'}"></u></span>`; if (!done) bar += `<span class="note">${b[9] & 4 ? T('builders on the way', 'pembina dalam perjalanan') : T('building ', 'sedang dibina ') + built + '%'}</span>`; bar += this.repairRow(b);
+    let bar = `<span class="hp" title="${hp}%"><u style="width:${done ? hp : built}%;background:${!done ? '#f2c230' : hp > 50 ? '#7dde6a' : '#e85a4a'}"></u></span>`; if (!done) bar += `<span class="note">${b[9] & 16 ? T('waiting for a villager', 'menunggu rakyat') : b[9] & 4 ? T('builders on the way', 'pembina dalam perjalanan') : T('building ', 'sedang dibina ') + built + '%'}</span>`; bar += this.repairRow(b);
     if (trains.length) bar += `<button data-act="flag" class="${flag ? '' : 'primary'}">🚩 ${flag ? T('Move flag', 'Alih bendera') : T('Put flag', 'Letak bendera')}</button>${flag ? `<button data-act="noflag" aria-label="${T('Remove flag', 'Buang bendera')}">🚩 ✕</button>` : ''}`;
     if (done && def.slots) bar += this.autoBox();
     let c = ''; const card = (cls, key, name, text, inside, act = '') => `<div class="card ${cls}" ${act} ${this.tell(key, name, text)}>${inside}</div>`;
+    if (!done || b[9] & 2) { const n = this.crewOf(id), mx = crewMax(type), any = me.idle > 0 || this.snap.b.some(x => x[2] === this.me_id && x[6] > 0); c += card('wide', 'crew', T('Builders', 'Pembina'), T('More builders are faster: 5 are twice as fast as 2. + takes a free villager, or calls one from work.', 'Lebih ramai pembina lebih laju: 5 orang dua kali laju daripada 2. + ambil rakyat bebas, atau panggil dari kerja.'), `<div class="t">👷 ${done ? T('Repairing', 'Membaiki') : T('Building', 'Membina')}</div><div class="stepper"><button data-act="cm" aria-label="−1" ${n ? '' : 'disabled'}>−</button><b class="wnum ${n >= mx ? 'full' : n ? 'some' : 'none'}">${n}/${mx}</b><button data-act="cp" aria-label="+1" ${any && n < mx ? '' : 'disabled'}>+</button></div><div class="d">${n ? T('Free villagers: ', 'Rakyat bebas: ') + me.idle : me.idle ? T('Press + to start', 'Tekan + untuk mula') : T('Nobody is free. + calls one from work', 'Tiada yang bebas. + panggil dari kerja')}</div>`); }
     if (done && def.slots) { const prod = def.prod ? Object.keys(def.prod)[0] : null; c += card('wide', 'work', T('Villagers working', 'Rakyat bekerja'), T('More villagers make more. ', 'Lebih ramai rakyat, lebih banyak hasil. ') + T('Without a job now: ', 'Tiada kerja sekarang: ') + me.idle, `<div class="t">${prod ? ICON[prod] + ' ' : ''}${T('Villagers working', 'Rakyat bekerja')}</div><div class="stepper"><button data-act="wm" aria-label="−1">−</button><b class="wnum ${workers >= def.slots ? 'full' : workers ? 'some' : 'none'}">${workers}/${def.slots}</b><button data-act="wp" aria-label="+1" ${me.idle && workers < def.slots ? '' : 'disabled'}>+</button></div><span class="men" aria-hidden="true">${'<i class="on"></i>'.repeat(workers)}${'<i></i>'.repeat(Math.max(0, def.slots - workers))}</span>`); }
     for (const u of trains) {
       const cost = unitCost(k, u, me.age), full = queue.length >= 5, why = this.trainWhy(b, u, 1, true), st = u === 'rakyat' ? null : unitStats(k, u), single = st && (st.max || st.maxSquad === 1), big = u === 'rakyat' ? 5 : (st.maxSquad && st.maxSquad < 5 ? st.maxSquad : 5);
-      c += `<div class="card unit ${why ? 'locked' : ''}" ${this.tell('u-' + u, this.uName(u), st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina'), why)}>${this.picture(u, true)}<div class="t">${this.uName(u)}</div><div class="cost">${costHtml(cost, me.res)}</div><div class="have">${T('You have', 'Anda ada')} <b>${this.haveOf(u)}</b></div>${this.makingRow(u, queue, qp)}<div class="btns">${[1, big].slice(0, single ? 1 : 2).map(n => `<button data-act="train" data-u="${u}" data-n="${n}" class="${!canPay(me.res, cost, n) ? 'poor' : why || full && this.trainWhy(b, u, n) ? 'no' : ''}">+${n}</button>`).join('')}</div></div>`;
+      c += `<div class="card unit ${why ? 'locked' : ''}" ${this.tell('u-' + u, this.uName(u), st ? this.unitLine(u) + (unitNote(k, u) ? ' · ' + unitNote(k, u) : '') : T('works and builds', 'bekerja dan membina'), why)}>${this.picture(u, true)}<div class="t">${this.uName(u)}</div><div class="cost">${costHtml(cost, me.res)}</div><div class="have">${T('You have', 'Anda ada')} <b>${this.haveOf(u)}${PLACE[u] && this.creaMax(u, type) < 99 ? '/' + this.creaMax(u, type) : ''}</b></div>${this.makingRow(u, queue, qp)}<div class="btns">${[1, big].slice(0, single ? 1 : 2).map(n => `<button data-act="train" data-u="${u}" data-n="${n}" class="${!canPay(me.res, cost, n) ? 'poor' : why || full && this.trainWhy(b, u, n) ? 'no' : ''}">+${n}</button>`).join('')}</div></div>`;
     }
     const sell = Math.round(30 * (1 + 0.1 * (me.research.trade - 1) + (k === 'melaka' ? 0.3 : 0))); // same sum as c_trade in sim.js
     if (type === 'pasar' && done) for (const [kk, a, x, g, y] of [['sellFood', 100, 'food', sell, 'gold'], ['sellWood', 100, 'wood', sell, 'gold'], ['buyFood', 50, 'gold', 100, 'food'], ['buyWood', 50, 'gold', 100, 'wood'], ['buyIron', 80, 'gold', 40, 'iron']]) c += card('mini trade', kk, T('Trade', 'Tukar'), `${a} ${resName(x)} → ${g} ${resName(y)}`, `<span class="${me.res[x] < a ? 'low' : ''}">${ICON[x]}<b>${a}</b></span><em>↓</em><span>${ICON[y]}<b>${g}</b></span>`, `data-act="trade" data-k="${kk}" data-x="${x}" data-a="${a}"`);
@@ -453,7 +500,7 @@ export class Game {
     if (type === 'pintu' && done) c += card('mini', 'wall', T('Wall', 'Tembok'), T('Change back to a wall, free', 'Tukar jadi tembok, percuma'), this.picture('kubu') + `<div class="t">${T('Make a wall', 'Jadikan tembok')}</div>`, 'data-act="gate" data-to="kubu"');
     this.openPanel('building', this.barHtml(bldName(k, type), bar) + `<div class="about"><div class="use">${this.useText(type)}</div>${type !== 'istana' && !isLair(type) ? this.downBtn(b) : ''}</div>` + (c ? `<div class="cards">${c}</div>` : ''));
     this.bindPanel({
-      wm: () => this.send({ type: 'workers', b: id, d: -1 }), wp: () => this.send({ type: 'workers', b: id, d: 1 }), auto: () => this.send({ type: 'autoW', on: !this.me.autoW }),
+      cm: () => this.send({ type: 'crew', b: id, d: -1 }), cp: () => this.send({ type: 'crew', b: id, d: 1 }), wm: () => this.send({ type: 'workers', b: id, d: -1 }), wp: () => this.send({ type: 'workers', b: id, d: 1 }), auto: () => this.send({ type: 'autoW', on: !this.me.autoW }),
       flag: () => this.enterFlag(id), noflag: () => this.send({ type: 'rally', b: id, hex: -1 }), cancel: d => this.send({ type: 'cancel', b: id, u: d.u }),
       train: d => { const c = unitCost(k, d.u, this.me.age), n = +d.n, why = this.trainWhy(this.bld(id), d.u, n); if (!canPay(this.me.res, c, n)) this.needMore(c, n); else if (why) this.toast(why, true); else this.send({ type: 'train', b: id, u: d.u, n }); },
       repair: () => this.send({ type: 'repair', b: id }), repairAll: () => this.send({ type: 'repair', all: true }), trade: d => { if (this.me.res[d.x] < +d.a) this.needMore({ [d.x]: +d.a }); else this.send({ type: 'trade', kind: d.k }); },
@@ -484,10 +531,11 @@ export class Game {
   unitLine(u) {
     const s = unitStats(this.kingdom(), u);
     if (u === 'pirate') return T('cheap and quick to train', 'murah dan cepat dilatih'); if (this.me.age >= 2 && (u === 'sword' || u === 'cavalry')) return T('shoots from 2 tiles', 'menembak dari 2 petak') + (u === 'cavalry' ? ', ' + T('beats archers', 'kalahkan pemanah') : ''); if (u === 'archer') return T('beats spears, range ', 'kalahkan tombak, jarak ') + reachOf(s, u, this.me.age);
-    const beats = { spear: T('beats cavalry', 'kalahkan berkuda'), cavalry: T('beats archers', 'kalahkan pemanah'), siege: T('x4 against buildings', 'x4 pada bangunan'), sword: T('good at everything', 'serba boleh'), ship: T('on water', 'di air'), boat: T('carries 4 squads over water', 'bawa 4 pasukan menyeberang air'), scout: T('explores by itself', 'meninjau sendiri'), hero: T('one at a time', 'satu sahaja'), mecha: T('one at a time', 'satu sahaja'), shaman: T('calls ghosts, has one special power', 'memanggil hantu, ada satu kuasa istimewa'), ponti: T('flies over walls, scares villagers', 'terbang melepasi tembok, menakutkan rakyat'), dragon: T('breathes fire from far, one at a time', 'menyembur api dari jauh, seekor sahaja'), golem: T('x3 against buildings, two at most', 'x3 pada bangunan, paling banyak dua'), tiger: T('fast, beats archers', 'laju, kalahkan pemanah') }[s.cls] || '';
+    const beats = { spear: T('beats cavalry', 'kalahkan berkuda'), cavalry: T('beats archers', 'kalahkan pemanah'), siege: T('x4 against buildings', 'x4 pada bangunan'), sword: T('good at everything', 'serba boleh'), ship: T('on water', 'di air'), boat: T('carries 4 squads over water', 'bawa 4 pasukan menyeberang air'), scout: T('explores by itself, weak attack, 8 at most', 'meninjau sendiri, serangan lemah, paling banyak 8'), hero: T('one at a time', 'satu sahaja'), mecha: T('one at a time', 'satu sahaja'), shaman: T('calls ghosts, has one special power', 'memanggil hantu, ada satu kuasa istimewa'), ponti: T('flies over walls, scares villagers', 'terbang melepasi tembok, menakutkan rakyat'), dragon: T('breathes fire from far', 'menyembur api dari jauh'), golem: T('x3 against buildings', 'x3 pada bangunan'), tiger: T('fast, beats archers', 'laju, kalahkan pemanah') }[s.cls] || '';
     return beats;
   }
   // soldiers of this kind that I have now (villagers: all of them)
+  creaMax(u, place) { return creatureMax(u, this.countMine(place), this.o.crea ?? 1); }
   haveOf(u) { return u === 'rakyat' ? this.me.rakyat : this.mySquads().reduce((a, s) => a + this.mixOf(s).reduce((c, [t, n]) => c + (t === u ? n : 0), 0), 0); }
   // one line on the card for everything of this kind that is being trained: how many, time left, take the newest back
   makingRow(u, queue, qp) {
@@ -505,6 +553,7 @@ export class Game {
       if (st.minAge && me.age < st.minAge) return T('Needs the ', 'Perlu ') + ageName(st.minAge);
       if (st.max) { const have = this.snap.s.filter(s => s[1] === this.me_id && this.mixOf(s).some(x => x[0] === u)).length + this.snap.b.filter(x => x[2] === this.me_id).reduce((a, x) => a + x[7].filter(q => q[0] === u).length, 0); if (have >= st.max) return st.max > 1 ? T('You have all ', 'Sudah ada ') + st.max : T('Only one at a time', 'Satu sahaja pada satu masa'); }
     }
+    if (PLACE[u]) { const mx = this.creaMax(u, b[1]), made = this.snap.b.filter(x => x[2] === this.me_id).reduce((a, x) => a + x[7].reduce((c, q) => c + (q[0] === u ? q[1] : 0), 0), 0); if (this.haveOf(u) + made + n > mx) return T('Take another ', 'Tawan satu lagi ') + bldName(k, b[1]) + T(' for more', ' untuk lebih'); }
     const popPer = u === 'rakyat' ? 1 : (unitStats(k, u).pop ?? 1);
     if (me.pop + popPer > me.cap) return T('Build more houses', 'Bina lebih banyak rumah');
     if (!canPay(me.res, unitCost(k, u, me.age))) return noRes(me.res, unitCost(k, u, me.age));
@@ -540,16 +589,18 @@ export class Game {
     if (what === 'power' && me.cool > 0) return T('Ready in ', 'Sedia dalam ') + Math.ceil(me.cool) + ' s'; return null;
   }
   enterMagic(what) {
-    const why = this.magicWhy(what); if (why) { play('alert'); this.toast(why, true); return; } if (this.hideInfo) this.hideInfo(); this.select([]); this.buildType = null; this.magic = what; this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open');
+    const why = this.magicWhy(what); if (why) { play('alert'); this.toast(why, true); return; } if (this.hideInfo) this.hideInfo(); this.barBtns(false); this.select([]); this.buildType = null; this.magic = what; this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open');
     this._mk = 0; this.magicMark(); $('buildBar').classList.remove('hidden'); const sh = this.shaman(); if (what === 'power' && sh) this.R.focusHex(sh[3]); play('spell', 0.4);
   }
   magicMark() {
+    if (this.magic === 'strike') { this.strikeMark(); return; }
     const now = performance.now(); if (now - (this._mk || 0) < 250) return; this._mk = now; const k = this.kingdom(), M = magicOf(k); let tx;
     if (this.magic === 'power') { if (!this.shaman()) { this.exitBuild(); return; } const L = this.powerTargets(); this.R.setBuildHighlight(L.map(s => s[4] >= 0 && s[5] > 0.5 ? s[4] : s[3]), M.foe ? 0xc08aff : 0xffd84a); tx = L.length ? (M.foe ? T('Tap a purple enemy squad: ', 'Tekan pasukan musuh berpetak ungu: ') : T('Tap one of your squads: ', 'Tekan satu pasukan anda: ')) + M.name : (M.foe ? T('No enemy near your ', 'Tiada musuh dekat ') : T('No soldiers near your ', 'Tiada askar dekat ')) + unitName(k, 'shaman'); }
     else { this.R.setBuildHighlight([...this.shields()], 0xff5a4a); tx = T('Tap any land you have explored: ', 'Tekan mana-mana tanah yang sudah diterokai: ') + unitName(k, 'ghost') + T('. Red is protected', '. Merah dilindungi'); }
     if ($('buildBarText').textContent !== tx) $('buildBarText').textContent = tx;
   }
   castAt(hex) {
+    if (this.magic === 'strike') { this.aimAt(hex); play('click'); return; }
     const what = this.magic, late = this.magicWhy(what); if (late) { this.toast(late, true); this.exitBuild(); return; }
     if (what === 'power') { const L = this.powerTargets(), s = L.find(s => s[3] === hex || s[4] === hex) || L.filter(s => this.map.dist(s[3], hex) === 1)[0]; if (!s) { this.toast($('buildBarText').textContent, true); return; } this.send({ type: 'power', hex: s[3] }); this.R.pingTarget(s[3], 0xc08aff); this.exitBuild(); return; }
     const m = this.map, why = !this.R.explored[hex] ? 'dark' : !m.passLand(hex) ? 'land' : this.snap.b.some(b => b[3] === hex && b[10] === undefined) || this.on.some(s => s[3] === hex && this.foe(s[1])) ? 'taken' : this.shields().has(hex) ? 'shield' : ''; if (why) { play('alert'); this.toast(this.spiritWhy(why), true); return; }
@@ -570,6 +621,20 @@ export class Game {
       ward: () => { const why = this.lockWhy('tiang'); if (!why) this.enterBuild('tiang'); else if (why.startsWith(T('Need ', 'Perlu ') + '<b')) this.needMore(buildCostFor(k, 'tiang', 0)); else this.toast(why, true); } });
   }
 
+  // ---------- aiming a great power: tap or drag, look at the red tiles, then press Strike ----------
+  enterStrike(k) {
+    if (this.hideInfo) this.hideInfo(); this.select([]); this.buildType = null; this.aim = k; this.magic = 'strike'; this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); $('buildBar').classList.remove('hidden'); this.barBtns(true);
+    $('buildBarOk').textContent = BOSSES[k].power + ' ' + T('Strike', 'Serang'); $('buildBarNext').textContent = '👑 ' + T('Palace', 'Istana'); this._pi = -1; this.aimHex = -1; this.nextPalace();
+  }
+  nextPalace() { const L = this.snap.b.filter(b => b[1] === 'istana' && this.foe(b[2])); if (!L.length) return; this._pi = (this._pi + 1) % L.length; this.aimAt(L[this._pi][3]); this.R.focusHex(L[this._pi][3], Math.max(this.R.dist, 9)); }
+  aimAt(h) { const ok = this.R.explored[h] || this.snap.b.some(b => b[3] === h && b[1] === 'istana'); if (!ok) { if (performance.now() - (this._dk || 0) > 1500) { this._dk = performance.now(); this.toast(T('Explore this place first', 'Terokai tempat ini dahulu'), true); } return; } this.aimHex = h; this._mk = 0; this.strikeMark(); }
+  strikeMark() {
+    const now = performance.now(); if (now - (this._mk || 0) < 250) return; this._mk = now; if (this.me.pow[BOSS_IDS.indexOf(this.aim)] !== 0) { this.exitBuild(); return; } if (!(this.aimHex >= 0)) return;
+    const B = bossOf(this.aim), m = this.map, H = m.within(this.aimHex, B.r), S = new Set(H), L = this.snap.b.filter(b => this.foe(b[2]) && !isLair(b[1]) && (S.has(b[3]) || b[10] !== undefined && S.has(b[10])) && (this.R.explored[b[3]] || b[1] === 'istana')), q = this.on.filter(s => this.foe(s[1]) && S.has(s[3]) && this.R.seen(s[3]) && !isBoss(s[2])).length, big = L.find(b => BUILDINGS[b[1]].city);
+    this.R.setBuildHighlight(H, 0xff4a3a); const tx = B.power + ' ' + (big ? '👑 ' + this.meta.players[big[2]].name + ' · ' : '') + L.length + (L.length === 1 ? T(' building', ' bangunan') : T(' buildings', ' bangunan')) + ', ' + q + (q === 1 ? T(' squad', ' pasukan') : T(' squads', ' pasukan')); if ($('buildBarText').textContent !== tx) $('buildBarText').textContent = tx; $('buildBarOk').disabled = !(L.length || q);
+  }
+  fireStrike() { if (this.magic !== 'strike' || !(this.aimHex >= 0)) return; this.send({ type: 'strike', k: this.aim, hex: this.aimHex }); this.aim = ''; this.exitBuild(); }
+
   // ---------- bosses, great powers, trader ----------
   powerReady(v) { const o = this._pow; this._pow = v; if (o) BOSS_IDS.forEach((k, i) => { if (o[i] > 0 && v[i] === 0) { play('done'); const B = bossOf(k); this.toast(`${B.power} <b>${B.strike}</b> ${T('is ready again', 'sedia semula')}`); } }); }
   bossEvent(e) {
@@ -579,8 +644,8 @@ export class Game {
     else if (k === 'bosssoon') { play('gong'); this.toast(T('👹 The ground shakes: three bosses wake up in 1 minute', '👹 Bumi bergegar: tiga raja makhluk bangun dalam 1 minit')); }
     else if (k === 'bosswake') { const all = this.snap.bs.every(b => b[1]), have = this.me.pow[BOSS_IDS.indexOf(e[1])] >= 0; if (all || !have) play('roar'); if ((all || !have) && this.t - (this._wake ?? -99) > 3) this.toast(all ? T('👹 All three bosses are awake!', '👹 Ketiga-tiga raja makhluk sudah bangun!') : B.icon + ' ' + B.name + T(' is awake again', ' bangun semula'), false, all ? 'garuda' : e[1]); this._wake = this.t; }
     else if (k === 'bossdown') { play(mine(e[3]) ? 'win' : 'gong'); const g = e[4].find(a => mine(a[0])); if (mine(e[3])) this.toast(`${B.icon} ${B.name} ${T('is beaten! Yours for the whole match:', 'tewas! Milik anda sepanjang perlawanan:')} ${B.power} <b>${B.strike}</b>`, false, 'p_' + e[1]); else this.toast(`${who(e[3]).name} ${T('beat', 'menewaskan')} ${B.icon} ${B.name} ${T('and has', 'dan dapat')} ${B.power} ${B.strike}`, this.foe(e[3]), 'p_' + e[1]); if (g) this.toast(T('Your share: ', 'Bahagian anda: ') + `+${g[1]} ${resName('gold').toLowerCase()}, +${g[2]} ${resName('food').toLowerCase()}, +${g[3]} ${resName('iron').toLowerCase()}`); }
-    else if (k === 'strike') { play('alert'); if (mine(e[3])) this.toast(`${B.power} <b>${B.strike}</b> ${T('hits your Palace in 5 seconds! Sent by', 'kena Istana anda dalam 5 saat! Dihantar oleh')} ${who(e[2]).name}`, true, 'p_' + e[1]); else this.toast(`${who(e[2]).name}: ${B.power} ${B.strike} → ${who(e[3]).name}`, false, 'p_' + e[1]); if (mine(e[2]) || mine(e[3])) this.R.focusHex(e[4]); if (mine(e[3])) this.lastAttackHex = e[4]; }
-    else if (k === 'struck') { if (this.R.seen(e[4]) || mine(e[3])) play('doom'); if (mine(e[3]) && !e[6]) this.toast(T('Your Palace lost half of its strength. Repair it now!', 'Istana anda hilang separuh kekuatan. Baiki sekarang!') + (e[5] ? ' ' + e[5] + T(' buildings lost', ' bangunan musnah') : ''), true); else if (mine(e[2])) this.toast(e[6] ? T('The Palace of ', 'Istana ') + who(e[3]).name + T(' has fallen!', ' tumbang!') : T('Hit! The Palace lost half of its strength', 'Kena! Istana itu hilang separuh kekuatan') + (e[5] ? ', ' + e[5] + T(' buildings destroyed', ' bangunan musnah') : '')); }
+    else if (k === 'strike') { play('alert'); if (mine(e[3])) this.toast(`${B.power} <b>${B.strike}</b> ${T('hits your land in 5 seconds! Sent by', 'kena tanah anda dalam 5 saat! Dihantar oleh')} ${who(e[2]).name}`, true, 'p_' + e[1]); else this.toast(`${who(e[2]).name}: ${B.power} ${B.strike}${who(e[3]) ? ' → ' + who(e[3]).name : ''}`, false, 'p_' + e[1]); if (mine(e[2]) || mine(e[3])) this.R.focusHex(e[4]); if (mine(e[3])) this.lastAttackHex = e[4]; }
+    else if (k === 'struck') { if (this.R.seen(e[4]) || mine(e[3])) play('doom'); if (mine(e[3]) && e[6] < 2) this.toast((e[6] ? T('Your Palace lost half of its strength. Repair it now!', 'Istana anda hilang separuh kekuatan. Baiki sekarang!') : T('Your land was hit!', 'Tanah anda terkena!')) + (e[5] ? ' ' + e[5] + T(' buildings lost', ' bangunan musnah') : ''), true); else if (mine(e[2])) this.toast(e[6] === 2 ? T('An enemy Palace has fallen!', 'Sebuah istana musuh tumbang!') : (e[6] ? T('Hit! The Palace lost half of its strength', 'Kena! Istana itu hilang separuh kekuatan') : T('Hit!', 'Kena!')) + (e[5] ? ', ' + e[5] + T(' buildings destroyed', ' bangunan musnah') : '')); }
     else if (k === 'herodie') { if (mine(e[1])) { play('alert'); this.toast(e[3] ? T('Your hero has fallen. The army loses heart for 20 seconds', 'Wira anda tumbang. Angkatan hilang semangat selama 20 saat') : T('Your hero has fallen', 'Wira anda tumbang'), true); } else if (this.R.seen(e[2])) this.toast(T('The hero of ', 'Wira ') + who(e[1]).name + T(' has fallen', ' tumbang')); }
     else if (k === 'relic') { if (mine(e[1])) { play('gong'); this.toast('✨ ' + T('You found the ', 'Anda jumpa ') + '<b>' + relicName(this.kingdom()) + '</b>! ' + T('Your hero is much stronger', 'Wira anda jauh lebih kuat'), false, 'r_' + this.kingdom()); } else if (this.R.seen(e[2])) this.toast(who(e[1]).name + ': ✨ ' + relicName(who(e[1]).kingdom)); }
     else if (k === 'relicdrop') { if (mine(e[1])) { play('alert'); this.toast(T('Your hero dropped the ', 'Wira anda terjatuh ') + relicName(this.kingdom()), true); } else if (this.R.seen(e[2])) this.toast('✨ ' + relicName(who(e[1]).kingdom) + T(' lies on the ground. Take it!', ' ada di atas tanah. Ambil!')); }
@@ -591,11 +656,8 @@ export class Game {
   openBoss(refresh) {
     if (!refresh && this.panelKind === 'boss') { this.closePanel(); return; }
     const k = this.kingdom(), me = this.me, tr = this.snap.tr, card = (key, name, text, img, foot, dim = false) => `<div class="card magic boss ${dim ? 'dim' : ''} ${img ? '' : 'noimg'}" ${this.tell('o-' + key, name, text)}>${img}<div class="t">${name}</div><div class="d">${text}</div><div class="foot">${foot}</div></div>`, big = x => `<div class="big">${x}</div>`;
-    if (this.aim && me.pow[BOSS_IDS.indexOf(this.aim)] !== 0) this.aim = ''; let c = '', bar;
-    if (this.aim) { // choose whose palace
-      const B = bossOf(this.aim); bar = this.barHtml(B.power + ' ' + B.strike, `<span class="note">${T('Whose Palace?', 'Istana siapa?')}</span><button data-act="back">${T('Back', 'Kembali')}</button>`);
-      for (const p of this.meta.players) if (!p.wild && this.P[p.id].alive && this.foe(p.id)) c += card('t' + p.id, `<i class="pdot" style="background:${p.color}"></i>${p.name}`, B.line, '', `<button data-act="fire" data-to="${p.id}" class="hot">${B.power} ${T('Strike', 'Serang')}</button>`);
-    } else {
+    let c = '', bar;
+    {
       bar = this.barHtml('👹 ' + T('Bosses', 'Raja makhluk'), `<span class="note">${T('The last blow wins the power', 'Pukulan terakhir dapat kuasa')}</span>`);
       BOSS_IDS.forEach((b, i) => { const w = me.pow[i]; if (w < 0) return; const B = bossOf(b); c += card('s' + b, B.power + ' ' + B.strike, B.line, art('p_' + b), w ? `<span class="note">${T('Ready in ', 'Sedia dalam ') + fmt(w)}</span>` : `<button data-act="aim" data-k="${b}" class="hot">${T('Use', 'Guna')}</button>`, w > 0); });
       if (tr && tr[7] < 0) c += card('tr', '⛵ ' + (tr[2] > 1 ? tr[2] + ' ' : '') + unitName(k, tr[1]), T('First to pay gets it. Leaves in ', 'Siapa bayar dahulu dapat. Pergi dalam ') + fmt(tr[5] - this.t), this.picture(tr[1], true), `<span class="cost">${costHtml({ gold: tr[3] }, me.res)}</span><button data-act="buy" class="${me.res.gold >= tr[3] ? 'hot' : ''}">${T('Buy', 'Beli')}</button>`);
@@ -603,7 +665,7 @@ export class Game {
       const rl = this.snap.rl; if (rl) { const own = rl[1]; c += card('rl', '✨ ' + relicName(own >= 0 ? this.meta.players[own].kingdom : k), own === this.me_id ? T('Yours. Your hero hits much harder and is harder to beat. If the hero falls, it drops there.', 'Milik anda. Wira anda jauh lebih kuat. Jika wira tumbang, ia jatuh di situ.') : own >= 0 ? T('Held by ', 'Dipegang oleh ') + this.meta.players[own].name + T('. Beat their hero to take it.', '. Tewaskan wira mereka untuk merampasnya.') : T('Hidden somewhere on this map. Walk over it to take it: it makes your hero much stronger.', 'Tersembunyi di peta ini. Lalu di tempatnya untuk ambil: wira anda jadi jauh lebih kuat.'), art('r_' + (own >= 0 ? this.meta.players[own].kingdom : k)), '', own !== this.me_id); }
     }
     this.openPanel('boss', bar + `<div class="cards">${c}</div>`);
-    this.bindPanel({ aim: d => { this.aim = d.k; this.openBoss(true); }, back: () => { this.aim = ''; this.openBoss(true); }, look: d => this.R.focusHex(this.map.sites[d.k], Math.max(this.R.dist, 9)), buy: () => { const t = this.snap.tr; if (!t || t[7] >= 0) return; if (this.me.res.gold < t[3]) this.needMore({ gold: t[3] }); else this.send({ type: 'buy' }); }, fire: d => { this.send({ type: 'strike', k: this.aim, to: +d.to }); this.aim = ''; this.closePanel(); } });
+    this.bindPanel({ aim: d => this.enterStrike(d.k), look: d => this.R.focusHex(this.map.sites[d.k], Math.max(this.R.dist, 9)), buy: () => { const t = this.snap.tr; if (!t || t[7] >= 0) return; if (this.me.res.gold < t[3]) this.needMore({ gold: t[3] }); else this.send({ type: 'buy' }); } });
   }
 
   // ---------- build mode ----------
@@ -630,12 +692,12 @@ export class Game {
   }
   buildText() { const t = this.buildType, ok = this.validHexes(t).length, n = bldName(this.kingdom(), t); $('buildBarText').textContent = ok ? (t === 'kubu' ? T('Tap a green line to place ', 'Tekan garisan hijau untuk ') : T('Tap a green hex to place ', 'Tekan petak hijau untuk ')) + n : T('No free place for ', 'Tiada tempat untuk ') + n + (t !== 'pos' && BUILDINGS[t].on.includes('plains') && this.countMine('pos') < posMax(this.me.age) ? T('. Build a Border post for more land', '. Bina Pos Sempadan untuk lebih tanah') : ''); }
   enterBuild(t) {
-    if (this.hideInfo) this.hideInfo(); this.magic = null; this.buildType = t; this.select([]); const hexes = this.validHexes(t); this.R.setBuildHighlight(hexes);
+    if (this.hideInfo) this.hideInfo(); this.magic = null; this.barBtns(false); this.buildType = t; this.select([]); const hexes = this.validHexes(t); this.R.setBuildHighlight(hexes);
     this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open');
     this.buildText();
     $('buildBar').classList.remove('hidden');
   }
-  exitBuild() { if (this.flagB) this.exitFlag(); this.buildType = null; this.magic = null; this.R.setBuildHighlight(null); $('buildBar').classList.add('hidden'); }
+  exitBuild() { if (this.flagB) this.exitFlag(); this.buildType = null; this.magic = null; this.aimHex = -1; this.barBtns(false); this.R.setBuildHighlight(null); $('buildBar').classList.add('hidden'); }
   countMine(t) { return this.snap.b.filter(b => b[2] === this.me_id && b[1] === t).length + (t === 'kota' ? this.mySquads().filter(s => s[2] === 'wagon').length : 0); }
   // why a town cannot stand here (null = it can)
   settleWhy(i) {
@@ -708,11 +770,11 @@ export class Game {
     if (!refresh && this.panelKind === 'research') { this.closePanel(); return; }
     const k0 = this.kingdom(), me = this.me, hall = this.snap.b.find(b => b[2] === this.me_id && b[1] === 'balai' && b[5] >= 100); let c = '';
     if (!hall) c += `<div class="card mini call" data-act="build" ${this.tell('hall', bldName(k0, 'balai'), T('Upgrades happen here. Build it first.', 'Naik taraf dibuat di sini. Bina dahulu.'))}>${this.picture('balai')}<div class="t">${T('Build it first', 'Bina dahulu')}</div><div class="cost">${costHtml(buildCostFor(k0, 'balai', 0), me.res)}</div></div>`;
-    const ready = this.ageReady(); if (me.age < 3) c += `<div class="card wide age ${ready === true ? 'call' : ''}" ${this.tell('age', ageName(me.age + 1), T('Every building and soldier upgrades by itself.', 'Semua bangunan dan askar naik taraf sendiri.') + (me.age === 2 ? T(' Soldiers become solar robots.', ' Askar jadi robot suria.') : ''), ready === true ? '' : ready)}><div class="t">⭐ ${ageName(me.age + 1)}</div><div class="cost">${costHtml(AGE_UP[me.age].cost, me.res)}</div>${me.ageUp >= 0 ? `<div class="prog"><i style="width:${me.ageUp * 100}%"></i></div>` : ready === true ? `<div class="btns"><button data-act="age" class="primary">${T('Age up', 'Naik zaman')}</button></div>` : `<div class="why">${ready}</div>`}</div>`;
+    const ready = this.ageReady(); if (me.age < 3) c += `<div class="card wide age ${ready === true ? 'call' : ''}" ${this.tell('age', ageName(me.age + 1), T('Every building and soldier upgrades by itself.', 'Semua bangunan dan askar naik taraf sendiri.') + (me.age === 2 ? T(' Soldiers become solar robots.', ' Askar jadi robot suria.') : ''), ready === true ? '' : ready)}><div class="t">⭐ ${ageName(me.age + 1)}</div><div class="d">${T('Every building and soldier gets stronger, with new ones to unlock.', 'Semua bangunan dan askar jadi lebih kuat, dan buka yang baharu.')}</div><div class="cost">${costHtml(AGE_UP[me.age].cost, me.res)}</div>${me.ageUp >= 0 ? `<div class="prog"><i style="width:${me.ageUp * 100}%"></i></div>` : ready === true ? `<div class="btns"><button data-act="age" class="primary">${T('Age up', 'Naik zaman')}</button></div>` : `<div class="why">${ready}</div>`}</div>`;
     const EM = { trade: '💰', mil: '⚔', civic: '🏛', sci: '🔬' };
     for (const k of RESEARCH_IDS) {
       const lv = me.research[k], L = resLine(k), next = lv + 1, why = this.resWhy(k), busy = me.researching && me.researching[0] === k;
-      c += `<div class="card wide ${why && !busy ? 'locked' : ''}" ${this.tell('r-' + k, L.name, (next <= 3 ? T('Next: ', 'Seterusnya: ') + L.lv[lv] + '<br>' : '') + L.fx, busy ? '' : why)}><div class="t">${EM[k] || ''} ${L.name} <span class="dots">${'●'.repeat(lv)}${'○'.repeat(3 - lv)}</span></div>${next <= 3 ? `<div class="cost">${costHtml(researchCost(next), me.res)}</div>` : ''}${busy ? `<div class="prog"><i style="width:${me.researching[1] * 100}%"></i></div>` : why ? `<div class="why">${why}</div>` : `<div class="btns"><button data-act="res" data-k="${k}" class="primary">${T('Upgrade', 'Naik taraf')}</button></div>`}</div>`;
+      c += `<div class="card wide res4 ${why && !busy ? 'locked' : ''}" ${this.tell('r-' + k, L.name, (next <= 3 ? T('Next: ', 'Seterusnya: ') + L.lv[lv] + '<br>' : '') + L.fx, busy ? '' : why)}><div class="t">${EM[k] || ''} ${L.name} <span class="dots">${'●'.repeat(lv)}${'○'.repeat(3 - lv)}</span></div><div class="d">${L.use}.<br>${L.fx}${next <= 3 ? `<br><b>${T('Next: ', 'Seterusnya: ')}</b>${L.lv[lv]}` : ''}</div>${next <= 3 ? `<div class="cost">${costHtml(researchCost(next), me.res)}</div>` : ''}${busy ? `<div class="prog"><i style="width:${me.researching[1] * 100}%"></i></div>` : why ? `<div class="why">${why}</div>` : `<div class="btns"><button data-act="res" data-k="${k}" class="primary">${T('Upgrade', 'Naik taraf')}</button></div>`}</div>`;
     }
     const mend = hall ? this.repairRow(hall) : '', own = hall && this.selB === hall[0]; if (mend || own) c += `<div class="card wide"><div class="t">${bldName(k0, 'balai')}</div><div class="d">${this.useText('balai')}</div>${mend}${own ? this.downBtn(hall) : ''}</div>`;
     this.openPanel('research', this.tabBar('up') + `<div class="cards">${c}</div>`);

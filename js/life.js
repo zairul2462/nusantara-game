@@ -231,14 +231,15 @@ export class Life {
     return { hex, x: x + Math.cos(a) * r, z: z + Math.sin(a) * r * (job ? 0.94 : 1), cx: x, cz: z };
   }
   syncWorkers(o, list, p) {
+    const sites = new Set(list.filter(b => b[5] < 100 || b[9] & 2).map(b => b[0]));
     const want = new Map([[0, p[9]]]); for (const b of list) if (b[6] > 0) want.set(b[0], b[6]);
     let A = this.wk.get(o); const first = !A; if (!A) this.wk.set(o, A = []); const cnt = new Map(), free = [];
     for (const w of A) { const c = cnt.get(w.job) || 0; if (c < (want.get(w.job) || 0)) { cnt.set(w.job, c + 1); w.i = c; } else free.push(w); }
     for (const [job, n] of want) for (let c = cnt.get(job) || 0; c < n; c++) {
       const to = this.slot(o, job, c); if (!to) continue; let w = null;
-      const C = this.crew.get(o) || [], ci = job ? C.findIndex(q => q.bid === job) : -1;
+      const C = this.crew.get(o) || [], ci = C.findIndex(q => job ? q.bid === job && !sites.has(job) : q.bid && !q.w.leave && !sites.has(q.bid)); // builders who are done take a job or rest
       if (free.length) { let b = 0; for (let i = 1; i < free.length; i++) if (Math.hypot(free[i].x - to.x, free[i].z - to.z) < Math.hypot(free[b].x - to.x, free[b].z - to.z)) b = i; w = free.splice(b, 1)[0]; }
-      else if (ci >= 0) { w = C.splice(ci, 1)[0].w; w.v = 0; w.leave = false; A.push(w); } // whoever built it stays to work there
+      else if (ci >= 0) { w = C.splice(ci, 1)[0].w; w.v = 0; w.at = 0; w.leave = false; A.push(w); } // whoever built it stays to work there
       else { const T = this.towns.get(o), h = first ? null : T && T.hub != null ? this.map.world(T.hub) : null; w = { id: ++this._wid || (this._wid = 1), x: h ? h[0] + (hash(A.length + c) - 0.5) * 0.3 : to.x, z: h ? h[1] + 0.6 : to.z, y: null, r: 0, path: [], seed: Math.floor(hash(A.length * 7 + o) * 1000) }; A.push(w); }
       w.job = job; w.i = c; w.to = to; w.trip = 0; w.load = null; this.walkTo(w, to, o);
     }
@@ -250,16 +251,16 @@ export class Life {
   syncCrew(o, list) {
     const T = this.towns.get(o); if (!T || T.hub == null) return; if (!this.crew.has(o)) this.crew.set(o, []); let C = this.crew.get(o); const need = new Map();
     for (const b of list) if (b[5] < 100 || b[9] & 2) need.set(b[0], b);
-    const idle = C.filter(q => !need.has(q.bid) && !q.w.leave); this.crew.set(o, C = C.filter(q => !idle.includes(q))); const have = new Map(); for (const q of C) if (!q.w.leave) have.set(q.bid, (have.get(q.bid) || 0) + 1);
+    const team = new Map(this.R.snap.cw || []), cnt = new Map(), idle = C.filter(q => { if (q.w.leave || !need.has(q.bid)) return true; const n = (cnt.get(q.bid) || 0) + 1; cnt.set(q.bid, n); return n > (team.get(q.bid) || 0); }); this.crew.set(o, C = C.filter(q => !idle.includes(q))); const have = new Map(); for (const q of C) if (!q.w.leave) have.set(q.bid, (have.get(q.bid) || 0) + 1);
     for (const [id, b] of need) {
-      const wall = b[10] !== undefined, n = wall ? 1 : 2, p = this.R.place.get(id); if (!p || C.length > 26) continue;
+      const wall = b[10] !== undefined, n = team.get(id) || 0, p = this.R.place.get(id); if (!p || C.length > 60) continue;
       for (let i = have.get(id) || 0; i < n; i++) {
-        const h = this.cityOf(T, b[3]), [hx, hz] = this.map.world(h), [cx, cz] = this.map.world(b[3]); let to = this.slot(o, id, i * 2); if (wall) to = { hex: b[3], x: p.x + (cx - p.x) * 0.24, z: p.z + (cz - p.z) * 0.24, cx: p.x, cz: p.z }; if (!to) continue;
-        const near = idle.length ? idle.pop().w : null, w = near || { id: ++this._wid || (this._wid = 1), x: hx + (i ? 0.1 : -0.1), z: hz + 0.55, y: null, r: 0, path: [], seed: Math.floor(hash(id * 7 + i) * 1000) }; w.leave = false; w.to = to; this.walkTo(w, to, o);
+        const h = this.cityOf(T, b[3]), [hx, hz] = this.map.world(h), [cx, cz] = this.map.world(b[3]); let to = this.slot(o, id, i * 2); if (wall) to = { hex: b[3], x: p.x + (cx - p.x) * 0.24 + i * 0.12, z: p.z + (cz - p.z) * 0.24, cx: p.x, cz: p.z }; if (!to) continue;
+        let ni = -1, nd = 1e9; idle.forEach((q, j) => { const d = Math.hypot(q.w.x - cx, q.w.z - cz); if (d < nd) { nd = d; ni = j; } }); const near = ni >= 0 ? idle.splice(ni, 1)[0].w : null, w = near || { id: ++this._wid || (this._wid = 1), x: hx + (i ? 0.1 : -0.1), z: hz + 0.55, y: null, r: 0, path: [], seed: Math.floor(hash(id * 7 + i) * 1000) }; w.leave = false; w.to = to; this.walkTo(w, to, o);
         let L = 0, x = w.x, z = w.z; for (const q of w.path) { L += Math.hypot(q[0] - x, q[1] - z); [x, z] = q; } w.v = Math.min(1.7, Math.max(0.75, L / Math.max(1.5, Math.min(8, this.map.dist(h, b[3]) * 1.7)))); C.push({ w, bid: id });
       }
     }
-    for (const q of idle) this.sendHome(o, q.w);
+    for (const q of idle) if (q.w.leave) C.push(q); else this.sendHome(o, q.w);
   }
   step(w, st) { while (w.path.length && st > 0) { const [x, z] = w.path[0], dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz); if (d <= st) { w.x = x; w.z = z; w.path.shift(); st -= d; } else { w.x += dx / d * st; w.z += dz / d * st; w.r = Math.atan2(dx, dz); st = 0; } } }
   walkTo(w, to, o) {
@@ -269,7 +270,7 @@ export class Life {
     const h0 = this.map.pick(w.x, w.z), a = h0 >= 0 ? near(h0, w.x, w.z) : -1, b = near(to.hex, to.x, to.z); const r = a >= 0 && b >= 0 ? this.route(new Set([a]), b, null, 40, shut, xt) || this.route(new Set([a]), b, null, 40) : null; w.path = [];
     if (r) { let c = a; w.path.push([this.N[a].x, this.N[a].z]); for (const e of r) { c = e.a === c ? e.b : e.a; w.path.push([this.N[c].x, this.N[c].z]); } } w.path.push([to.x, to.z]);
   }
-  pick(cx, cy, touch) { let best = null, bd = touch ? 20 : 15; for (const q of this.pickList) { const d = Math.hypot(q.sx - cx, q.sy - cy); if (d < bd) { bd = d; best = q.w; } } return best; }
+  pick(cx, cy, touch, foe = false) { let best = null, bd = touch ? 20 : 15; for (const q of this.pickList) { if (foe !== (q.w.o !== this.R.meta.me)) continue; const d = Math.hypot(q.sx - cx, q.sy - cy); if (d < bd) { bd = d; best = q.w; } } return best; }
 
   // ---------- drawing ----------
   put(key, fn, x, y, z, r, s, c, m = null, w = null) {
@@ -342,12 +343,12 @@ export class Life {
       track(w, x, z, dd, 1.38, FOOT); if (w.wa > 0.3 && w.th !== undefined) r = w.th; r = w.hd = w.hd === undefined ? r : turn(w.hd, r, dd * 11);
       _e.set(tilt, r, 0, 'YXZ'); _q.setFromEuler(_e); _p.set(x, y, z); _s.setScalar(1.38); _m.compose(_p, _q, _s); this.put('w' + k + age, () => worker(k, age), 0, 0, 0, 0, 1, R.pcol[o], _m, w);
       if (w.load) { const n = 'bawa' + w.load; this.put(n, () => prop(n), 0, 0, 0, 0, 1, WHITE, _m, w); }
-      if (!crew && o === R.meta.me && !R.meta.spectate) { _p.set(x, y + 0.13, z).project(R.cam); this.pickList.push({ w, sx: (_p.x + 1) / 2 * W, sy: (1 - _p.y) / 2 * H, x, y, z }); }
+      w.o = o; if (!R.meta.spectate && (o === R.meta.me ? !crew : !ally)) { _p.set(x, y + 0.13, z).project(R.cam); this.pickList.push({ w, sx: (_p.x + 1) / 2 * W, sy: (1 - _p.y) / 2 * H, x, y, z }); }
       if (this.selW === w) { this.ring.visible = true; this.ring.position.set(x, y + 0.01, z); }
     };
     for (const [o, A] of this.wk) {
       const T = this.towns.get(o); if (!T) continue; const k = R.meta.players[o].kingdom, ally = R.allies.has(o) || R.meta.spectate; for (const w of A) one(o, w, T, k, ally, false);
-      const C = this.crew.get(o); if (C) { for (const q of C) one(o, q.w, T, k, ally, true); if (C.some(q => q.w.gone)) this.crew.set(o, C.filter(q => !q.w.gone)); }
+      const C = this.crew.get(o); if (C) { for (const q of C) { q.w.at = q.bid; one(o, q.w, T, k, ally, true); } if (C.some(q => q.w.gone)) this.crew.set(o, C.filter(q => !q.w.gone)); }
     }
   }
   // work a while, carry the load to the nearest palace or town, come back. Every second villager (or a lone one) does this.

@@ -38,7 +38,7 @@ export const TERRAIN = {
 // cls: counter class. hp/atk are per soldier. speed = hexes per second.
 export const UNITS = {
   rakyat:  { cls: 'none', hp: 5, atk: 0, range: 0, speed: 1, sight: 1 }, // not a squad unit (pool)
-  scout:   { cls: 'scout', hp: 8, atk: 0.3, range: 1, speed: 1.6, sight: 4, pop: 1, cost: { food: 40 }, time: 6, max: 1, at: 'istana' },
+  scout:   { cls: 'scout', hp: 16, atk: 2, range: 1, speed: 1.6, sight: 4, pop: 1, cost: { food: 40 }, time: 6, max: 8, maxSquad: 1, at: 'istana' },
   sword:   { cls: 'sword', hp: 12, atk: 1.2, range: 1, speed: 0.8, sight: 2, pop: 1, cost: { food: 15, gold: 8 }, time: 1.4, at: 'berek' },
   spear:   { cls: 'spear', hp: 10, atk: 1.0, range: 1, speed: 0.8, sight: 2, pop: 1, cost: { food: 12, wood: 8 }, time: 1.2, at: 'berek' },
   archer:  { cls: 'archer', hp: 7, atk: 0.9, range: 2, speed: 0.8, sight: 3, pop: 1, cost: { food: 10, wood: 12 }, time: 1.3, at: 'panah' },
@@ -53,8 +53,8 @@ export const UNITS = {
   // creatures of the wild places (see LAIRS): they guard them, and work for whoever holds the place
   pirate:  { cls: 'sword', hp: 12, atk: 1.3, range: 1, speed: 0.95, sight: 2, pop: 1, cost: { food: 12, gold: 8 }, time: 1.2, at: 'l_lanun' },
   ponti:   { cls: 'ponti', hp: 34, atk: 3, range: 1, speed: 1.3, sight: 3, pop: 3, cost: { food: 50, gold: 60 }, time: 6, at: 'l_pokok', maxSquad: 3, scare: 2, over: true }, // flies over walls
-  dragon:  { cls: 'dragon', hp: 420, atk: 11, range: 2, speed: 1.0, sight: 4, pop: 8, cost: { food: 400, gold: 400 }, time: 35, at: 'l_naga', max: 1, maxSquad: 1, over: true },
-  golem:   { cls: 'golem', hp: 460, atk: 10, range: 1, speed: 0.55, sight: 2, pop: 7, cost: { food: 200, wood: 250, gold: 100 }, time: 30, at: 'l_batu', max: 2, maxSquad: 1, bldMult: 3 },
+  dragon:  { cls: 'dragon', hp: 420, atk: 11, range: 2, speed: 1.0, sight: 4, pop: 8, cost: { food: 400, gold: 400 }, time: 35, at: 'l_naga', maxSquad: 1, over: true },
+  golem:   { cls: 'golem', hp: 460, atk: 10, range: 1, speed: 0.55, sight: 2, pop: 7, cost: { food: 200, wood: 250, gold: 100 }, time: 30, at: 'l_batu', maxSquad: 1, bldMult: 3 },
   tiger:   { cls: 'tiger', hp: 24, atk: 2.4, range: 1, speed: 1.4, sight: 3, pop: 2, cost: { food: 45, gold: 10 }, time: 3, at: 'l_rimau', maxSquad: 25 },
   ogre:    { cls: 'ogre', hp: 320, atk: 9, range: 1, speed: 0.8, sight: 2, pop: 0, cost: {}, time: 0, maxSquad: 1 },
   elf:     { cls: 'archer', hp: 9, atk: 1, range: 2, speed: 0.9, sight: 3, pop: 0, cost: {}, time: 0 },
@@ -66,10 +66,15 @@ export const UNITS = {
 };
 export const MAX_SQUAD = 50; // men on one tile
 // soldiers who can march together in one army, and how much room one takes. From the front row to the back row
-export const MIX = { hero: 1, spear: 1, sword: 1, pirate: 1, tiger: 2, cavalry: 1, archer: 1, siege: 5 };
+// creatures are big: 5 Pontianak and 2 dragons fill a tile (49 of 50), or 3 stone giants, or 4 dragons
+export const MIX = { hero: 1, golem: 15, spear: 1, sword: 1, pirate: 1, tiger: 2, cavalry: 1, ponti: 5, dragon: 12, archer: 1, siege: 5 };
+export const rear = t => UNITS[t].range >= 2 && t !== 'dragon'; // who stands behind the front row
+// how many creatures you may have for each wild place you hold (times the number chosen before the match, 0 = no limit)
+export const PLACE = { dragon: 1, golem: 1, ponti: 3 };
+export const creatureMax = (u, places, per) => !PLACE[u] || !per ? Infinity : places * PLACE[u] * per;
 export const TEAM = { back: 0.25, atk: 1.2, need: 5 }; // men behind a front row are hit much less; at least 5 in front and 5 behind: +20% attack
 export const LEAD = { atk: 1.25, sad: 0.8, time: 20, hit: 1.7 }; // a hero in front makes the army braver; when the hero falls it loses heart for a while
-export const MIX_ICON = { hero: '⭐', spear: '🔱', sword: '⚔️', pirate: '🏴‍☠️', tiger: '🐅', cavalry: '🐎', archer: '🏹', siege: '💣' };
+export const MIX_ICON = { hero: '⭐', spear: '🔱', sword: '⚔️', pirate: '🏴‍☠️', tiger: '🐅', cavalry: '🐎', archer: '🏹', siege: '💣', ponti: '👻', dragon: '🐉', golem: '🗿' };
 export const BOAT_CAP = 4;
 export const SQUAD_TYPES = ['sword', 'spear', 'archer', 'cavalry', 'siege', 'ship', 'scout', 'hero', 'mecha', 'boat', 'wagon', 'shaman', 'ghost', 'pirate', 'ponti', 'dragon', 'golem', 'tiger'];
 
@@ -170,15 +175,29 @@ export const TRAINS = {
   kandang: ['cavalry'], pandai: ['siege', 'mecha'], jeti: ['boat'], pelabuhan: ['boat', 'ship'],
 };
 export const RAKYAT = { cost: { food: 30 }, time: 2.5, pop: 1 };
+// ---------- builders ----------
+// Villagers without a job build and repair. More of them on one place work faster (two = the normal time).
+export const CREW = { keep: 2, most: 10, hp: 28 }; // keep: how many stay free when the others look for jobs. hp: health of a villager
+export const crewMax = type => BUILDINGS[type].wall ? 2 : 5;
+export const crewRate = n => [0, 0.6, 1, 1.4, 1.75, 2.1][Math.max(0, Math.min(5, n))];
+// what a building makes in one second (used by the host and by the numbers on every phone)
+export function makes(kingdom, type, workers, age, trade, boon = 1) {
+  const def = BUILDINGS[type], pm = AGE_PROD_MULT[age] * (1 + 0.1 * trade) * boon, out = {}, add = (k, v) => { out[k] = (out[k] || 0) + v; };
+  if (def.prod && workers) for (const k in def.prod) add(k, def.prod[k] * workers * pm * (kingdom === 'ayutthaya' && type === 'sawah' ? 1.25 : 1) * (kingdom === 'melaka' && k === 'gold' ? 1.15 : 1));
+  if (def.passive) for (const k in def.passive) add(k, def.passive[k] * pm * (kingdom === 'melaka' ? 1.3 : 1));
+  if (type === 'istana') { add('food', pm); add('wood', 0.6 * pm); add('gold', 0.5 * pm); }
+  if (type === 'kota') { add('food', 0.3 * pm); add('wood', 0.3 * pm); add('gold', 0.15 * pm); }
+  return out;
+}
 
 // ---------- research ----------
 const RESEARCH_N = {
-  mil:   [['Military', 'Ketenteraan'], [['Stable', 'Kandang'], ['Siege workshop and hero', 'Bengkel Kepung dan wira'], ['Giant robot (Sun Age)', 'Robot gergasi (Zaman Suria)']], ['+10% soldier health per level', '+10% nyawa askar setiap tahap']],
-  civic: [['Civic', 'Pentadbiran'], [['New towns', 'Kota baharu'], ['Wider borders', 'Sempadan lebih luas'], ['Wider borders', 'Sempadan lebih luas']], ['+1 town and +10 population per level', '+1 kota dan +10 penduduk setiap tahap']],
-  trade: [['Commerce', 'Perdagangan'], [['Market and iron mine', 'Pasar dan lombong besi'], ['Better trade', 'Dagangan lebih baik'], ['Best trade', 'Dagangan terbaik']], ['+10% resources per level', '+10% hasil setiap tahap']],
-  sci:   [['Science', 'Sains'], [['Watchtower and dock', 'Menara dan pelabuhan'], ['Wonder (Gunpowder Age)', 'Keajaiban (Zaman Mesiu)'], ['+1 sight', '+1 jarak penglihatan']], ['-15% research and age-up time per level', '-15% masa kajian dan naik zaman setiap tahap']],
+  mil:   [['Military', 'Ketenteraan'], [['Stable', 'Kandang'], ['Siege workshop and hero', 'Bengkel Kepung dan wira'], ['Giant robot (Sun Age)', 'Robot gergasi (Zaman Suria)']], ['+10% soldier health per level', '+10% nyawa askar setiap tahap'], ['A stronger army and new soldiers', 'Tentera lebih kuat dan askar baharu']],
+  civic: [['Civic', 'Pentadbiran'], [['New towns', 'Kota baharu'], ['Wider borders', 'Sempadan lebih luas'], ['Wider borders', 'Sempadan lebih luas']], ['+1 town and +10 population per level', '+1 kota dan +10 penduduk setiap tahap'], ['More people, more towns, more land', 'Lebih penduduk, kota dan tanah']],
+  trade: [['Commerce', 'Perdagangan'], [['Market and iron mine', 'Pasar dan lombong besi'], ['Better trade', 'Dagangan lebih baik'], ['Best trade', 'Dagangan terbaik']], ['+10% resources per level', '+10% hasil setiap tahap'], ['More resources from all work', 'Lebih hasil daripada semua kerja']],
+  sci:   [['Science', 'Sains'], [['Watchtower and dock', 'Menara dan pelabuhan'], ['Wonder (Gunpowder Age)', 'Keajaiban (Zaman Mesiu)'], ['+1 sight', '+1 jarak penglihatan']], ['-15% upgrade and age-up time per level', '-15% masa naik taraf dan naik zaman setiap tahap'], ['Faster upgrades, towers and ships', 'Naik taraf lebih laju, menara dan kapal']],
 };
-export const resLine = id => { const [n, lv, fx] = RESEARCH_N[id]; return { name: P(n), lv: lv.map(P), fx: P(fx) }; };
+export const resLine = id => { const [n, lv, fx, use] = RESEARCH_N[id]; return { name: P(n), lv: lv.map(P), fx: P(fx), use: P(use) }; };
 export const RESEARCH_IDS = ['mil', 'civic', 'trade', 'sci'];
 export function researchCost(level) { // level being researched: 1..3
   const c = { food: 70 * level, wood: 70 * level, gold: 50 * level };
@@ -259,9 +278,9 @@ export const LAIRS = {
 // ---------- bosses ----------
 // All three wake at the same time. Whoever lands the last blow has the power for the rest of the match, nobody loses one. Each use needs a rest.
 export const BOSSES = {
-  garuda: { unit: 'b_garuda', icon: '🦅', power: '☄️', place: ['on the high mountain', 'di gunung tinggi'], strike: ['Meteor strike', 'Hujan Meteor'], line: ['Takes half of an enemy palace. Burns soldiers and buildings beside it.', 'Musnahkan separuh istana musuh. Membakar askar dan bangunan di sebelahnya.'] },
-  laut: { unit: 'b_laut', icon: '🐙', power: '🌀', place: ['on the island in the ocean', 'di pulau tengah laut'], strike: ['Hurricane', 'Taufan'], line: ['Takes half of an enemy palace. Destroys up to 5 buildings around it.', 'Musnahkan separuh istana musuh. Memusnahkan hingga 5 bangunan di sekelilingnya.'] },
-  ogre: { unit: 'b_ogre', icon: '👹', power: '💥', place: ['in the deep pit', 'di dalam lubang besar'], strike: ['Earthquake', 'Gempa Bumi'], line: ['Takes half of an enemy palace. Breaks all walls and towers around it, and work stops for 30 seconds.', 'Musnahkan separuh istana musuh. Tembok dan menara roboh, kerja henti 30 saat.'] },
+  garuda: { r: 1, unit: 'b_garuda', icon: '🦅', power: '☄️', place: ['on the high mountain', 'di gunung tinggi'], strike: ['Meteor strike', 'Hujan Meteor'], line: ['You aim it. Small circle, very hot: burns soldiers and buildings. A palace or town loses half.', 'Anda sasarkan. Bulatan kecil, sangat panas: membakar askar dan bangunan. Istana atau kota hilang separuh.'] },
+  laut: { r: 2, unit: 'b_laut', icon: '🐙', power: '🌀', place: ['on the island in the ocean', 'di pulau tengah laut'], strike: ['Hurricane', 'Taufan'], line: ['You aim it. Destroys up to 5 buildings in the circle. A palace or town loses half.', 'Anda sasarkan. Musnahkan hingga 5 bangunan dalam bulatan. Istana atau kota hilang separuh.'] },
+  ogre: { r: 3, unit: 'b_ogre', icon: '👹', power: '💥', place: ['in the deep pit', 'di dalam lubang besar'], strike: ['Earthquake', 'Gempa Bumi'], line: ['You aim it. Big circle: breaks walls and towers, and work stops for 30 seconds. A palace or town loses half.', 'Anda sasarkan. Bulatan besar: tembok dan menara roboh, kerja henti 30 saat. Istana atau kota hilang separuh.'] },
 };
 export const BOSS_IDS = Object.keys(BOSSES), BOSS = { at: 10, again: 120, cool: 180, warn: 5, prize: { gold: 500, food: 300, iron: 300 }, half: 0.5 }; // at: minutes. again: seconds until a beaten boss comes back. cool: seconds until a used power is ready again
 export const bossOf = k => { const b = BOSSES[k]; return { ...b, name: P(UNIT_N[b.unit]), place: P(b.place), strike: P(b.strike), line: P(b.line) }; };
