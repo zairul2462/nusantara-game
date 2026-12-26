@@ -5,6 +5,7 @@ import { Kit } from './kit.js';
 import { melakaBuilding } from './melaka.js';
 import { siamBuilding } from './siam.js';
 import { japanBuilding } from './japan.js';
+import { empireBuilding } from './empire.js';
 import { steamBuilding } from './steam.js';
 import { suriaBuilding } from './suria.js';
 import { wardPost, borderPost } from './spirit.js';
@@ -53,13 +54,14 @@ const G = {
   disc: new THREE.CylinderGeometry(1, 1, 1, 12),
 };
 
+const EMPIRES = new Set(['majapahit', 'khmer', 'daiviet', 'ming', 'joseon', 'chola', 'mongol']);
 export function buildingGeometry(k, type, age) {
   if (type === 'mistik' || type.startsWith('l_')) { const g = type === 'mistik' ? folkHouse(k, age) : lairModel(type); g.computeBoundingBox(); return g; }
   if (type === 'pos') { const g = borderPost(k, age); g.computeBoundingBox(); return g; }
   if (type === 'tiang') { const g = wardPost(k, age); g.computeBoundingBox(); return g; }
   if (age === 2 && !(k === 'melaka' && type === 'wonder')) return steamBuilding(type, k);
   if (age === 3) return suriaBuilding(type, k);
-  return k === 'ayutthaya' ? siamBuilding(type, age) : k === 'japan' ? japanBuilding(type, age) : melakaBuilding(type, age);
+  return k === 'ayutthaya' ? siamBuilding(type, age) : k === 'japan' ? japanBuilding(type, age) : EMPIRES.has(k) ? empireBuilding(k, type, age) : melakaBuilding(type, age);
 }
 
 export { unitModel as unitGeometry } from './units.js';

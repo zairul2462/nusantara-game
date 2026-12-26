@@ -5,18 +5,20 @@ import { Kit, K } from './kit.js';
 import { shamanModel, ghostModel } from './spirit.js';
 import { beastModel, BEASTS } from './beasts.js';
 import { bossModel, BOSS_UNITS } from './bosses.js';
+import { isNew, newUnit, finish, soldier, folkHat, folkLegs } from './warriors.js'; // the seven later empires
 
 const PI = Math.PI, TAU = PI * 2, W = 0xffffff;
 const GOLD = 0xe6b03c, STEEL = 0xaab2bc, IRON = 0x434a52, BRASS = 0xc8923a, GLOW = 0x5af4ff, BODY = 0xf2efe6, DARK = 0x2a323c, LEATHER = 0x6a4426;
-const SKIN = { melaka: 0xb57a4c, ayutthaya: 0xc08a5c, japan: 0xd9a77a, wild: 0xa8784e };
+export const SKIN = { melaka: 0xb57a4c, ayutthaya: 0xc08a5c, japan: 0xd9a77a, wild: 0xa8784e, majapahit: 0xb07648, khmer: 0xa87048, daiviet: 0xcf9a6c, ming: 0xdcae80, joseon: 0xdfb48a, chola: 0x8a5636, mongol: 0xcf9a6c };
 const HAIR = 0x2a221e;
 const V = (x, y, z) => ({ x, y, z });
 const memo = (fn) => { const c = new Map(); return (...a) => { const k = a.join('|'); if (!c.has(k)) c.set(k, fn(...a)); return c.get(k); }; };
 
-function wheel(f, x, y, z, r, c = K.wood, t = 0.014) { f.limb(3, y, z, r, () => { f.tube(c, [x - t / 2, y, z], [x + t / 2, y, z], r, r, 10); f.tube(GOLD, [x - t * 0.7, y, z], [x + t * 0.7, y, z], r * 0.28, r * 0.28, 6); for (const a of [0.4, 0.4 + PI / 2]) for (const s of [-1, 1]) f.beam(c === K.wood ? K.pale : 0xe0b060, [x + s * t * 0.55, y - Math.cos(a) * r * 0.86, z - Math.sin(a) * r * 0.86], [x + s * t * 0.55, y + Math.cos(a) * r * 0.86, z + Math.sin(a) * r * 0.86], r * 0.14); }); }
+export function wheel(f, x, y, z, r, c = K.wood, t = 0.014) { f.limb(3, y, z, r, () => { f.tube(c, [x - t / 2, y, z], [x + t / 2, y, z], r, r, 10); f.tube(GOLD, [x - t * 0.7, y, z], [x + t * 0.7, y, z], r * 0.28, r * 0.28, 6); for (const a of [0.4, 0.4 + PI / 2]) for (const s of [-1, 1]) f.beam(c === K.wood ? K.pale : 0xe0b060, [x + s * t * 0.55, y - Math.cos(a) * r * 0.86, z - Math.sin(a) * r * 0.86], [x + s * t * 0.55, y + Math.cos(a) * r * 0.86, z + Math.sin(a) * r * 0.86], r * 0.14); }); }
 
 // one soldier. o: y (mounted height), sit, s
 function man(t, f, k, age, x, z, o = {}) {
+  if (isNew(k)) return soldier(t, f, k, age, x, z, o);
   const s = o.s || 1, y = o.y || 0, sk = SKIN[k];
   const B = (kt, c, px, py, pz, w, h, d, q) => kt.box(c, x + px * s, y + py * s, z + pz * s, w * s, h * s, d * s, q);
   const leg = (q, fn) => o.y ? fn() : f.limb(1, 0.068 * s, q > 0 ? 0 : 0.5, 0.058 * s, fn), arm = (kt, q, fn) => kt.limb(2, y + 0.11 * s, q > 0 ? 0 : 0.5, age === 2 ? 0 : 0.14, fn);
@@ -50,12 +52,12 @@ function man(t, f, k, age, x, z, o = {}) {
   else f.cone(0xd0b06c, x, y + 0.184 * s, z, 0.052 * s, 0.026 * s, 9);
 }
 const spear = (f, x, y, z, h, age) => { f.tube(age === 3 ? BODY : 0x5a3a22, [x, y, z], [x, y + h, z], 0.0045, 0.0045, 4); f.tube(age === 3 ? GLOW : STEEL, [x, y + h, z], [x, y + h + 0.05, z], age ? 0.013 : 0.009, 0, 4); if (age === 1) f.tri(V(x, y + h, z), V(x, y + h - 0.045, z), V(x, y + h - 0.02, z - 0.06), 0xd8483a, 1); };
-const rifle = (f, x, y, z, L = 0.17, bay = true, up = 0.3) => { const e = [x, y + L * up, z + L]; f.beam(0x6a4426, [x, y - 0.014, z - 0.05], [x, y + L * up * 0.4, z + L * 0.42], 0.018); f.tube(IRON, [x, y + 0.006, z], [e[0], e[1] + 0.006, e[2]], 0.0055, 0.005, 5); if (bay) f.tube(STEEL, [e[0], e[1] + 0.006, e[2]], [e[0], e[1] + 0.006 + 0.05 * up, e[2] + 0.05], 0.005, 0, 4); };
-const ray = (f, x, y, z, L = 0.13) => { f.box(BODY, x, y, z + L * 0.3, 0.02, 0.022, L * 0.8); f.box(GLOW, x, y + 0.022, z + L * 0.3, 0.008, 0.007, L * 0.6); f.tube(GLOW, [x, y + 0.011, z + L * 0.7], [x, y + 0.011, z + L], 0.008, 0.004, 6); };
+export const rifle = (f, x, y, z, L = 0.17, bay = true, up = 0.3) => { const e = [x, y + L * up, z + L]; f.beam(0x6a4426, [x, y - 0.014, z - 0.05], [x, y + L * up * 0.4, z + L * 0.42], 0.018); f.tube(IRON, [x, y + 0.006, z], [e[0], e[1] + 0.006, e[2]], 0.0055, 0.005, 5); if (bay) f.tube(STEEL, [e[0], e[1] + 0.006, e[2]], [e[0], e[1] + 0.006 + 0.05 * up, e[2] + 0.05], 0.005, 0, 4); };
+export const ray = (f, x, y, z, L = 0.13) => { f.box(BODY, x, y, z + L * 0.3, 0.02, 0.022, L * 0.8); f.box(GLOW, x, y + 0.022, z + L * 0.3, 0.008, 0.007, L * 0.6); f.tube(GLOW, [x, y + 0.011, z + L * 0.7], [x, y + 0.011, z + L], 0.008, 0.004, 6); };
 const blade = (f, x, y, z, k, age) => { const c = age === 3 ? GLOW : STEEL; if (k === 'melaka') { let p = [x, y, z]; for (let i = 0; i < 4; i++) { const q = [x + (i % 2 ? -0.004 : 0.006), y + 0.026 * (i + 1), z + 0.018 * (i + 1)]; f.tube(c, p, q, 0.009 - i * 0.002, 0.007 - i * 0.0022, 4); p = q; } f.beam(GOLD, [x - 0.013, y, z], [x + 0.013, y, z], 0.01); } else { f.tube(c, [x, y, z], [x, y + 0.11, z + 0.055], age === 3 ? 0.009 : 0.0075, 0.003, 4); f.beam(GOLD, [x - 0.016, y, z], [x + 0.016, y, z], 0.01); } };
 const shield = (t, f, x, y, z, age, k) => { if (age === 3) { f.quad(V(x - 0.03, y - 0.03, z), V(x + 0.03, y - 0.03, z), V(x + 0.024, y + 0.075, z), V(x - 0.024, y + 0.075, z), GLOW, 1.1); return; } if (age === 2) return; const r = k === 'japan' ? 0.03 : 0.036; (age ? t : f).tube(age ? W : 0x9a6a3a, [x, y, z], [x, y, z + 0.01], r, r * 0.92, 9); f.tube(GOLD, [x, y, z + 0.009], [x, y, z + 0.018], r * 0.36, 0, 6); };
 
-function horse(t, f, age, c) {
+export function horse(t, f, age, c) {
   if (age === 3) { // hover bike
     f.tube(BODY, [0, 0.075, -0.13], [0, 0.09, 0.15], 0.036, 0.014, 7); t.box(W, 0, 0.09, 0.02, 0.05, 0.03, 0.14, { tx: 0.7, tz: 0.8 }); f.box(DARK, 0, 0.105, -0.05, 0.04, 0.018, 0.08); f.beam(GOLD, [-0.045, 0.135, 0.07], [0.045, 0.135, 0.07], 0.011);
     for (const z of [-0.12, 0.13]) { f.cyl(BODY, 0, 0.03, z, 0.048, 0.02, 10); f.cyl(GLOW, 0, 0.022, z, 0.036, 0.01, 10); } return 0.075;
@@ -65,7 +67,7 @@ function horse(t, f, age, c) {
   else t.box(W, 0, 0.142, -0.02, 0.082, 0.014, 0.085);
   return 0.105;
 }
-function elephant(t, f, age) {
+export function elephant(t, f, age) {
   const g = age === 3 ? BODY : 0x857c78, d = age === 3 ? DARK : 0x6f6763;
   for (const x of [-1, 1]) for (const z of [-0.09, 0.075]) f.limb(1, 0.125, (x > 0 ? 0 : 0.5) + (z > 0 ? 0.25 : 0), 0.085, () => { f.cyl(d, x * 0.06, 0, z, 0.032, 0.12, 7, 0.03); if (age === 3) f.cyl(GLOW, x * 0.06, 0.06, z, 0.034, 0.01, 7); });
   f.blob(g, 0, 0.165, -0.01, 0.105, 0.085, 0.15, 0.04); f.blob(g, 0, 0.2, 0.17, 0.062, 0.066, 0.062, 0.04);
@@ -78,13 +80,16 @@ function elephant(t, f, age) {
 
 // What the horse becomes: a tank with a machine gun, still dressed as its nation. Melaka: tiger face, keris nose, headcloth on the gunner.
 // Ayutthaya: a tank with trunk, ears and tusks. Japan: a tank with a samurai helmet. In the Sun Age it hovers.
-function tank(t, f, k, age) {
-  const sun = age === 3, h = sun ? 0.045 : 0, hull = sun ? BODY : { melaka: 0x6a7a3e, ayutthaya: 0x857c78, japan: 0x4a4f5c }[k], tr = sun ? GLOW : GOLD;
+export function chassis(t, f, hull, sun) { // tracks or hover skirts, hull and turret
+  const h = sun ? 0.045 : 0, tr = sun ? GLOW : GOLD;
   if (sun) for (const x of [-1, 1]) { f.box(BODY, x * 0.1, 0.03, 0, 0.055, 0.04, 0.32, { tx: 0.7, tz: 0.85 }); for (const z of [-0.1, 0, 0.1]) { f.cyl(DARK, x * 0.1, 0.016, z, 0.03, 0.018, 9); f.cyl(GLOW, x * 0.1, 0.008, z, 0.024, 0.01, 9); } f.box(GLOW, x * 0.128, 0.044, 0, 0.004, 0.008, 0.26); }
   else for (const x of [-1, 1]) { f.box(0x2c3036, x * 0.095, 0.01, 0, 0.05, 0.058, 0.32, { tz: 0.86 }); f.limb(4, 0, 0, 0.04, () => { for (let i = 0; i < 8; i++) f.box(0x15181c, x * 0.097, 0.0, -0.13 + i * 0.037, 0.055, 0.02, 0.014); }); for (let i = 0; i < 5; i++) f.limb(3, 0.036, -0.115 + i * 0.058, 0.025, () => { f.tube(BRASS, [x * 0.118, 0.036, -0.115 + i * 0.058], [x * 0.126, 0.036, -0.115 + i * 0.058], 0.025, 0.025, 8); f.box(IRON, x * 0.127, 0.015, -0.115 + i * 0.058, 0.003, 0.042, 0.008); }); f.box(hull, x * 0.095, 0.068, 0, 0.062, 0.012, 0.33); }
   f.box(hull, 0, 0.04 + h, 0, 0.15, 0.058, 0.29, { tx: 0.9, tz: 0.86 }); f.box(hull, 0, 0.045 + h, 0.145, 0.145, 0.045, 0.05, { rx: -0.5 }); t.box(W, 0, 0.098 + h, -0.06, 0.125, 0.012, 0.11); for (let i = 0; i < 7; i++) f.box(tr, -0.054 + i * 0.018, 0.075 + h, 0.146 - 0.012, 0.009, 0.012, 0.02, { rz: PI / 4 });
-  // turret, cannon, machine gun
   const ty = 0.102 + h; f.lathe(hull, 0, ty, -0.005, [[0.074, 0], [0.076, 0.018], [0.056, 0.05], [0.0005, 0.054]], 9); t.lathe(W, 0, ty + 0.008, -0.005, [[0.0785, 0], [0.0785, 0.012]], 9);
+  return { h, ty };
+}
+function tank(t, f, k, age) {
+  const sun = age === 3, tr = sun ? GLOW : GOLD, { h, ty } = chassis(t, f, sun ? BODY : { melaka: 0x6a7a3e, ayutthaya: 0x857c78, japan: 0x4a4f5c }[k], sun); // cannon, machine gun
   const gun = (x, y, z) => { f.cyl(IRON, x, y - 0.03, z, 0.006, 0.03, 5); f.box(sun ? BODY : IRON, x, y, z, 0.02, 0.022, 0.07); for (const q of [-0.006, 0.006]) f.tube(sun ? GLOW : 0x23272c, [x + q, y + 0.012, z + 0.03], [x + q, y + 0.014, z + 0.115], 0.005, 0.005, 5); f.box(sun ? GLOW : BRASS, x + 0.016, y + 0.002, z - 0.005, 0.014, 0.018, 0.026); };
   if (k === 'ayutthaya') { const g = 0x857c78; f.blob(g, 0, ty + 0.045, 0.045, 0.055, 0.05, 0.05, 0.04); for (const x of [-1, 1]) { f.box(g, x * 0.085, ty + 0.0, 0.02, 0.07, 0.085, 0.012, { ry: x * 0.5 }); f.box(0xc89a92, x * 0.087, ty + 0.014, 0.027, 0.046, 0.058, 0.008, { ry: x * 0.5 }); f.tube(0xf4ecd8, [x * 0.032, ty + 0.02, 0.085], [x * 0.044, ty + 0.022, 0.18], 0.012, 0.003, 5); f.blob(0x1a1512, x * 0.026, ty + 0.06, 0.088, 0.006, 0.007, 0.005, 0); } f.tube(g, [0, ty + 0.035, 0.08], [0, ty + 0.03, 0.15], 0.026, 0.021, 7); f.tube(IRON, [0, ty + 0.03, 0.14], [0, ty + 0.045, 0.24], 0.018, 0.015, 8, 0x111111); f.lathe(GOLD, 0, ty + 0.085, 0.04, [[0.034, 0], [0.02, 0.018], [0.006, 0.036], [0.0005, 0.07]], 7); }
   else { f.tube(sun ? BODY : IRON, [0, ty + 0.026, 0.055], [0, ty + 0.038, 0.22], 0.014, 0.011, 8, sun ? GLOW : 0x111111); f.tube(tr, [0, ty + 0.036, 0.2], [0, ty + 0.0385, 0.228], 0.017, 0.017, 8); }
@@ -97,12 +102,13 @@ function tank(t, f, k, age) {
   else { man(t, f, k, age, k === 'japan' ? 0.0 : -0.018, -0.045, { y: ty + (k === 'japan' ? 0.03 : 0), s: 0.8, sit: true }); gun(k === 'japan' ? 0.05 : 0.03, ty + (k === 'japan' ? 0.105 : 0.078), 0.02); }
   if (!sun) for (const x of [-1, 1]) f.tube(BRASS, [x * 0.05, 0.075, -0.13], [x * 0.05, 0.1, -0.185], 0.011, 0.012, 7, 0x1c1a1a); banner(t, f, -0.06, -0.115, 0.36 + h, age);
 }
-function banner(t, f, x, z, h, age) { f.cyl(age === 3 ? BODY : 0x4a3020, x, 0, z, 0.006, h, 4); t.quad(V(x, h - 0.12, z), V(x, h - 0.13, z - 0.1), V(x, h - 0.02, z - 0.1), V(x, h - 0.005, z), W, 1, 1.1); f.cone(GOLD, x, h, z, 0.011, 0.025, 4); }
+export function banner(t, f, x, z, h, age) { f.cyl(age === 3 ? BODY : 0x4a3020, x, 0, z, 0.006, h, 4); t.quad(V(x, h - 0.12, z), V(x, h - 0.13, z - 0.1), V(x, h - 0.02, z - 0.1), V(x, h - 0.005, z), W, 1, 1.1); f.cone(GOLD, x, h, z, 0.011, 0.025, 4); }
 
 export const unitModel = memo((k, type, age) => {
   if (BOSS_UNITS.includes(type)) return bossModel(type); if (BEASTS.includes(type)) return beastModel(k, type, age); if (type === 'shaman') return shamanModel(k, age); if (type === 'ghost') return ghostModel(k, age);
-  const still = type === 'siege' && age < 3 || type === 'wagon' || type === 'ship' || type === 'boat', t = new Kit(3, true, still ? 0 : 1), f = new Kit(7, true, still ? 0 : 1);
+  const still = type === 'siege' && age < 3 && k !== 'khmer' || type === 'wagon' || type === 'ship' || type === 'boat', t = new Kit(3, true, still ? 0 : 1), f = new Kit(7, true, still ? 0 : 1);
   const hand = (fn, right = true, y = 0.11) => { f.limb(2, y, right ? 0 : 0.5, age === 2 ? 0 : 0.14, () => t.limb(2, y, right ? 0 : 0.5, age === 2 ? 0 : 0.14, fn)); };
+  const nw = isNew(k); if (nw && newUnit(k, type, age, t, f)) return { tint: t.geometry(), fixed: f.geometry() };
   switch (type) {
     case 'rakyat': return worker(k, age);
     case 'sword': man(t, f, k, age, 0, 0); if (age >= 2) { hand(() => { if (age === 2) rifle(f, 0.042, 0.095, 0.015, 0.14, false, 0.16); else ray(f, 0.044, 0.088, 0.0, 0.17); const by = age === 2 ? 0.12 : 0.1, bz = age === 2 ? 0.155 : 0.165, c = age === 3 ? GLOW : STEEL; if (k === 'melaka') { let p = [0.042, by, bz]; for (let i = 0; i < 4; i++) { const q = [0.042 + (i % 2 ? -0.006 : 0.006), by + 0.004 * i, bz + 0.02 * (i + 1)]; f.tube(c, p, q, 0.0085 - i * 0.0018, 0.0068 - i * 0.002, 4); p = q; } f.beam(GOLD, [0.03, by, bz], [0.054, by, bz], 0.009); } else if (k !== 'ayutthaya') f.tube(c, [0.042, by, bz], [0.042, by + 0.022, bz + 0.085], 0.0065, 0.002, 4); });
@@ -164,16 +170,17 @@ export const unitModel = memo((k, type, age) => {
       for (const x of [-1, 1]) f.quad(V(x * 0.03, 0.27, -0.07), V(x * 0.2, 0.3, -0.12), V(x * 0.27, 0.5, -0.14), V(x * 0.05, 0.4, -0.08), 0x24508e, 1.35); break; }
     default: man(t, f, k, age, 0, 0);
   }
+  if (nw) finish(k, type, age, t, f);
   return { tint: t.geometry(), fixed: f.geometry() };
 });
 
 // ---------- townspeople ----------
 export const worker = memo((k, age) => {
   const t = new Kit(5, true), f = new Kit(9, true), sk = SKIN[k];
-  for (const q of [-1, 1]) { f.limb(1, 0.068, q > 0 ? 0 : 0.5, 0.058, () => { f.box(age === 2 ? 0x4a5468 : age === 3 ? DARK : 0x5a4636, q * 0.018, 0.012, 0, 0.026, 0.055, 0.03); f.box(age > 1 ? 0x2a2624 : sk, q * 0.018, 0, 0.004, 0.024, 0.014, 0.036); }); f.limb(2, 0.125, q > 0 ? 0 : 0.5, q > 0 ? 0.16 : 0.6, () => f.box(sk, q * 0.047, 0.08, 0.014, 0.018, 0.058, 0.022, { rx: 0.4 })); }
+  for (const q of [-1, 1]) { f.limb(1, 0.068, q > 0 ? 0 : 0.5, 0.058, () => { f.box(age === 2 ? 0x4a5468 : age === 3 ? DARK : folkLegs[k] || 0x5a4636, q * 0.018, 0.012, 0, 0.026, 0.055, 0.03); f.box(age > 1 ? 0x2a2624 : sk, q * 0.018, 0, 0.004, 0.024, 0.014, 0.036); }); f.limb(2, 0.125, q > 0 ? 0 : 0.5, q > 0 ? 0.16 : 0.6, () => f.box(sk, q * 0.047, 0.08, 0.014, 0.018, 0.058, 0.022, { rx: 0.4 })); }
   t.box(W, 0, 0.062, 0, 0.072, 0.08, 0.05, { tx: 1.08 }); if (age === 2) { f.box(0x4a5468, 0, 0.06, 0.003, 0.055, 0.05, 0.052); } else if (age < 2) f.box(age ? GOLD : 0xe8dcc0, 0, 0.06, 0, 0.078, 0.016, 0.054);
   f.blob(sk, 0, 0.168, 0, 0.027, 0.03, 0.027, 0.02);
-  if (age < 2) f.cone(0xe8c870, 0, 0.18, 0, 0.066, 0.042, 10); else if (age === 2) { f.cyl(0x6a4a32, 0, 0.184, 0, 0.031, 0.022, 8); f.box(0x6a4a32, 0, 0.184, 0.034, 0.045, 0.006, 0.03); } else { f.blob(0xffc83c, 0, 0.184, 0, 0.034, 0.025, 0.036, 0); f.box(GLOW, 0, 0.168, 0.025, 0.04, 0.012, 0.006); }
+  if (age < 2 && isNew(k)) folkHat(t, f, k, age); else if (age < 2) f.cone(0xe8c870, 0, 0.18, 0, 0.066, 0.042, 10); else if (age === 2) { f.cyl(0x6a4a32, 0, 0.184, 0, 0.031, 0.022, 8); f.box(0x6a4a32, 0, 0.184, 0.034, 0.045, 0.006, 0.03); } else { f.blob(0xffc83c, 0, 0.184, 0, 0.034, 0.025, 0.036, 0); f.box(GLOW, 0, 0.168, 0.025, 0.04, 0.012, 0.006); }
   f.limb(2, 0.125, 0, 0.16, () => { const h = age === 3 ? BODY : 0x7a5230; f.beam(h, [0.055, 0.05, 0.0], [0.055, 0.2, 0.07], 0.01); if (age === 3) f.blob(GLOW, 0.055, 0.205, 0.072, 0.014, 0.014, 0.014, 0); else f.box(STEEL, 0.055, 0.185, 0.085, 0.036, 0.01, 0.045, { rx: 0.9 }); });
   if (age < 2) { f.lathe(0x9a6a34, 0, 0.07, -0.046, [[0.02, 0], [0.028, 0.045]], 7); } else f.box(age === 3 ? BODY : LEATHER, 0, 0.075, -0.038, 0.045, 0.05, 0.026);
   return { tint: t.geometry(), fixed: f.geometry() };

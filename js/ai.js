@@ -1,5 +1,5 @@
 // AI kingdoms. Run inside the host simulation and act only through sim.command().
-import { posMax, landGain, BUILDINGS, RESEARCH_IDS, AGE_UP, UNITS, BOAT_CAP, MAGIC, SEM, unitStats, LOOT_FROM, LAIRS, isLair, TRAINS, BOSS_IDS } from './data.js';
+import { posMax, landGain, BUILDINGS, RESEARCH_IDS, AGE_UP, UNITS, boatCap, MAGIC, SEM, unitStats, LOOT_FROM, LAIRS, isLair, TRAINS, BOSS_IDS } from './data.js';
 
 const LEVELS = {
   easy:   { think: 3.0, rakyat: [14, 20, 26, 30], attackAt: 45, firstAttack: 600, army: 0.55, mix: false },
@@ -33,6 +33,7 @@ class AI {
       if (prefer === 'far') sc = -sc;
       if (type === 'menara' || type === 'kubu') sc = Math.abs(sc - 3);
       if (type === 'pos') sc -= landGain(m, sim.hexOwner, i) * 1.5;
+      if (p.kingdom === 'khmer' && type === 'sawah' && m.nb(i).some(j => m.isWater(j))) sc -= 3; // rice beside water gives more
       if (sim.occ[i]) sc += 2; if (m.terrain[i] === 'forest' || m.terrain[i] === 'jungle') sc += 6; // clears trees only when the open land is full
       sc += Math.random() * 0.5;
       if (sc < bs) { bs = sc; best = i; }
@@ -235,10 +236,10 @@ class AI {
       const tgt = this.pickTarget(home.hex); if (!tgt) return;
       let send = army.filter(s => !s.in);
       if (m.comp[tgt.hex] !== m.comp[home.hex]) { // over the water: boats first
-        const pier = this.mine('jeti').find(b => b.built >= 1) || this.mine('pelabuhan').find(b => b.built >= 1), boats = this.squads().filter(s => s.type === 'boat').length, want = Math.min(UNITS.boat.max, Math.ceil(send.length / BOAT_CAP));
+        const pier = this.mine('jeti').find(b => b.built >= 1) || this.mine('pelabuhan').find(b => b.built >= 1), boats = this.squads().filter(s => s.type === 'boat').length, want = Math.min(UNITS.boat.max, Math.ceil(send.length / boatCap(this.p.kingdom)));
         if (!pier) { if (!this.mine('jeti').length) this.build('jeti'); return; }
         if (boats < want) { if (!pier.queue.length && sim.canTrain(this.p, pier, 'boat', 1) === true) this.cmd({ type: 'train', b: pier.id, u: 'boat', n: 1 }); if (!boats || sim.t < L.firstAttack + 240) return; }
-        send = send.sort((a, b) => b.count - a.count).slice(0, boats * BOAT_CAP);
+        send = send.sort((a, b) => b.count - a.count).slice(0, boats * boatCap(this.p.kingdom));
       }
       this.attacking = true; this.wave++; this.target = tgt.id; this.waveIds = new Set(send.map(s => s.id)); this.waveSize = send.reduce((a, s) => a + s.count, 0);
       if (L.twoSides && send.length >= 4) {

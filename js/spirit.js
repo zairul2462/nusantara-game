@@ -1,11 +1,12 @@
 // Shamans, ghost thieves and the ward post. Same rules as units.js: { tint, fixed }, front is +z, a person is about 0.21 tall.
 import { Kit, K } from './kit.js';
+import { isFolk, folkShaman, folkGhost, folkPost, folkBorder } from './folk.js'; // the seven newer nations
 
 const PI = Math.PI, TAU = PI * 2, W = 0xffffff, GOLD = 0xe6b03c, BRASS = 0xc8923a, IRON = 0x434a52, GLOW = 0x5af4ff, BODY = 0xf2efe6, DARK = 0x2a323c, HAIR = 0x201a1c, PURPLE = 0xb98aff, PAPER = 0xfaf4e2, RED = 0xc8342a;
 const SKIN = { melaka: 0xa8703f, ayutthaya: 0xc08a5c, japan: 0xe2b48a };
 const V = (x, y, z) => ({ x, y, z });
 
-export function shamanModel(k, age) {
+export function shamanModel(k, age) { if (isFolk(k)) return folkShaman(k, age);
   const t = new Kit(3, true), f = new Kit(7, true), sk = SKIN[k], sun = age === 3, orb = sun ? GLOW : k === 'melaka' ? 0x8fe06a : k === 'japan' ? 0xff8a5a : 0xffd24a, wide = k === 'japan' ? 1.18 : 1;
   for (const q of [-1, 1]) f.limb(1, 0.06, q > 0 ? 0 : 0.5, 0.05, () => { f.box(sun ? DARK : sk, q * 0.018, 0, 0.004, 0.024, 0.016, 0.038); f.box(sun ? DARK : 0x4a3a2c, q * 0.018, 0.014, 0, 0.022, 0.045, 0.024); });
   // the long robe
@@ -39,7 +40,7 @@ export function shamanModel(k, age) {
   return { tint: t.geometry(), fixed: f.geometry() };
 }
 
-export function ghostModel(k, age) {
+export function ghostModel(k, age) { if (isFolk(k)) return folkGhost(k, age);
   const t = new Kit(5, true), f = new Kit(11, true), eye = age === 3 ? GLOW : 0xff3a2a;
   if (k === 'melaka') { // toyol: a tiny bald thief with big ears
     const sk = 0x9cbc84;
@@ -70,7 +71,7 @@ export function ghostModel(k, age) {
 
 // Ward post: a tall charm post with a round canopy, bells all around, and a ring of roped stakes
 // border post: a small guard house with a roof, a boundary stone and a rope fence. It marks new land.
-export function borderPost(k, age) {
+export function borderPost(k, age) { if (isFolk(k)) return folkBorder(k, age);
   const b = new Kit(61 + age), sun = age === 3, st = age === 2, jp = k === 'japan', wood = sun ? BODY : st ? IRON : { melaka: 0x4d3222, ayutthaya: 0x8a2e24, japan: 0x4a3830 }[k], wall = sun ? 0xf4f1e8 : st ? 0xb4553c : { melaka: 0x9a6236, ayutthaya: 0xb06a3c, japan: 0xe8dfcc }[k], trim = sun ? GLOW : st ? BRASS : age ? GOLD : K.dark, mat = { melaka: ['attap', 'iron', 'tile', 'solar'], ayutthaya: ['attap', 'royal', 'siam', 'solar'], japan: ['kaya', 'slate', 'slate', 'solar'] }[k][age], cloth = { melaka: 0xf2c230, ayutthaya: 0xc8425a, japan: 0x4a5a9a }[k];
   b.pad(sun ? 0xd8dcd8 : 0xa98d60, 0, 0, 0.52);
   // guard house on legs
@@ -90,7 +91,7 @@ export function borderPost(k, age) {
   return b.geometry();
 }
 
-export function wardPost(k, age) {
+export function wardPost(k, age) { if (isFolk(k)) return folkPost(k, age);
   const b = new Kit(17 + age), sun = age === 3, st = age === 2, post = sun ? BODY : st ? IRON : k === 'ayutthaya' ? 0xa8362a : k === 'japan' ? 0x6a4a36 : 0x4d3222, trim = sun ? GLOW : st ? BRASS : GOLD, light = sun ? GLOW : PURPLE, H = 0.62 + age * 0.03;
   const cols = sun ? [BODY, 0xdfe6e6] : { melaka: [0xf2c230, 0x3a7a4a], ayutthaya: [0xe8b04a, 0xc8425a], japan: [0xf4ecd8, 0x4a5a9a] }[k], ring = (r, y, n, fn, o = 0) => { for (let i = 0; i < n; i++) { const a = i / n * TAU + o; fn(Math.cos(a) * r, y, Math.sin(a) * r, i, a); } };
   b.pad(sun ? 0xd8dcd8 : 0xa98d60, 0, 0, 0.48); b.cyl(sun ? BODY : K.stone, 0, 0, 0, 0.17, 0.05, 9); b.cyl(post, 0, 0.05, 0, 0.05, H, sun ? 9 : 7, 0.036); for (const y of [0.09, 0.3, 0.47]) b.lathe(trim, 0, y, 0, [[0.054, 0], [0.056, 0.012], [0.051, 0.024]], 8);

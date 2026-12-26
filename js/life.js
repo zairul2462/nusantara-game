@@ -164,7 +164,7 @@ export class Life {
   paintRoads(T, edges, bs) {
     const P = [], C = [], GP = [], GC = [], col = new THREE.Color(), age = T.age, w = ROAD_W[age], up = 0.016, N = this.N, m = this.map, cut = 0.3, SEG = 7; let sd = 1; const rnd = () => hash(sd++);
     const quad = (pp, cc, a, b, c, d, h, s = 1) => { col.set(h).multiplyScalar(s); if ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) < 0) [b, d] = [d, b]; for (const v of [a, b, c, a, c, d]) { pp.push(...v); cc.push(col.r, col.g, col.b); } };
-    const glow = [0, 0, 0, { melaka: 0x4ff0ff, ayutthaya: 0xffc83c, japan: 0xff86d4 }[this.R.meta.players[T.o].kingdom] || 0x4ff0ff][age], base = [0xdcbb80, 0xcdb58a, 0x77756f, 0x2f3b48][age];
+    const glow = [0, 0, 0, { melaka: 0x4ff0ff, ayutthaya: 0xffc83c, japan: 0xff86d4, majapahit: 0xff9a3a, khmer: 0x5affd8, daiviet: 0x8aff6a, ming: 0xffd23c, joseon: 0x7ae0ff, chola: 0xffa83a, mongol: 0x7ab8ff }[this.R.meta.players[T.o].kingdom] || 0x4ff0ff][age], base = [0xdcbb80, 0xcdb58a, 0x77756f, 0x2f3b48][age];
     // lines on one side of the middle: inner edge, outer edge, height, colour, glowing
     const LINES = [[[0.036, 0.054, 0.003, 0xc09c62]], [[w - 0.012, w + 0.012, 0.012, 0xf0e6d0]], [[w - 0.032, w, 0.012, 0xc8c0ae], [LANE[2] - 0.0275, LANE[2] - 0.0205, 0.004, 0xc4ccd4], [LANE[2] + 0.0205, LANE[2] + 0.0275, 0.004, 0xc4ccd4]], [[w - 0.026, w, 0.012, 0xf2efe4], [w - 0.036, w - 0.028, 0.006, glow, true]]][age];
     const deg = new Map(); for (const e of edges) for (const [n, o] of [[e.a, e.b], [e.b, e.a]]) { if (!deg.has(n)) deg.set(n, []); deg.get(n).push(o); }

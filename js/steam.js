@@ -2,6 +2,7 @@
 // Same model space as melaka.js: hex is about 0.6 from centre to edge, front +z, coast buildings face +x.
 import { Vector3 } from 'three';
 import { Kit, K } from './kit.js';
+import { STEAM7, finial7, topper7, marks7, felt, drum } from './empire4.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const V = (x, y, z) => ({ x, y, z });
@@ -9,40 +10,43 @@ export const STYLE = {
   melaka: { wall: 0xb4553c, wall2: 0xe6b878, band: 0xf4e6c8, mat: 'tile', trim: 0xf4e6c8, accent: 0x2f8a80, dome: 0x5fa896, row: [0xe8b04a, 0x5fa8a0, 0xd8705a] },
   ayutthaya: { wall: 0xecd6a4, wall2: 0xc9793c, band: 0xfff6e0, mat: 'siam', trim: K.gold, accent: 0x9b2c2c, dome: 0xdca83a, row: [0xf0dca8, 0xd98a4a, 0xe8c878] },
   japan: { wall: 0x9c4a42, wall2: 0xe6dfd0, band: 0xf6f0e2, mat: 'slate', trim: 0x34343a, accent: 0x2f4684, dome: 0x4f7a76, row: [0xe6dfd0, 0x9c4a42, 0xb8a890] },
+  ...STEAM7,
 };
 const IRON = 0x3f464e, BRASS = 0xc8923a, LIT = 0xffdf96, STEEL = 0x8e979f, PAVE = 0xb4aa98, COAL = 0x2b2a2c;
 
 export function steamBuilding(type, kingdom = 'melaka') {
   const S = STYLE[kingdom] || STYLE.melaka, b = new Kit(type.length * 17 + type.charCodeAt(0) * 5 + type.charCodeAt(1)); b.smoke = [];
+  const N7 = !!STEAM7[kingdom], MG = kingdom === 'mongol', RC = S.rc ?? (S.mat === 'siam' ? 0xc8622c : S.mat === 'slate' ? 0x4a5260 : 0xb95c3c), LIFT = { japan: 0.03, daiviet: 0.045, ming: 0.03, joseon: 0.035 }[kingdom] ?? 0.01, HORN = { majapahit: 0.05, khmer: 0.07, daiviet: 0.06 }[kingdom] ?? 0;
   const base = (w = 0.58, d = 0.5, c = PAVE) => { b.box(c, 0, -0.03, 0, w * 2, 0.045, d * 2, { tx: 0.98, tz: 0.98 }); };
   const win = (x, y, z, ry, w = 0.045, h = 0.075) => b.at(x, y, z, ry, () => { b.box(S.band, 0, -0.008, 0, w + 0.018, h + 0.022, 0.012); b.quad(V(-w / 2, 0, 0.0075), V(w / 2, 0, 0.0075), V(w / 2, h, 0.0075), V(-w / 2, h, 0.0075), LIT, 1.05, 1.2); b.box(S.band, 0, h * 0.5, 0.006, w, 0.006, 0.006); });
   // brick block with plinth, cornice, corner stones and lit windows. returns the top height
   const mass = (x, z, w, d, h, o = {}) => {
     const y = o.y || 0, c = o.c || S.wall, n = o.floors || 1, nx = o.nx ?? Math.max(1, Math.round(w / 0.1)), nz = o.nz ?? Math.max(1, Math.round(d / 0.11)), fh = h / n;
-    if (!y) b.box(K.stone, x, 0, z, w + 0.03, 0.035, d + 0.03); b.box(c, x, y, z, w, h, d, { s0: 0.9 });
-    for (const a of [-1, 1]) for (const q of [-1, 1]) b.box(S.band, x + a * w / 2, y, z + q * d / 2, 0.022, h, 0.022);
+    if (!y) (MG ? drum(b, x, 0, z, w + 0.03, d + 0.03, 0.035, K.stone) : b.box(K.stone, x, 0, z, w + 0.03, 0.035, d + 0.03)); if (MG) drum(b, x, y, z, w, d, h, c); else b.box(c, x, y, z, w, h, d, { s0: 0.9 });
+    if (!MG) for (const a of [-1, 1]) for (const q of [-1, 1]) b.box(S.band, x + a * w / 2, y, z + q * d / 2, 0.022, h, 0.022);
     for (let f = 0; f < n; f++) {
-      b.box(S.band, x, y + (f + 1) * fh - 0.012, z, w + 0.03, 0.018, d + 0.03); const wh = Math.min(0.09, fh * 0.5), wy = y + f * fh + fh * 0.26;
+      if (MG) drum(b, x, y + (f + 1) * fh - 0.012, z, w + 0.02, d + 0.02, 0.022, S.band); else b.box(S.band, x, y + (f + 1) * fh - 0.012, z, w + 0.03, 0.018, d + 0.03); const wh = Math.min(0.09, fh * 0.5), wy = y + f * fh + fh * 0.26;
       for (let i = 0; i < nx; i++) { const u = x + ((i + 0.5) / nx - 0.5) * w; if (!(f === 0 && o.door !== undefined && Math.abs(u - x - o.door) < 0.07)) win(u, wy, z + d / 2, 0, 0.042, wh); if (!o.noBack) win(u, wy, z - d / 2, PI, 0.042, wh); }
       for (let i = 0; i < nz; i++) { const u = z + ((i + 0.5) / nz - 0.5) * d; win(x + w / 2, wy, u, PI / 2, 0.042, wh); win(x - w / 2, wy, u, -PI / 2, 0.042, wh); }
     }
     if (o.door !== undefined) { b.box(S.band, x + o.door, 0.03, z + d / 2, 0.1, 0.135, 0.02); b.box(S.accent, x + o.door, 0.03, z + d / 2 + 0.004, 0.07, 0.11, 0.02); b.box(PAVE, x + o.door, 0, z + d / 2 + 0.03, 0.13, 0.025, 0.06); }
     return y + h;
   };
-  const gable = (x, y, z, w, d, h, ry = 0, o = {}) => b.roof({ x, y, z, len: w * 1.08, dep: d * 1.22, h, ry, mat: S.mat, trim: S.trim, gable: o.g || S.wall, horn: o.horn ?? 0, flare: 0.02, lift: kingdom === 'japan' ? 0.03 : 0.01 });
-  const hip = (x, y, z, w, d, h, c = 0x565f68, t = 0.55) => { b.box(c, x, y, z, w * 1.06, h, d * 1.06, { tx: t, tz: t }); b.box(S.trim, x, y + h, z, w * t * 1.08, 0.014, d * t * 1.08); };
+  const gable = (x, y, z, w, d, h, ry = 0, o = {}) => MG ? felt(b, x, y + 0.008, z, w, d, h * 0.9, S.rc, S.trim, ry) : b.roof({ x, y, z, len: w * 1.08, dep: d * 1.22, h, ry, mat: S.mat, trim: S.trim, gable: o.g || S.wall, horn: o.horn ?? HORN, flare: 0.02, lift: LIFT });
+  const hip = (x, y, z, w, d, h, c = 0x565f68, t = 0.55) => { if (MG) return felt(b, x, y + 0.008, z, w, d, h * 1.3, S.rc, S.trim); b.box(N7 && c === 0x565f68 ? S.rc : c, x, y, z, w * 1.06, h, d * 1.06, { tx: t, tz: t }); b.box(S.trim, x, y + h, z, w * t * 1.08, 0.014, d * t * 1.08); };
   const chim = (x, z, h, r = 0.04, y = 0, c = 0x9c5a44) => { b.lathe(c, x, y, z, [[r * 1.35, 0], [r * 1.3, h * 0.12], [r, h * 0.16], [r * 0.72, h * 0.93], [r * 1.0, h * 0.95], [r * 0.95, h]], 8); b.lathe(S.band, x, y + h * 0.7, z, [[r * 0.84, 0], [r * 0.82, h * 0.05]], 8); b.cyl(COAL, x, y + h - 0.004, z, r * 0.8, 0.006, 8); { const q = new Vector3(x, y + h, z).applyMatrix4(b.m); b.smoke.push([q.x, q.y, q.z]); } };
   const gear = (x, y, z, r, ry = 0, c = BRASS) => b.at(x, y, z, ry, () => { b.tube(c, [0, 0, 0], [0, 0, 0.022], r * 0.86, r * 0.86, 12); b.tube(IRON, [0, 0, 0.02], [0, 0, 0.03], r * 0.6, r * 0.6, 12); b.tube(c, [0, 0, 0.028], [0, 0, 0.042], r * 0.22, r * 0.2, 8); for (let i = 0; i < 6; i++) b.beam(c, [0, 0, 0.032], [Math.cos(i * TAU / 6) * r * 0.75, Math.sin(i * TAU / 6) * r * 0.75, 0.032], r * 0.16); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; b.box(c, Math.cos(a) * r * 0.93, Math.sin(a) * r * 0.93, 0.011, r * 0.2, r * 0.18, 0.022, { rz: a }); } });
   const clock = (x, y, z, r, ry = 0) => b.at(x, y, z, ry, () => { b.tube(BRASS, [0, 0, 0], [0, 0, 0.016], r * 1.18, r * 1.18, 14); b.tube(0xfff8e0, [0, 0, 0.01], [0, 0, 0.021], r, r, 14); b.beam(COAL, [0, 0, 0.025], [0, r * 0.75, 0.025], 0.01); b.beam(COAL, [0, 0, 0.025], [r * 0.5, r * 0.12, 0.025], 0.012); });
   const lamp = (x, z, h = 0.2) => { b.cyl(IRON, x, 0, z, 0.02, 0.02, 6); b.cyl(IRON, x, 0, z, 0.008, h, 5); b.blob(LIT, x, h + 0.016, z, 0.018, 0.024, 0.018, 0); b.cone(IRON, x, h + 0.03, z, 0.022, 0.02, 6); };
   const pipe = (pts, r = 0.018, c = BRASS) => { for (let i = 0; i < pts.length - 1; i++) b.tube(c, pts[i], pts[i + 1], r, r, 6); };
-  const dome = (x, y, z, r, c = S.dome, sq = 1) => { const p = []; for (let i = 0; i <= 6; i++) { const a = i / 6 * PI / 2; p.push([Math.cos(a) * r + 0.0006, Math.sin(a) * r * sq]); } b.lathe(c, x, y, z, p, 12); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; for (let k = 0; k < 4; k++) { const q = t => { const e = t / 4 * PI / 2; return [x + Math.cos(e) * r * 1.01 * Math.cos(a), y + Math.sin(e) * r * sq * 1.01, z + Math.cos(e) * r * 1.01 * Math.sin(a)]; }; b.beam(S.trim, q(k), q(k + 1), 0.01); } } finial(x, y + r * sq, z, r * 2.4); };
+  const dome = (x, y, z, r, c = S.dome, sq = 1) => { if (N7 && c !== STEEL) return topper7(b, kingdom, x, y, z, r, c, S); const p = []; for (let i = 0; i <= 6; i++) { const a = i / 6 * PI / 2; p.push([Math.cos(a) * r + 0.0006, Math.sin(a) * r * sq]); } b.lathe(c, x, y, z, p, 12); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; for (let k = 0; k < 4; k++) { const q = t => { const e = t / 4 * PI / 2; return [x + Math.cos(e) * r * 1.01 * Math.cos(a), y + Math.sin(e) * r * sq * 1.01, z + Math.cos(e) * r * 1.01 * Math.sin(a)]; }; b.beam(S.trim, q(k), q(k + 1), 0.01); } } finial(x, y + r * sq, z, r * 2.4); };
   const finial = (x, y, z, s = 0.3) => {
-    if (kingdom === 'ayutthaya') b.lathe(K.gold, x, y, z, [[0.16 * s, 0], [0.18 * s, 0.05 * s], [0.08 * s, 0.14 * s], [0.1 * s, 0.18 * s], [0.045 * s, 0.3 * s], [0.055 * s, 0.33 * s], [0.012 * s, 0.7 * s], [0.0006, 0.8 * s]], 8);
+    if (N7) finial7(b, kingdom, x, y, z, s);
+    else if (kingdom === 'ayutthaya') b.lathe(K.gold, x, y, z, [[0.16 * s, 0], [0.18 * s, 0.05 * s], [0.08 * s, 0.14 * s], [0.1 * s, 0.18 * s], [0.045 * s, 0.3 * s], [0.055 * s, 0.33 * s], [0.012 * s, 0.7 * s], [0.0006, 0.8 * s]], 8);
     else if (kingdom === 'japan') { b.cyl(K.gold, x, y, z, 0.02 * s, 0.6 * s, 5); for (let i = 0; i < 3; i++) b.cyl(K.gold, x, y + (0.14 + i * 0.14) * s, z, (0.1 - i * 0.022) * s, 0.03 * s, 8); }
     else { b.cyl(K.gold, x, y, z, 0.05 * s, 0.12 * s, 6); for (const q of [-1, 1]) b.tube(K.gold, [x - q * 0.04 * s, y + 0.1 * s, z], [x + q * 0.24 * s, y + 0.52 * s, z], 0.045 * s, 0.012 * s, 4); }
   };
-  const turret = (x, z, r, h, ch = 0.16) => { b.cyl(S.wall, x, 0, z, r, h, 8); b.cyl(S.band, x, h * 0.5, z, r * 1.06, 0.016, 8); b.cyl(S.band, x, h - 0.012, z, r * 1.14, 0.026, 8); for (let i = 0; i < 4; i++) { const a = i * PI / 2; win(x + Math.sin(a) * r * 0.97, h * 0.62, z + Math.cos(a) * r * 0.97, a, 0.03, 0.07); } b.cone(S.mat === 'siam' ? 0xc8622c : S.mat === 'slate' ? 0x4a5260 : 0xb95c3c, x, h + 0.012, z, r * 1.3, ch, 8); finial(x, h + ch - 0.01, z, 0.16); };
+  const turret = (x, z, r, h, ch = 0.16) => { if (MG) { h *= 0.74; ch *= 0.42; r *= 1.12; } b.cyl(S.wall, x, 0, z, r, h, 8); b.cyl(S.band, x, h * 0.5, z, r * 1.06, 0.016, 8); b.cyl(S.band, x, h - 0.012, z, r * 1.14, 0.026, 8); for (let i = 0; i < 4; i++) { const a = i * PI / 2; win(x + Math.sin(a) * r * 0.97, h * 0.62, z + Math.cos(a) * r * 0.97, a, 0.03, 0.07); } if (MG) b.lathe(RC, x, h + 0.012, z, [[r * 1.3, 0], [r * 1.12, ch * 0.42], [r * 0.62, ch * 0.82], [0.0006, ch]], 8); else b.cone(RC, x, h + 0.012, z, r * 1.3, ch, 8); finial(x, h + ch - 0.01, z, 0.16); };
   const cols = (x0, x1, z, y, h, n, r = 0.014) => { for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * i / (n - 1); b.cyl(S.band, x, y, z, r, h, 7, r * 0.85); b.box(S.band, x, y + h - 0.012, z, r * 3, 0.014, r * 3); } };
   const rails = (z, x0 = -0.56, x1 = 0.56, ry = 0) => b.at(0, 0, z, ry, () => { for (let x = x0; x <= x1; x += 0.055) b.box(0x6a4a32, x, 0.014, 0, 0.022, 0.012, 0.13); for (const s of [-1, 1]) b.box(STEEL, (x0 + x1) / 2, 0.024, s * 0.045, x1 - x0, 0.012, 0.012); });
   const coal = (x, z, r = 0.07) => { b.blob(COAL, x, r * 0.3, z, r, r * 0.7, r, 0.3); b.blob(COAL, x + r * 0.8, r * 0.2, z + r * 0.3, r * 0.6, r * 0.5, r * 0.6, 0.3); };
@@ -68,6 +72,7 @@ export function steamBuilding(type, kingdom = 'melaka') {
       cols(-0.15, 0.15, 0.16, 0.03, 0.17, 5); b.box(S.band, 0, 0.2, 0.13, 0.36, 0.022, 0.12); b.stairs(0, 0.03, 0.17, 0.26, 3, 0.03, K.stone);
       b.lathe(K.stone, 0, 0.01, 0.37, [[0.1, 0], [0.1, 0.04], [0.085, 0.04]], 12); b.cyl(0x8fd0e0, 0, 0.02, 0.37, 0.085, 0.02, 12); b.lathe(BRASS, 0, 0.03, 0.37, [[0.02, 0], [0.012, 0.07], [0.045, 0.09]], 8); b.blob(0xcff0f8, 0, 0.14, 0.37, 0.02, 0.035, 0.02);
       for (const s of [-1, 1]) { lamp(s * 0.17, 0.44); lamp(s * 0.55, 0.42); b.bush(s * 0.3, 0.36, 0.045); b.bush(s * 0.43, 0.32, 0.04, 0xd86a7a); b.pennant(s * 0.17, 0.42, -0.24, 0.3); }
+      if (N7) marks7(b, kingdom, 0.3, 0.455, 0.012);
       break; }
     case 'rumah': { // row of shophouses over a covered walkway
       base(0.56, 0.44); const hs = [0.32, 0.44, 0.36];
@@ -119,16 +124,16 @@ export function steamBuilding(type, kingdom = 'melaka') {
       break; }
     case 'kota': {
       base(0.6, 0.52); mass(0, -0.16, 0.5, 0.28, 0.3, { floors: 2, door: 0 }); gable(0, 0.3, -0.16, 0.5, 0.28, 0.16);
-      mass(0, -0.02, 0.17, 0.17, 0.6, { floors: 4, nx: 1, nz: 1, noBack: 1 }); b.box(S.band, 0, 0.6, -0.02, 0.21, 0.15, 0.21); for (let i = 0; i < 4; i++) { const a = i * PI / 2; clock(Math.sin(a) * 0.104, 0.675, -0.02 + Math.cos(a) * 0.104, 0.055, a); } b.box(S.mat === 'siam' ? 0xc8622c : S.mat === 'slate' ? 0x4a5260 : 0xb95c3c, 0, 0.75, -0.02, 0.23, 0.2, 0.23, { tx: 0.1, tz: 0.1 }); finial(0, 0.94, -0.02, 0.26);
+      mass(0, -0.02, 0.17, 0.17, 0.6, { floors: 4, nx: 1, nz: 1, noBack: 1 }); b.box(S.band, 0, 0.6, -0.02, 0.21, 0.15, 0.21); for (let i = 0; i < 4; i++) { const a = i * PI / 2; clock(Math.sin(a) * 0.104, 0.675, -0.02 + Math.cos(a) * 0.104, 0.055, a); } b.box(RC, 0, 0.75, -0.02, 0.23, 0.2, 0.23, { tx: 0.1, tz: 0.1 }); finial(0, 0.94, -0.02, 0.26);
       for (const s of [-1, 1]) { mass(s * 0.42, -0.06, 0.2, 0.26, s > 0 ? 0.36 : 0.28, { c: S.row[s > 0 ? 0 : 1], floors: 2, nx: 2 }); if (s > 0) hip(s * 0.42, 0.36, -0.06, 0.2, 0.26, 0.1); else gable(s * 0.42, 0.28, -0.06, 0.26, 0.2, 0.13, PI / 2, { g: S.row[1] }); mass(s * 0.42, 0.27, 0.2, 0.18, 0.2, { c: S.row[2], nx: 2, nz: 1 }); gable(s * 0.42, 0.2, 0.27, 0.2, 0.18, 0.12, 0, { g: S.row[2] }); lamp(s * 0.22, 0.38); }
-      chim(0.2, -0.24, 0.58, 0.026); chim(-0.46, -0.14, 0.5, 0.022); b.lathe(K.stone, 0, 0, 0.3, [[0.08, 0], [0.08, 0.04], [0.05, 0.04], [0.04, 0.12]], 10); b.horse(0, 0.3, 0, BRASS, 0.7); b.bush(-0.14, 0.42, 0.04); b.bush(0.14, 0.42, 0.04);
+      chim(0.2, -0.24, 0.58, 0.026); chim(-0.46, -0.14, 0.5, 0.022); b.lathe(K.stone, 0, 0, 0.3, [[0.08, 0], [0.08, 0.04], [0.05, 0.04], [0.04, 0.12]], 10); b.horse(0, 0.3, 0, BRASS, 0.7); b.bush(-0.14, 0.42, 0.04); b.bush(0.14, 0.42, 0.04); if (N7) marks7(b, kingdom, 0.3, 0.45, 0.012);
       break; }
     case 'balai': { // observatory and school
       base(0.56, 0.48); mass(0, -0.12, 0.84, 0.28, 0.24, { floors: 2, door: 0 }); hip(-0.29, 0.24, -0.12, 0.26, 0.28, 0.1, S.dome); hip(0.29, 0.24, -0.12, 0.26, 0.28, 0.1, S.dome);
       b.cyl(S.wall, 0, 0.24, -0.12, 0.16, 0.16, 12); b.cyl(S.band, 0, 0.39, -0.12, 0.175, 0.02, 12); { const p = []; for (let i = 0; i <= 6; i++) { const a = i / 6 * PI / 2; p.push([Math.cos(a) * 0.165 + 0.0006, Math.sin(a) * 0.165]); } b.lathe(S.dome, 0, 0.41, -0.12, p, 14); b.box(COAL, 0, 0.44, 0.005, 0.05, 0.15, 0.05, { rx: -0.7 }); b.tube(BRASS, [0, 0.48, -0.1], [0, 0.66, 0.12], 0.03, 0.04, 9, 0xaee0f0); b.tube(BRASS, [0, 0.55, -0.02], [0, 0.57, 0.005], 0.05, 0.05, 9); }
       cols(-0.15, 0.15, 0.08, 0.02, 0.2, 4, 0.016); b.box(S.band, 0, 0.22, 0.05, 0.36, 0.024, 0.12); b.box(S.wall2, 0, 0.244, 0.05, 0.34, 0.08, 0.1, { tx: 0.05 }); b.stairs(0, 0.03, 0.1, 0.32, 3, 0.03, K.stone);
       b.at(0.36, 0, 0.28, 0, () => { b.cyl(K.stone, 0, 0, 0, 0.05, 0.06, 8); for (const [rx, r] of [[0.4, 0.11], [1.2, 0.095], [2.2, 0.08]]) for (let i = 0; i < 14; i++) { const p = t => { const a = t / 14 * TAU, x = Math.cos(a) * r, y = Math.sin(a) * r; return [x, 0.19 + y * Math.cos(rx), y * Math.sin(rx)]; }; b.beam(BRASS, p(i), p(i + 1), 0.01); } b.blob(0x3a7ab0, 0, 0.19, 0, 0.035, 0.035, 0.035, 0); b.cyl(BRASS, 0, 0.05, 0, 0.012, 0.06, 5); });
-      gear(-0.36, 0.12, 0.025, 0.07); b.at(-0.36, 0, 0.28, 0, () => { b.box(K.stone, 0, 0, 0, 0.12, 0.04, 0.07); for (let i = 0; i < 5; i++) b.box([K.red, S.accent, K.gold, 0x3a6ea5, K.green][i], -0.04 + i * 0.02, 0.04, 0, 0.017, 0.06 + (i % 2) * 0.012, 0.05); }); lamp(-0.18, 0.36); lamp(0.18, 0.36); b.bush(-0.5, 0.18, 0.05); b.bush(0.5, 0.14, 0.05);
+      gear(-0.36, 0.12, 0.025, 0.07); b.at(-0.36, 0, 0.28, 0, () => { b.box(K.stone, 0, 0, 0, 0.12, 0.04, 0.07); for (let i = 0; i < 5; i++) b.box([K.red, S.accent, K.gold, 0x3a6ea5, K.green][i], -0.04 + i * 0.02, 0.04, 0, 0.017, 0.06 + (i % 2) * 0.012, 0.05); }); lamp(-0.18, 0.36); lamp(0.18, 0.36); b.bush(-0.5, 0.18, 0.05); b.bush(0.5, 0.14, 0.05); if (N7) marks7(b, kingdom, 0.24, 0.41, 0.012);
       break; }
     case 'berek': {
       base(0.58, 0.5, 0xa89a80); mass(0, -0.28, 0.9, 0.2, 0.26, { floors: 2 }); gable(0, 0.26, -0.28, 0.9, 0.2, 0.12);
@@ -160,7 +165,7 @@ export function steamBuilding(type, kingdom = 'melaka') {
     case 'menara': {
       base(0.34, 0.34); b.box(K.stone, 0, 0, 0, 0.42, 0.07, 0.42); b.lathe(S.wall, 0, 0.07, 0, [[0.15, 0], [0.13, 0.2], [0.105, 0.72]], 10); for (const y of [0.24, 0.42, 0.6]) b.lathe(S.band, 0, 0.07 + y, 0, [[0.132 - y * 0.034, -0.02], [0.134 - y * 0.034, 0.02]], 10); for (let i = 0; i < 6; i++) { const a = i * 1.2; win(Math.sin(a) * (0.13 - i * 0.004), 0.2 + i * 0.09, Math.cos(a) * (0.13 - i * 0.004), a, 0.03, 0.055); }
       b.cyl(IRON, 0, 0.79, 0, 0.17, 0.02, 12); for (let i = 0; i < 12; i++) { const a = i * TAU / 12, e = a + TAU / 12; b.box(IRON, Math.cos(a) * 0.16, 0.81, Math.sin(a) * 0.16, 0.008, 0.06, 0.008); b.beam(IRON, [Math.cos(a) * 0.16, 0.87, Math.sin(a) * 0.16], [Math.cos(e) * 0.16, 0.87, Math.sin(e) * 0.16], 0.01); }
-      b.cyl(LIT, 0, 0.81, 0, 0.07, 0.12, 8); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; b.box(BRASS, Math.cos(a) * 0.08, 0.81, Math.sin(a) * 0.08, 0.012, 0.13, 0.012); } dome(0, 0.94, 0, 0.1, S.dome, 0.8); b.cannon(0, 0.24, 0, 1.1, 0.015); b.box(S.accent, 0, 0.07, 0.15, 0.07, 0.12, 0.02); lamp(-0.26, 0.26); lamp(0.26, 0.26);
+      b.cyl(LIT, 0, 0.81, 0, 0.07, 0.12, 8); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; b.box(BRASS, Math.cos(a) * 0.08, 0.81, Math.sin(a) * 0.08, 0.012, 0.13, 0.012); } dome(0, 0.94, 0, 0.1, S.dome, 0.8); b.cannon(0, 0.24, 0, 1.1, 0.015); b.box(S.accent, 0, 0.07, 0.15, 0.07, 0.12, 0.02); lamp(-0.26, 0.26); lamp(0.26, 0.26); if (N7) marks7(b, kingdom, 0.15, 0.28, 0.012);
       break; }
     case 'pintu': { // walls run along x, passage along z
       for (const s of [-1, 1]) { b.box(S.wall, s * 0.24, 0, 0, 0.18, 0.44, 0.24, { s0: 0.8 }); b.box(S.band, s * 0.24, 0.43, 0, 0.21, 0.03, 0.27); for (const q of [-1, 0, 1]) for (const e of [-1, 1]) b.box(S.wall, s * 0.24 + q * 0.07, 0.46, e * 0.115, 0.04, 0.05, 0.03); win(s * 0.24, 0.26, 0.12, 0, 0.04, 0.09); win(s * 0.24, 0.26, -0.12, PI, 0.04, 0.09); b.box(S.wall, s * 0.47, 0, 0, 0.3, 0.2, 0.12); b.box(S.band, s * 0.47, 0.19, 0, 0.3, 0.02, 0.15); lamp(s * 0.24, 0.2); gear(s * 0.24, 0.13, 0.12, 0.06); }
@@ -172,7 +177,7 @@ export function steamBuilding(type, kingdom = 'melaka') {
       base(0.62, 0.56); for (let i = 0; i < 3; i++) b.box(K.stone, 0, i * 0.035, 0, 1.1 - i * 0.08, 0.036, 1.0 - i * 0.08); b.at(0, 0.1, 0, 0, () => {
         for (const s of [-1, 1]) for (const q of [-1, 1]) turret(s * 0.42, q * 0.36, 0.075, 0.46, 0.24); mass(0, 0, 0.72, 0.6, 0.3, { floors: 2, door: 0 }); hip(0, 0.3, 0, 0.72, 0.6, 0.12, S.dome, 0.6);
         const w = y => 0.2 * Math.pow(1 - (y - 0.4) / 1.15, 1.3) + 0.045; for (let k = 0; k < 7; k++) { const y0 = 0.4 + k * 0.14, y1 = y0 + 0.14, a = w(y0), c = w(y1); for (const [p, q] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) { b.beam(BRASS, [p * a, y0, q * a], [p * c, y1, q * c], 0.028); const [r, s] = [q, -p]; b.beam(IRON, [p * a, y0, q * a], [r * c, y1, s * c], 0.013); b.beam(IRON, [r * a, y0, s * a], [p * c, y1, q * c], 0.013); b.beam(BRASS, [p * c, y1, q * c], [r * c, y1, s * c], 0.014); } }
-        b.box(S.band, 0, 1.34, 0, 0.22, 0.17, 0.22); for (let i = 0; i < 4; i++) { const a = i * PI / 2; clock(Math.sin(a) * 0.11, 1.425, Math.cos(a) * 0.11, 0.066, a); gear(Math.sin(a) * 0.17, 0.62, Math.cos(a) * 0.17, 0.12, a); } dome(0, 1.51, 0, 0.13, S.dome, 1.2); finial(0, 1.72, 0, 0.5); cols(-0.2, 0.2, 0.36, 0, 0.2, 6, 0.018); b.box(S.band, 0, 0.2, 0.33, 0.48, 0.03, 0.12); chim(-0.3, -0.2, 0.66, 0.035); chim(0.3, -0.2, 0.66, 0.035); });
+        b.box(S.band, 0, 1.34, 0, 0.22, 0.17, 0.22); for (let i = 0; i < 4; i++) { const a = i * PI / 2; clock(Math.sin(a) * 0.11, 1.425, Math.cos(a) * 0.11, 0.066, a); gear(Math.sin(a) * 0.17, 0.62, Math.cos(a) * 0.17, 0.12, a); } dome(0, 1.51, 0, 0.13, S.dome, 1.2); if (N7) marks7(b, kingdom, 0.29, 0.385, 0.005, 1.2); else finial(0, 1.72, 0, 0.5); cols(-0.2, 0.2, 0.36, 0, 0.2, 6, 0.018); b.box(S.band, 0, 0.2, 0.33, 0.48, 0.03, 0.12); chim(-0.3, -0.2, 0.66, 0.035); chim(0.3, -0.2, 0.66, 0.035); });
       break; }
     default: base();
   }

@@ -2,9 +2,10 @@
 // Melaka: toyols in bottles, the keris of Hang Tuah. Ayutthaya: a Krasue in a cage, the two swords of Naresuan. Japan: a sealed oni, armour and an umbrella ghost.
 import { Kit, K } from './kit.js';
 import { hipRoof } from './props.js';
+import { isFolk, folkMystic } from './folk.js'; // the seven newer nations
 
 const PI = Math.PI, TAU = PI * 2, GOLD = K.gold, BRASS = 0xc8923a, IRON = 0x434a52, GLOW = 0x5af4ff, W = 0xffffff, STEEL = 0xc4ccd6, V = (x, y, z) => ({ x, y, z });
-export function folkHouse(k, age) {
+export function folkHouse(k, age) { if (isFolk(k)) return folkMystic(k, age);
   const b = new Kit(41 + age), st = age === 2, sun = age === 3, metal = sun ? 0xf2efe6 : st ? BRASS : age ? GOLD : K.wood, shine = sun ? GLOW : GOLD, F = 0.1;
   const S = { melaka: { wall: 0x9a6236, post: 0x4d3222, roof: ['attap', 'iron', 'tile', 'solar'], cloth: 0x2a5a3a, gab: 0xb8402e }, ayutthaya: { wall: 0xa85a34, post: 0x7a2a22, roof: ['attap', 'royal', 'siam', 'solar'], cloth: 0xa82c4a, gab: 0xa82c26 }, japan: { wall: 0xe8dfcc, post: 0x3f2e26, roof: ['kaya', 'slate', 'slate', 'solar'], cloth: 0x4a3a7a, gab: 0xf2ece0 } }[k], wall = sun ? 0xf4f1e8 : st ? (k === 'japan' ? 0xdcd2c0 : 0xb4553c) : S.wall, post = sun ? 0xdfe3e6 : st ? IRON : S.post, mat = S.roof[age];
   // ---------- little things ----------

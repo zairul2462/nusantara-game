@@ -24,7 +24,7 @@ applyPage();
 document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { audioUnlock(); setLang(b.dataset.lang); });
 window.addEventListener('nus-lang', () => { if (lobby && !game) { lobbyText(); renderLobby(); } if (!$('nations').classList.contains('hidden')) drawNations(); if (game) { game.menuText && game.menuText(); for (const p of game.meta.players) if (p.ai) p.name = aiName(p.kingdom); } });
 const LEVEL = () => ({ easy: T('easy', 'mudah'), normal: T('normal', 'biasa'), hard: T('hard', 'susah') });
-const aiName = k => ({ melaka: 'Melaka', ayutthaya: 'Ayutthaya', japan: T('Japan', 'Jepun') }[k]) + ' AI';
+const aiName = k => ({ melaka: 'Melaka', ayutthaya: 'Ayutthaya', japan: T('Japan', 'Jepun'), majapahit: 'Majapahit', khmer: 'Khmer', daiviet: 'Dai Viet', ming: 'Ming', joseon: 'Joseon', chola: 'Chola', mongol: 'Mongol' }[k]) + ' AI';
 function lobbyText() { $('lobbyKind').textContent = !online ? T('Battle against the computer', 'Lawan komputer') : isHost ? T('Online room · you are the host', 'Bilik dalam talian · anda tuan rumah') : T('Online room', 'Bilik dalam talian'); $('lobbyTitle').textContent = !online ? T('Set up your battle', 'Sediakan pertempuran') : isHost ? T('Waiting for players', 'Menunggu pemain') : lobby ? T('Room ', 'Bilik ') + lobby.code : T('Joining…', 'Sedang masuk…'); }
 
 // ---------- menu ----------
@@ -241,7 +241,7 @@ function kept() { try { const k = JSON.parse(localStorage.getItem(KEEP)); return
 function showResume() { $('btnResume').classList.toggle('hidden', !kept()); }
 window.addEventListener('pagehide', () => { if (game && !game.ended) keepHere(); });
 async function resume() {
-  const k = kept(); if (!k) { forget(); return; } if (k.info.v === 2) k.info.v = GAMEV; // same maps, so the match goes on in the new version
+  const k = kept(); if (!k) { forget(); return; } if (k.info.v === 2 || k.info.v === 3) k.info.v = GAMEV; // same maps, so the match goes on in the new version
   const mine = k.info.players.findIndex(p => p.uid === uid); if (mine < 0) { forget(); return; }
   if (!k.code) { isHost = true; online = false; startInfo = k.info; beginMatch(k.info, true, k.sim); return; }
   resuming = true; const N = await net(); isHost = false; online = true; lobby = null; lobbyText(); $('codeBox').classList.remove('hidden'); $('roomCode').textContent = k.code; $('btnStart').classList.add('hidden'); $('slots').innerHTML = '<p class="tiny">' + T('Looking for your battle…', 'Mencari pertempuran anda…') + '</p>'; show('lobby'); await startRoom(k.code, false);

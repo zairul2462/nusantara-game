@@ -21,6 +21,18 @@ export const ROOF = {
   kaya: { c: [0xa88e5e, 0x967c4c, 0xb89c68], rows: 6, seg: 0.045, drop: 0.014, th: 0.036 },
   board: { c: [0x86745a, 0x75644c, 0x958266], rows: 6, seg: 0.06, drop: 0.006, th: 0.014 },
   sky: { c: [0xf6f3ea, 0xe9e6dc, 0xf6f3ea], rows: 3, seg: 0.12, drop: 0, th: 0.012 },
+  // the seven later kingdoms: black palm fibre, brown shingles, Khmer tile, river tile, imperial yellow, grey tile, Joseon tile, green glaze, rice straw, palm leaf, terracotta
+  ijuk: { c: [0x443a34, 0x3a312c, 0x50453d], rows: 6, seg: 0.05, drop: 0.012, th: 0.026 },
+  sirap: { c: [0x8c5238, 0x7d4730, 0x9a5e42], rows: 7, seg: 0.05, drop: 0.005, th: 0.014 },
+  angkor: { c: [0xa87448, 0x97653c, 0xb58356], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
+  river: { c: [0x9c4632, 0x8b3c2a, 0xab5540], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
+  imperial: { c: [0xe0a42a, 0xd09422, 0xecb440], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
+  grey: { c: [0x737a80, 0x666c72, 0x80878c], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
+  giwa: { c: [0x46505a, 0x3c4650, 0x525d68], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
+  straw: { c: [0xc8aa68, 0xb89a5a, 0xd4b878], rows: 6, seg: 0.055, drop: 0.012, th: 0.032 },
+  ola: { c: [0xa58a56, 0x957a48, 0xb29864], rows: 6, seg: 0.05, drop: 0.014, th: 0.024 },
+  jade: { c: [0x3f8a78, 0x347a6a, 0x4c9a86], rows: 7, seg: 0.05, drop: 0.004, th: 0.014 },
+  terra: { c: [0xb8623a, 0xa75430, 0xc67248], rows: 7, seg: 0.05, drop: 0.005, th: 0.014 },
   solar: { c: [0x26508c, 0x2f62a6, 0x1f4478], rows: 3, seg: 0.13, drop: 0, th: 0.012 },
 };
 

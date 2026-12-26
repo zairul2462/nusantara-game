@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { MELAKA_TYPES as BUILD } from './melaka.js';
 import { buildingGeometry } from './models.js';
 import { unitModel, traffic } from './units.js';
-import { LAIRS, BUILDINGS, bldUse } from './data.js';
+import { LAIRS, BUILDINGS, bldUse, KINGDOMS, KINGDOM_IDS } from './data.js';
 import { homeModel, trophyModel, traderModel, relicModel } from './bosses.js';
 import { groundMaterial } from './ground.js';
 import { walkMaterial, walkMesh, moveList, gaitOf, stride, FOOT } from './walk.js';
-const KS = { melaka: 'Melaka', ayutthaya: 'Ayutthaya', japan: 'Japan' }, TINT = { melaka: 0xf2c230, ayutthaya: 0xc23a3a, japan: 0x3a5fc8 }; let march = false, walkers = [];
+const KS = Object.fromEntries(KINGDOM_IDS.map(k => [k, KINGDOMS[k].name[0]])), TINT = Object.fromEntries(KINGDOM_IDS.map(k => [k, KINGDOMS[k].color])); let march = false, walkers = [];
 const LAIR = Object.keys(LAIRS), MELAKA_TYPES = [...BUILD, 'pos', 'mistik', 'tiang', ...LAIR, 'bosses', 'homes', 'prizes', 'beasts', 'army', 'spirits', 'street'];
 const INFO = {
   bosses: ['Raja makhluk', 'The three bosses: Garuda, the ogre king and the sea monster.'], homes: ['Sarang raja makhluk', 'Where the bosses live: high mountain, deep pit and ocean island.'], prizes: ['Hadiah', 'Trophies of the bosses, the trader ship and the hidden weapon.'],
@@ -68,7 +68,7 @@ function frame() {
   const t = MELAKA_TYPES[i], d = dist * (walkers.length ? 1.45 : far[t] || 1) * (w < h ? h / w * 0.95 : 1), ty = tall[t] || 0.32, tx = t === 'pelabuhan' || t === 'jeti' ? 0.35 : 0;
   cam.position.set(tx + Math.sin(yaw) * Math.cos(pitch) * d, ty + Math.sin(pitch) * d, Math.cos(yaw) * Math.cos(pitch) * d); cam.lookAt(tx, ty, 0); if (spin) yaw += 0.004; r.render(sc, cam); requestAnimationFrame(frame);
 }
-window.__show = (t, a = 0, y = 0.45) => { i = MELAKA_TYPES.indexOf(t); age = a; yaw = y; spin = false; show(); };
+window.__show = (t, a = 0, y = 0.45, k = kd, d = 3.6, m = false) => { kd = k; dist = d; march = m; i = MELAKA_TYPES.indexOf(t); age = a; yaw = y; spin = false; show(); };
 const go = d => { i = (i + d + MELAKA_TYPES.length) % MELAKA_TYPES.length; show(); };
 $('next').onclick = () => go(1); $('prev').onclick = () => go(-1); document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { age = +b.dataset.a; show(); });
 $('kb').onclick = () => { const L = Object.keys(KS); kd = L[(L.indexOf(kd) + 1) % L.length]; show(); }; $('mv').onclick = () => { march = !march; show(); };

@@ -6,7 +6,7 @@ import { Kit } from './kit.js';
 const TAU = Math.PI * 2, R1 = () => Math.random(), R = n => (Math.random() - 0.5) * n, pick = a => a[Math.floor(Math.random() * a.length)];
 const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), q5 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), T4 = new THREE.Matrix4(), e3 = new THREE.Euler(), c1 = new THREE.Color(), c2 = new THREE.Color(), Z = new THREE.Vector3(0, 0, 1);
 const FIRE = [0xfff0a0, 0xffd04a, 0xff9a2a], STONE = [0x938b7e, 0x69625a, 0xaea594], WOOD = [0x94623a, 0xc79c68, 0xb0a898], WATER = [0xffffff, 0xbfe4f0, 0x7ac8e0], GOLD = [0xffe27a, 0xffc64a, 0xffffff], DUST = [0xcdb98a, 0xb8a27c];
-const MAGIC = { melaka: [0x9af06a, 0x4a9a2a], ayutthaya: [0xffe27a, 0xffb03a], japan: [0xffffff, 0x9ad8ff], wild: [0xc08aff, 0x7a4ad8] };
+const MAGIC = { melaka: [0x9af06a, 0x4a9a2a], ayutthaya: [0xffe27a, 0xffb03a], japan: [0xffffff, 0x9ad8ff], majapahit: [0xffc65a, 0xe8642a], khmer: [0xffb8d8, 0xffd84a], daiviet: [0xb8e08a, 0x6a8a3a], ming: [0xcfe0ff, 0x8aa8ff], joseon: [0xff9ac8, 0x8ae0ff], chola: [0x6ad04a, 0xd8a83a], mongol: [0xffffff, 0xcfe6ff], wild: [0xc08aff, 0x7a4ad8] };
 
 // many copies of one shape, each with its own colour and see-through
 class Pool {
@@ -55,6 +55,17 @@ export class Effects {
   splash(x, z, n = 14, s = 1) { this.burst(x, -0.05, z, WATER, n, 1 * s, 0.035 * s, 0.7, { g: 3.4 }); this.ring(x, -0.09, z, 0xffffff, 0.55 * s, 0.8); this.ring(x, -0.09, z, 0xbfe4f0, 0.85 * s, 1.1, { wait: 0.12 }); }
   boom(x, y, z, s = 1, cols = FIRE) { this.spark(x, y + 0.08, z, 0, 0.2, 0, 0xffffff, 0.2 * s, 0.16, { g: 0, grow: 1.6 }); for (let i = 0; i < 7 * s; i++) this.spark(x + R(0.2) * s, y + 0.08, z + R(0.2) * s, R(0.9), 0.4 + R1() * 0.8, R(0.9), pick(cols), 0.1 * s, 0.4, { g: -0.4, drag: 3, grow: 1, c2: cols === FIRE ? 0xb83010 : cols[cols.length - 1], al: 0.85 }); this.burst(x, y + 0.06, z, cols, Math.round(9 * s), 1.7 * s, 0.022, 0.5, { long: 1.3 }); this.ring(x, y, z, cols[0], 0.7 * s, 0.4); }
 
+  // the powers of the shamans, seen on the spot where they work
+  spell(k, x, y, z) {
+    if (!this.near(x, z)) return; const all = n => Array.from({ length: n }, (_, i) => i / n * TAU);
+    if (k === 'majapahit') for (let i = 0; i < 12; i++) { const a = R1() * TAU, r = 0.5 + R1() * 0.6; this.spark(x + Math.cos(a) * r, y + 1.5 + R1() * 0.5, z + Math.sin(a) * r, -Math.cos(a) * r * 2.4, -5, -Math.sin(a) * r * 2.4, pick([0xffe9b0, 0xdfe6ea, 0xffc65a]), 0.03, 0.5, { g: 0, drag: 0, long: 2.4, fl: y + 0.02, wait: i * 0.05 }); }
+    else if (k === 'khmer') { this.light(x, y, z, 0xffd8a0, 1.5, 0.7, 1.4); for (const a of all(22)) this.spark(x + Math.cos(a) * 0.3, y + 1.1 + R1() * 0.4, z + Math.sin(a) * 0.3, Math.cos(a) * 0.9, 0.2, Math.sin(a) * 0.9, pick([0xffb8d8, 0xff8ab8, 0xfff0f6]), 0.035, 1.6, { g: 0.7, drag: 1.4, fl: y + 0.02 }); this.ring(x, y, z, 0xffd84a, 1.5, 0.9); }
+    else if (k === 'daiviet') { this.burst(x, y + 0.4, z, [0x6a4a2a, 0x8a6a3a, 0x3a2a1a], 22, 1.1, 0.024, 0.9, { solid: true, g: 4, fl: y + 0.02 }); this.ring(x, y, z, 0xb8e08a, 0.8, 0.7); }
+    else if (k === 'ming') { let px = x + R(0.7), pz = z + R(0.7), py = y + 4.4; for (let i = 0; i < 7; i++) { const u = (i + 1) / 7, nx = u === 1 ? x : x + R(0.55) * (1 - u) * 1.6, nz = u === 1 ? z : z + R(0.55) * (1 - u) * 1.6, ny = y + 4.4 * (1 - u); for (let j = 0; j < 5; j++) { const q = j / 5; for (const w of [0, 0.16]) this.spark(px + (nx - px) * q, py + (ny - py) * q, pz + (nz - pz) * q, 0, 0, 0, w ? 0x9ab8ff : 0xffffff, w ? 0.05 : 0.075, 0.24, { g: 0, wait: w }); } px = nx; py = ny; pz = nz; } this.boom(x, y, z, 1.1, [0xffffff, 0xcfe0ff, 0x8aa8ff]); this.ring(x, y, z, 0xcfe0ff, 1.3, 0.6); this.light(x, y, z, 0xcfe0ff, 3.4, 0.3, 0.6); this.R.shake = Math.max(this.R.shake, 0.3); this.sound('slam', x, z, 0.8); }
+    else if (k === 'joseon') { for (let i = 0; i < 4; i++) this.ring(x, y, z, [0xff9ac8, 0x8ae0ff, 0xffe27a, 0xa8f088][i], 1.55, 0.9, { wait: i * 0.22 }); this.light(x, y, z, 0xffc0dc, 1.3, 0.6, 1.3); }
+    else if (k === 'chola') { this.ring(x, y, z, 0x6ad04a, 1.1, 0.9); this.ring(x, y, z, 0xd8a83a, 0.8, 0.8, { wait: 0.2 }); this.burst(x, y + 0.1, z, [0x6ad04a, 0xd8a83a], 14, 1, 0.03, 0.8); }
+    else if (k === 'mongol') { for (let i = 0; i < 46; i++) { const a = R1() * TAU, r = R1() * 1.6; this.spark(x + Math.cos(a) * r, y + 0.9 + R1() * 0.9, z + Math.sin(a) * r, -Math.sin(a) * 1.5, -0.5, Math.cos(a) * 1.5, pick([0xffffff, 0xdceaff, 0xb8d0ea]), 0.032, 1.5, { g: 0.2, drag: 0.4, wait: R1() * 0.6, fl: y + 0.02 }); } this.ring(x, y, z, 0xdceaff, 1.7, 1.1); }
+  }
   // one figure hits at arm's length: called at the very moment its arm comes down. solid = it hits a building
   strike(type, F, us, age, kingdom, owner, solid) {
     const { x, y, z, face } = F; if (!this.near(x, z)) return; const fx = Math.sin(face), fz = Math.cos(face), at = d => [x + fx * d, z + fz * d], H = y + 0.14 * us, [tx, tz] = at(0.26 * us), future = age >= 3, steel = future ? 0x7af4ff : 0xffffff;

@@ -1,6 +1,7 @@
 // Age 4 (Suria): the solar metropolis. White and gold curved towers, hanging gardens, solar petals and light lines.
 // Same model space as melaka.js: hex is about 0.6 from centre to edge, front +z, coast buildings face +x.
 import { Kit, K } from './kit.js';
+import { SURIA7, crown7, marks7, felt, drum } from './empire4.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const V = (x, y, z) => ({ x, y, z });
@@ -8,11 +9,13 @@ export const SURIA = {
   melaka: { body: 0xf6f1e4, rib: 0xe6b03c, dark: 0x2c4a54, glass: 0x58c4c8, glow: 0x4ff0ff, accent: 0xd8483a, wing: 'sky' },
   ayutthaya: { body: 0xfbeecb, rib: 0xf0b428, dark: 0x5a2c34, glass: 0xf09a4a, glow: 0xffc83c, accent: 0xb02c3c, wing: 'siam' },
   japan: { body: 0xeef0f4, rib: 0xc8483c, dark: 0x2a3248, glass: 0x7aa4e8, glow: 0xff7ad0, accent: 0x34508e, wing: 'slate' },
+  ...SURIA7,
 };
 const DECK = 0xd9d6cc, SOL = 0x24508e, GREEN = [0x4f9a44, 0x6cb84e, 0x3f8650];
 
 export function suriaBuilding(type, kingdom = 'melaka') {
   const S = SURIA[kingdom] || SURIA.melaka, b = new Kit(type.length * 23 + type.charCodeAt(0) * 3 + type.charCodeAt(1)); b.smoke = [];
+  const N7 = !!SURIA7[kingdom], MG = kingdom === 'mongol', LIFT = { daiviet: 0.08, ming: 0.06, joseon: 0.065, chola: 0.015, majapahit: 0.02 }[kingdom] ?? 0.05, HK = { ming: 0.5, joseon: 0.4, chola: 0.3 }[kingdom] ?? 1;
   const P3 = (r, y, a) => [Math.cos(a) * r, y, Math.sin(a) * r];
   const glow = (fn) => fn(S.glow);
   const line = (a, c, t = 0.012) => b.beam(S.glow, a, c, t);
@@ -30,7 +33,8 @@ export function suriaBuilding(type, kingdom = 'melaka') {
   };
   // kingdom crown on top of a tower
   const crown = (x, y, z, s) => {
-    if (kingdom === 'ayutthaya') b.lathe(S.rib, x, y, z, [[0.3 * s, 0], [0.34 * s, 0.1 * s], [0.18 * s, 0.24 * s], [0.22 * s, 0.32 * s], [0.1 * s, 0.52 * s], [0.12 * s, 0.58 * s], [0.03 * s, 1.0 * s], [0.0006, 1.3 * s]], 10);
+    if (N7) crown7(b, kingdom, x, y, z, s, S);
+    else if (kingdom === 'ayutthaya') b.lathe(S.rib, x, y, z, [[0.3 * s, 0], [0.34 * s, 0.1 * s], [0.18 * s, 0.24 * s], [0.22 * s, 0.32 * s], [0.1 * s, 0.52 * s], [0.12 * s, 0.58 * s], [0.03 * s, 1.0 * s], [0.0006, 1.3 * s]], 10);
     else if (kingdom === 'japan') { for (let i = 0; i < 3; i++) { const r = (0.62 - i * 0.14) * s, yy = y + i * 0.2 * s; b.lathe(0x3e4552, x, yy, z, [[r, 0], [r * 1.02, 0.03 * s], [r * 0.4, 0.15 * s]], 4); b.cyl(S.rib, x, yy + 0.12 * s, z, r * 0.36, 0.1 * s, 8); } b.cyl(K.gold, x, y + 0.55 * s, z, 0.025 * s, 0.5 * s, 5); }
     else { for (const q of [-1, 1]) { const f = t => [x + q * (0.2 - t * 0.62) * s * (t < 0.5 ? 1 : 1), y + (t * 0.9 + 0.1 * Math.sin(t * PI)) * s, z]; for (let i = 0; i < 4; i++) b.tube(S.rib, f(i / 4), f((i + 1) / 4), (0.075 - i * 0.017) * s, (0.058 - i * 0.017) * s, 5); } b.blob(S.glow, x, y + 0.5 * s, z, 0.075 * s, 0.075 * s, 0.075 * s, 0); }
   };
@@ -39,8 +43,8 @@ export function suriaBuilding(type, kingdom = 'melaka') {
   const halfDome = (x, y, z, r, c = S.glass, sq = 0.8, ribs = 6) => { const p = []; for (let i = 0; i <= 6; i++) { const a = i / 6 * PI / 2; p.push([Math.cos(a) * r + 0.0006, Math.sin(a) * r * sq]); } b.lathe(c, x, y, z, p, 14); for (let i = 0; i < ribs; i++) { const a = i * TAU / ribs; for (let k = 0; k < 4; k++) { const q = t => { const e = t / 4 * PI / 2; return [x + Math.cos(e) * r * 1.015 * Math.cos(a), y + Math.sin(e) * r * sq * 1.015, z + Math.cos(e) * r * 1.015 * Math.sin(a)]; }; b.beam(S.rib, q(k), q(k + 1), 0.012); } } };
   const arc = (a, c, h, t = 0.03, col = S.body, n = 8) => { const f = i => { const u = i / n; return [a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u + Math.sin(u * PI) * h, a[2] + (c[2] - a[2]) * u]; }; for (let i = 0; i < n; i++) b.beam(col, f(i), f(i + 1), t); };
   // swept roof: keeps the family line of the village roof
-  const wing = (x, y, z, len, dep, h, ry = 0, o = {}) => b.roof({ x, y, z, len, dep, h, ry, mat: o.mat || S.wing, trim: S.rib, ridge: S.glow, gable: S.glass, horn: o.horn ?? 0.1, flare: 0.16, lift: 0.05 });
-  const hall = (x, z, w, d, h, y = 0) => { b.box(S.body, x, y, z, w, h, d); b.box(S.glass, x, y + h * 0.28, z, w * 1.01, h * 0.42, d * 1.01); for (let i = 0; i <= Math.round(w / 0.1); i++) for (const s of [-1, 1]) b.box(S.rib, x - w / 2 + i * w / Math.round(w / 0.1), y, z + s * d / 2, 0.014, h, 0.018); b.box(S.glow, x, y + h * 0.8, z, w * 1.02, 0.01, d * 1.02); };
+  const wing = (x, y, z, len, dep, h, ry = 0, o = {}) => MG ? felt(b, x, y + 0.004, z, len * 0.95, dep * 0.9, h, S.body, S.rib, ry) : b.roof({ x, y, z, len, dep, h, ry, mat: o.mat || S.wing, trim: S.rib, ridge: S.glow, gable: S.glass, horn: (o.horn ?? 0.1) * HK, flare: 0.16, lift: LIFT });
+  const hall = (x, z, w, d, h, y = 0) => { if (MG) { drum(b, x, y, z, w, d, h, S.body); drum(b, x, y + h * 0.28, z, w * 1.02, d * 1.02, h * 0.42, S.glass); return drum(b, x, y + h * 0.8, z, w * 1.03, d * 1.03, 0.012, S.glow); } b.box(S.body, x, y, z, w, h, d); b.box(S.glass, x, y + h * 0.28, z, w * 1.01, h * 0.42, d * 1.01); for (let i = 0; i <= Math.round(w / 0.1); i++) for (const s of [-1, 1]) b.box(S.rib, x - w / 2 + i * w / Math.round(w / 0.1), y, z + s * d / 2, 0.014, h, 0.018); b.box(S.glow, x, y + h * 0.8, z, w * 1.02, 0.01, d * 1.02); };
   const pod = (x, y, z, ry = 0, c = S.accent, s = 1) => b.at(x, y, z, ry, () => { b.blob(c, 0, 0.03, 0, 0.034, 0.02, 0.07, 0.03); b.blob(S.glass, 0, 0.045, 0.012, 0.022, 0.018, 0.036, 0); for (const q of [-1, 1]) { b.box(S.body, q * 0.04, 0.02, -0.03, 0.022, 0.012, 0.05); b.box(S.glow, q * 0.04, 0.014, -0.03, 0.018, 0.007, 0.046); } }, s);
   const padH = (x, y, z, r = 0.09) => { b.cyl(S.dark, x, y, z, r, 0.02, 16); ring(x, y + 0.022, z, r * 0.92, 0.01, S.glow, 16); ring(x, y + 0.022, z, r * 0.5, 0.008, S.rib, 12); };
   const post = (x, z, h = 0.17) => { b.beam(S.body, [x, 0, z], [x, h, z], 0.014); b.beam(S.body, [x, h, z], [x + 0.04, h + 0.02, z], 0.012); b.box(S.glow, x + 0.045, h + 0.012, z, 0.035, 0.008, 0.016); };
@@ -52,9 +56,10 @@ export function suriaBuilding(type, kingdom = 'melaka') {
       base(0.6, 0.52); round(0, -0.1, 0.4, 0.06); round(0, -0.1, 0.3, 0.05, 0.06); garden(0, 0.06, -0.1, 0.35, 16); tower(0, -0.12, 0.15, 0.95, { y: 0.1, top: 0.24, ribs: 5, twist: 1.3 }); ring(0, 0.72, -0.12, 0.24, 0.024); ring(0, 0.76, -0.12, 0.27, 0.012, S.glow); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + 0.4; b.beam(S.body, [Math.cos(a) * 0.1, 0.7, -0.12 + Math.sin(a) * 0.1], [Math.cos(a) * 0.24, 0.72, -0.12 + Math.sin(a) * 0.24], 0.014); }
       for (const s of [-1, 1]) { tower(s * 0.4, -0.2, 0.082, 0.56, { top: 0.15 }); hall(s * 0.32, 0.13, 0.24, 0.17, 0.12); wing(s * 0.32, 0.12, 0.13, 0.28, 0.24, 0.14, 0, { horn: 0.07 }); arc([s * 0.4, 0.44, -0.2], [s * 0.1, 0.52, -0.12], 0.06, 0.022, S.body); post(s * 0.18, 0.44); b.box(0x7fd4e4, s * 0.36, 0.012, 0.38, 0.28, 0.012, 0.08); tree(s * 0.24, 0.01, 0.45, 1.2); tree(s * 0.5, 0.01, 0.45, 1.2); }
       hall(0, 0.14, 0.26, 0.2, 0.17, 0.02); wing(0, 0.19, 0.15, 0.34, 0.34, 0.2, -PI / 2, { horn: 0.12 }); b.stairs(0, 0.05, 0.26, 0.18, 4, 0.035, S.body); for (const s of [-1, 1]) line([s * 0.1, 0.06, 0.26], [s * 0.1, 0.02, 0.42]);
+      if (N7) marks7(b, kingdom, 0.14, 0.45, 0.012);
       break; }
     case 'rumah': { // garden towers
-      base(0.54, 0.46); const st = (x, z, r, n) => { b.cyl(S.glass, x, 0, z, r * 0.62, n * 0.095, 10); for (let i = 0; i < n; i++) { const y = 0.06 + i * 0.095, ox = Math.cos(i * 1.1) * r * 0.16, oz = Math.sin(i * 1.1) * r * 0.16, rr = r * (1 - i / n * 0.25); b.lathe(S.body, x + ox, y, z + oz, [[rr * 0.94, 0], [rr, 0.012], [rr, 0.03], [rr * 0.92, 0.03], [rr * 0.5, 0.026]], 14); for (let k = 0; k < 5; k++) { const a = i * 1.7 + k * 1.05; b.blob(k === 2 ? 0xe88a9a : GREEN[k % 3], x + ox + Math.cos(a) * rr * 0.86, y + 0.038, z + oz + Math.sin(a) * rr * 0.86, 0.024, 0.022, 0.024); } if (i % 2) ring(x + ox, y + 0.008, z + oz, rr * 0.98, 0.008, S.glow, 14); } petals(x, n * 0.095 + 0.03, z, r * 0.95, 7, 0.3); };
+      base(0.54, 0.46); const st = (x, z, r, n) => { b.cyl(S.glass, x, 0, z, r * 0.62, n * 0.095, 10); for (let i = 0; i < n; i++) { const y = 0.06 + i * 0.095, ox = Math.cos(i * 1.1) * r * 0.16, oz = Math.sin(i * 1.1) * r * 0.16, rr = r * (1 - i / n * 0.25); b.lathe(S.body, x + ox, y, z + oz, [[rr * 0.94, 0], [rr, 0.012], [rr, 0.03], [rr * 0.92, 0.03], [rr * 0.5, 0.026]], 14); for (let k = 0; k < 5; k++) { const a = i * 1.7 + k * 1.05; b.blob(k === 2 ? 0xe88a9a : GREEN[k % 3], x + ox + Math.cos(a) * rr * 0.86, y + 0.038, z + oz + Math.sin(a) * rr * 0.86, 0.024, 0.022, 0.024); } if (i % 2) ring(x + ox, y + 0.008, z + oz, rr * 0.98, 0.008, S.glow, 14); } if (N7 && n === 6) { b.cyl(S.body, x, n * 0.095, z, r * 0.6, 0.03, 10); crown(x, n * 0.095 + 0.025, z, r * 1.15); } else petals(x, n * 0.095 + 0.03, z, r * 0.95, 7, 0.3); };
       st(-0.26, -0.12, 0.15, 6); st(0.12, -0.2, 0.17, 9); st(0.36, 0.1, 0.12, 4); arc([-0.2, 0.42, -0.12], [0.08, 0.46, -0.18], 0.03, 0.03, S.glass); padH(-0.16, 0.012, 0.27, 0.085); pod(-0.16, 0.05, 0.27, 0.6); for (const [x, z] of [[-0.44, 0.3], [0.08, 0.34], [0.2, 0.28], [-0.46, 0.12]]) tree(x, 0.01, z, 1.4); post(0.02, 0.4);
       break; }
     case 'sawah': { // vertical farm
@@ -89,7 +94,7 @@ export function suriaBuilding(type, kingdom = 'melaka') {
     case 'kota': { // a small skyline
       base(0.6, 0.52); round(0, -0.05, 0.45, 0.035); tower(0, -0.18, 0.11, 0.98, { y: 0.03, top: 0.2, twist: 1.2 }); tower(-0.28, -0.1, 0.085, 0.66, { y: 0.03, top: 0.13, belly: 0.3 }); tower(0.28, -0.12, 0.09, 0.78, { y: 0.03, top: 0.14, taper: 0.3 }); tower(-0.16, 0.18, 0.065, 0.36, { y: 0.03, top: 0.1 }); tower(0.2, 0.16, 0.07, 0.44, { y: 0.03, top: 0.11, belly: 0.3 });
       ring(0, 0.3, -0.04, 0.38, 0.026, S.body, 24); ring(0, 0.32, -0.04, 0.38, 0.01, S.glow, 24); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + 0.8; b.beam(S.body, [Math.cos(a) * 0.38, 0, -0.04 + Math.sin(a) * 0.38], [Math.cos(a) * 0.38, 0.3, -0.04 + Math.sin(a) * 0.38], 0.02); } for (const a of [0.3, 2.2, 4.3]) b.box(S.accent, Math.cos(a) * 0.38, 0.32, -0.04 + Math.sin(a) * 0.38, 0.05, 0.05, 0.13, { ry: -a });
-      garden(0, 0.035, -0.05, 0.42, 18); b.cyl(0x7fd4e4, 0, 0.03, 0.26, 0.07, 0.014, 14); for (const s of [-1, 1]) { tree(s * 0.5, 0.01, 0.4, 1.4); post(s * 0.3, 0.44); }
+      garden(0, 0.035, -0.05, 0.42, 18); b.cyl(0x7fd4e4, 0, 0.03, 0.26, 0.07, 0.014, 14); for (const s of [-1, 1]) { tree(s * 0.5, 0.01, 0.4, 1.4); post(s * 0.3, 0.44); } if (N7) marks7(b, kingdom, 0.16, 0.44, 0.012);
       break; }
     case 'balai': { // knowledge sphere
       base(0.56, 0.48); for (let i = 0; i < 3; i++) round(0, -0.06, 0.4 - i * 0.08, 0.05, i * 0.05); garden(0, 0.05, -0.06, 0.36, 12); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; arc([Math.cos(a) * 0.3, 0.1, -0.06 + Math.sin(a) * 0.3], [Math.cos(a) * 0.1, 0.34, -0.06 + Math.sin(a) * 0.1], 0.08, 0.034, S.body); }
@@ -120,7 +125,7 @@ export function suriaBuilding(type, kingdom = 'melaka') {
       padH(0.18, 0.025, 0.32, 0.12); pod(0.18, 0.07, 0.32, 0.5, S.accent, 1.5); for (const [x, z] of [[0.06, -0.12], [0.16, -0.1], [0.08, -0.02]]) b.box([S.accent, S.rib, S.glass][Math.floor(b.rnd() * 2.99)], x, 0.025, z, 0.085, 0.07, 0.08); line([0.42, 0.03, -0.45], [0.42, 0.03, 0.45]); tree(0.0, 0.02, 0.42, 1.3);
       break; }
     case 'menara': {
-      base(0.34, 0.34); round(0, 0, 0.24, 0.05); garden(0, 0.05, 0, 0.19, 10); tower(0, 0, 0.1, 0.72, { y: 0.05, top: 0, taper: 0.5, twist: 2, ribs: 3 }); b.lathe(S.body, 0, 0.76, 0, [[0.05, 0], [0.16, 0.05], [0.17, 0.08], [0.14, 0.1]], 14); b.lathe(S.glass, 0, 0.85, 0, [[0.13, 0], [0.11, 0.07], [0.02, 0.1]], 14); ring(0, 0.84, 0, 0.172, 0.014, S.glow); ring(0, 1.04, 0, 0.12, 0.018, S.rib, 18, 0.4); orb(0, 1.04, 0, 0.055); b.beam(S.rib, [0, 0.94, 0], [0, 1.0, 0], 0.016); for (const s of [-1, 1]) b.tube(S.body, [s * 0.12, 0.82, 0.08], [s * 0.15, 0.84, 0.2], 0.016, 0.011, 6, S.glow);
+      base(0.34, 0.34); round(0, 0, 0.24, 0.05); garden(0, 0.05, 0, 0.19, 10); tower(0, 0, 0.1, 0.72, { y: 0.05, top: 0, taper: 0.5, twist: 2, ribs: 3 }); b.lathe(S.body, 0, 0.76, 0, [[0.05, 0], [0.16, 0.05], [0.17, 0.08], [0.14, 0.1]], 14); b.lathe(S.glass, 0, 0.85, 0, [[0.13, 0], [0.11, 0.07], [0.02, 0.1]], 14); ring(0, 0.84, 0, 0.172, 0.014, S.glow); if (N7) { crown(0, 0.94, 0, 0.17); marks7(b, kingdom, 0.12, 0.28, 0.012); } else { ring(0, 1.04, 0, 0.12, 0.018, S.rib, 18, 0.4); orb(0, 1.04, 0, 0.055); b.beam(S.rib, [0, 0.94, 0], [0, 1.0, 0], 0.016); } for (const s of [-1, 1]) b.tube(S.body, [s * 0.12, 0.82, 0.08], [s * 0.15, 0.84, 0.2], 0.016, 0.011, 6, S.glow);
       break; }
     case 'pintu': {
       for (const s of [-1, 1]) { b.box(S.body, s * 0.42, 0, 0, 0.36, 0.13, 0.09, { tz: 0.7 }); b.quad(V(s * 0.24, 0.13, 0), V(s * 0.6, 0.13, 0), V(s * 0.6, 0.26, 0), V(s * 0.24, 0.26, 0), S.glow, 1.0, 0.7); for (let i = 0; i < 6; i++) { const f = t => [s * (0.24 - 0.05 * Math.sin(t / 6 * PI) - t / 6 * 0.1), t / 6 * 0.62, 0]; b.tube(S.body, f(i), f(i + 1), 0.085 - i * 0.01, 0.075 - i * 0.01, 8); } b.box(S.glow, s * 0.2, 0.1, 0.075, 0.014, 0.28, 0.01); round(s * 0.24, 0, 0.13, 0.05); post(s * 0.3, 0.24); }
@@ -130,7 +135,7 @@ export function suriaBuilding(type, kingdom = 'melaka') {
     case 'kubuarm': b.box(S.body, 0.3, 0, 0, 0.62, 0.1, 0.075, { tz: 0.7 }); b.box(S.glow, 0.3, 0.1, 0, 0.62, 0.01, 0.03); b.quad(V(0, 0.11, 0), V(0.61, 0.11, 0), V(0.61, 0.24, 0), V(0, 0.24, 0), S.glow, 1.0, 0.65); b.beam(S.rib, [0, 0.245, 0], [0.61, 0.245, 0], 0.012); break;
     case 'wonder': { // the Sun Spire
       base(0.62, 0.56); for (let i = 0; i < 4; i++) { round(0, 0, 0.52 - i * 0.09, 0.055, i * 0.055); garden(0, 0.055 * (i + 1), 0, 0.475 - i * 0.09, 18 - i * 3); } tower(0, 0, 0.17, 1.25, { y: 0.22, top: 0, ribs: 6, twist: 2.2, taper: 0.6, belly: 0.1 }); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; tower(Math.cos(a) * 0.38, Math.sin(a) * 0.38, 0.055, 0.5, { y: 0.05, top: 0.11, ribs: 3 }); arc([Math.cos(a) * 0.38, 0.4, Math.sin(a) * 0.38], [Math.cos(a) * 0.12, 0.72, Math.sin(a) * 0.12], 0.05, 0.028, S.body); }
-      petals(0, 1.47, 0, 0.42, 12, 0.55); petals(0, 1.2, 0, 0.26, 10, 0.2); orb(0, 1.72, 0, 0.13, 0xffd850); ring(0, 1.72, 0, 0.24, 0.022, S.rib, 28, 0.4); ring(0, 1.72, 0, 0.29, 0.012, S.glow, 28, -0.5); crown(0, 1.84, 0, 0.2); ring(0, 0.82, 0, 0.27, 0.022, S.rib, 24); ring(0, 0.85, 0, 0.3, 0.01, S.glow, 24); b.stairs(0, 0.16, 0.36, 0.18, 6, 0.032, S.body);
+      petals(0, 1.47, 0, 0.42, 12, 0.55); petals(0, 1.2, 0, 0.26, 10, 0.2); orb(0, 1.72, 0, 0.13, 0xffd850); ring(0, 1.72, 0, 0.24, 0.022, S.rib, 28, 0.4); ring(0, 1.72, 0, 0.29, 0.012, S.glow, 28, -0.5); crown(0, 1.84, 0, 0.2); ring(0, 0.82, 0, 0.27, 0.022, S.rib, 24); ring(0, 0.85, 0, 0.3, 0.01, S.glow, 24); b.stairs(0, 0.16, 0.36, 0.18, 6, 0.032, S.body); if (N7) marks7(b, kingdom, 0.17, 0.47, 0.012, 1.2);
       break; }
     default: base();
   }
