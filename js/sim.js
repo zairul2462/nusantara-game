@@ -775,13 +775,13 @@ export class Sim {
   under(k, hex, by) { const at = { hex }, r = BOSSES[k].r; return [...this.buildings.values()].filter(o => this.enemies(o.owner, by) && !isLair(o.type)).map(o => [o.n === undefined ? this.map.distF(o.type, o.hex, hex) : Math.min(this.map.dist(hex, o.hex), this.map.dist(hex, o.n)), o]).filter(a => a[0] <= r).sort((a, c) => a[0] - c[0] || a[1].id - c[1].id); }
   // Half of the full health of a palace or town. The first power that hits a palace can never finish it, the second one can.
   strikeLands(x) {
-    const m = this.map, near = this.under(x.k, x.hex, x.by); let gone = 0, pal = 0;
-    const men = (r, f) => { for (const s of [...this.squads.values()]) if (!s.in && !s.boss && this.squads.has(s.id) && this.enemies(s.owner, x.by) && m.dist(s.hex, x.hex) <= r) { const st = this.stats(s.owner, s.type); s.hp -= s.hp * f; s.hitT = this.t; this.countMen(s, st, x.by); } };
+    const m = this.map, near = this.under(x.k, x.hex, x.by); let gone = 0, pal = 0, got = near.length;
+    const men = (r, f) => { for (const s of [...this.squads.values()]) if (!s.in && !s.boss && this.squads.has(s.id) && this.enemies(s.owner, x.by) && m.dist(s.hex, x.hex) <= r) { const st = this.stats(s.owner, s.type); got++; s.hp -= s.hp * f; s.hitT = this.t; this.countMen(s, st, x.by); } };
     const hit = (o, f) => { const d = o.maxHp * f; if (o.hp - d <= 0) gone++; this.damageBuilding(o, d, { owner: x.by }); };
     const Q = POWER[x.k]; let n = 0; men(BOSSES[x.k].r, Q.men);
     for (const [, o] of near) { if (Q.stop && o.n === undefined) o.scare = this.t + Q.stop; if (BUILDINGS[o.type].city) continue; if (isStrong(o.type)) { hit(o, Q.strong); continue; } if (Q.walls && (o.n !== undefined || o.type === 'menara')) { hit(o, 9); continue; } if (n < Q.small) { n++; hit(o, 9); } else hit(o, Q.strong); }
     for (const [, b] of near) if (BUILDINGS[b.type].city && this.buildings.has(b.id)) { const first = b.type === 'istana' && !b.struck, d = b.maxHp * BOSS.half, left = first ? Math.max(b.maxHp * 0.05, b.hp - d) : b.hp - d; b.struck = true; b.rep = 0; if (b.type === 'istana') pal = left <= 0 ? 2 : Math.max(pal, 1); else if (left <= 0) gone++; this.damageBuilding(b, b.hp - left, { owner: x.by }); }
-    this.ev('struck', x.k, x.by, x.to, x.hex, gone, pal); // pal: 1 = a palace lost half, 2 = it fell
+    this.ev('struck', x.k, x.by, x.to, x.hex, gone, pal, got ? 1 : 0); // pal: 1 = a palace lost half, 2 = it fell. Last: 0 = nobody was there, the power is lost
   }
   eventSecond() {
     const m = this.map;

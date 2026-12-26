@@ -127,7 +127,8 @@ body.panel-open .tip{display:none!important}
 /* phones and tablets: banners get their own row, turn buttons go (twist with two fingers) */
 @media (max-width:1100px){#camL,#camR{display:none}#banners.top-center,.unfold.top-center{top:calc(50px + env(safe-area-inset-top));right:calc(6px + env(safe-area-inset-right))}}
 /* phone held upright: one thing per row */
-@media (max-width:560px){#topRight{top:calc(106px + env(safe-area-inset-top));flex-direction:column}}
+@media (max-width:560px){#topRight{top:calc(106px + env(safe-area-inset-top));}}
+.full-btn,#btnFull{display:inline-flex;align-items:center;justify-content:center}.in{display:none}.is-full .in{display:inline}.is-full .out{display:none}
 .card .t svg{width:13px;height:13px;vertical-align:-2px}
 .auto{display:flex;align-items:center;gap:8px;padding:4px 2px}.auto input{margin:0;width:16px;height:16px}
 
@@ -294,7 +295,7 @@ body.panel-open #actions,body.panel-open #tools{display:none}
   #resBar{padding:2px 4px;gap:5px;border-radius:8px}.res{gap:6px;font-size:10.5px}.res svg{width:12px;height:12px}
   #resBar .age-chip{font-size:8.5px;letter-spacing:.02em;padding:2px 4px}#resBar .timer{font-size:10.5px;min-width:0}#resBar .fold{min-height:24px;min-width:18px}
   .icon-btn{width:32px;height:32px;min-height:0;font-size:15px}
-  #banners.top-center,.unfold.top-center{top:calc(4px + env(safe-area-inset-top));right:calc(78px + env(safe-area-inset-right));max-width:calc(100vw - 420px)}
+  #banners.top-center,.unfold.top-center{top:calc(4px + env(safe-area-inset-top));right:calc(114px + env(safe-area-inset-right));max-width:calc(100vw - 456px)}
   #banners{padding:1px 3px;gap:3px}#bannerList{overflow-x:auto;scrollbar-width:none}.banner{width:24px;height:28px;font-size:10px;flex:none}#banners .fold{min-height:24px;min-width:18px}
   #mapBox{padding:3px}#mapBox .fold{top:2px;right:2px;min-height:22px;min-width:20px}
   #panel,#tools{left:calc(var(--edge) + var(--map) + 14px + var(--sL))}
@@ -366,8 +367,8 @@ body.panel-open #actions,body.panel-open #tools{display:none}
 .rk.me{font-weight:700;color:#ffe6a6}.rk.out{opacity:.45}.rk.out .nm{text-decoration:line-through}
 .rk.up{animation:rkup .7s ease-in-out infinite alternate}@keyframes rkup{from{background:transparent}to{background:rgba(224,178,79,.45)}}
 @media (prefers-reduced-motion:reduce){.rk.up{animation:none;background:rgba(224,178,79,.35)}}
-@media (max-width:1100px){#ranks,#ranksOpen{top:calc(98px + env(safe-area-inset-top))}}
-@media (max-width:560px){#ranks,#ranksOpen{top:calc(196px + env(safe-area-inset-top))}.rk .nm{display:none}.rk .sc{min-width:42px}#ranks{font-size:11px}.rk{gap:4px}.rk .pw{grid-template-columns:repeat(3,13px);font-size:10.5px}#ranks .fold{min-width:20px}}
+@media (max-width:1100px){#ranks,#ranksOpen{top:calc(106px + env(safe-area-inset-top))}}
+@media (max-width:560px){#ranks,#ranksOpen{top:calc(152px + env(safe-area-inset-top))}.rk .nm{display:none}.rk .sc{min-width:42px}#ranks{font-size:11px}.rk{gap:4px}.rk .pw{grid-template-columns:repeat(3,13px);font-size:10.5px}#ranks .fold{min-width:20px}}
 @media (max-height:500px) and (orientation:landscape){#ranks,#ranksOpen{top:calc(44px + env(safe-area-inset-top));right:calc(4px + env(safe-area-inset-right))}#ranks{font-size:10.5px;padding:2px 5px 2px 0}.rk{padding:2px 0;gap:4px}.rk .nm{width:72px}.rk .sc{min-width:42px}body.panel-open #ranks,body.panel-open #ranksOpen{display:none}}
 @media (max-width:560px){#toasts{left:6px;right:122px;transform:none}#toasts>*{max-width:100%}}
 @media (min-width:561px) and (max-height:500px) and (orientation:landscape){#toasts>*{max-width:calc(100vw - 390px)}}

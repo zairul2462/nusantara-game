@@ -38,7 +38,11 @@ $('btnHow').onclick = () => show('how');
 $('btnResume').onclick = () => { audioUnlock(); resume(); };
 $('btnNations').onclick = () => { audioUnlock(); openNations({ browse: true, onBack: () => show('menu'), onPick: k => { openLobby(false); const m = mine(), o = lobby.slots[1]; if (o.kingdom === k) o.kingdom = m.kingdom; m.kingdom = k; renderLobby(); } }); show('nations'); };
 $('btnHowBack').onclick = () => show('menu');
-$('btnFull').onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch (e) { } };
+// full screen on and off, in the menu and while playing. An iPhone browser cannot do it: there the game must be put on the Home Screen
+{ const D = document, el = D.documentElement, on = () => !!(D.fullscreenElement || D.webkitFullscreenElement), can = !!(el.requestFullscreen || el.webkitRequestFullscreen), app = navigator.standalone || !on() && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  const draw = () => { D.body.classList.toggle('is-full', on()); for (const id of ['btnFull', 'gFull']) { const t = on() ? T('Leave full screen', 'Keluar skrin penuh') : T('Full screen', 'Skrin penuh'); $(id).title = t; $(id).setAttribute('aria-label', t); } };
+  const go = async () => { if (!can) { alert(T('This browser cannot go full screen. On iPhone: tap Share, then "Add to Home Screen", and open the game from there.', 'Pelayar ini tidak boleh skrin penuh. Di iPhone: tekan Kongsi, kemudian "Tambah ke Skrin Utama", dan buka permainan dari situ.')); return; } try { if (on()) await (D.exitFullscreen || D.webkitExitFullscreen).call(D); else { await (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } } catch (e) { } draw(); };
+  for (const id of ['btnFull', 'gFull']) { $(id).onclick = go; $(id).onpointerenter = draw; if (app) $(id).style.display = 'none'; } D.addEventListener('fullscreenchange', draw); D.addEventListener('webkitfullscreenchange', draw); draw(); }
 $('rotateOk').onclick = () => { $('rotate').classList.add('hidden'); sessionStorage.setItem('nus-rot', '1'); };
 function checkRotate() { const portrait = window.innerHeight > window.innerWidth && /Android|iPhone/i.test(navigator.userAgent); $('rotate').classList.toggle('hidden', !portrait || sessionStorage.getItem('nus-rot') === '1'); }
 window.addEventListener('resize', checkRotate); checkRotate();
