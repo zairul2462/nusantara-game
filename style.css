@@ -416,3 +416,23 @@ body.panel-open #actions,body.panel-open #tools{display:none}
 .toast.go{pointer-events:auto;cursor:pointer}
 #mapBox.hot,.unfold.hot{border-color:#ff3a2a;animation:hot .7s ease-in-out infinite alternate}@keyframes hot{from{box-shadow:0 0 0 1px rgba(255,42,26,.5)}to{box-shadow:0 0 0 3px #ff2a1a,0 0 16px rgba(255,42,26,.8)}}
 @media (prefers-reduced-motion:reduce){#mapBox.hot,.unfold.hot{animation:none;box-shadow:0 0 0 3px #ff2a1a}}
+
+/* small pictures inside any text have the size of the text */
+:where(#hud,#toasts,.toast,#buildBar) :where(svg){width:1.15em;height:1.15em;vertical-align:-.2em;flex:none}
+/* army banners: drag one onto another, or onto the land */
+#banners{max-width:calc(100vw - 12px)}#bannerList{flex-wrap:wrap;justify-content:flex-end;overflow:visible}
+.banner{position:relative;width:32px;height:40px;gap:1px;padding:4px 0 7px;touch-action:none;user-select:none;-webkit-user-select:none;font-size:12px}
+.banner *{pointer-events:none}.banner em{font-style:normal;font-size:11px;line-height:1}.banner small{font-size:10px;font-weight:800;margin:0;opacity:1}
+.banner u{position:absolute;left:0;top:0;height:4px;text-decoration:none}
+.banner.sel{outline:none;background:#fff3b8;box-shadow:inset 0 0 0 2px #fff}
+.banner.war{background:#d8281a;color:#fff;animation:bwar .6s ease-in-out infinite alternate}@keyframes bwar{to{background:#ff5a40}}.banner.war.sel{box-shadow:inset 0 0 0 3px #fff}
+.banner.lift{opacity:.45}.banner.drop{background:#5ad05a;color:#0c1a08;transform:scale(1.18)}
+#bAll{width:34px;height:40px;min-height:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:15px;line-height:1;border-radius:6px;background:#3a2a16;border:1px solid #e0b24f}#bAll small{font-size:9px;font-weight:700}#bAll.hidden{display:none}
+#bDrag{position:fixed;left:0;top:0;z-index:60;pointer-events:none;display:flex;align-items:center;gap:7px;padding:6px 11px 6px 6px;border-radius:9px;background:#1d140c;border:2px solid #7dde6a;color:#fff;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5)}#bDrag b{background:#c8922e;color:#1a120a;border-radius:5px;padding:3px 8px}#bDrag.no{border-color:#8a7a62;color:#cdbd9f}
+#edges{position:fixed;inset:0;pointer-events:none!important}#edges button{position:absolute;left:0;top:0;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;background:#c8922e;border:2px solid #fff;color:#1a120a;font-size:16px;font-weight:800;pointer-events:auto;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+#edges button.war{background:#e02a1c;color:#fff}#edges i{position:absolute;inset:0}#edges i::after{content:'';position:absolute;right:-12px;top:50%;margin-top:-7px;border:7px solid transparent;border-left:9px solid #fff;border-right:0}#edges b{position:relative}
+.map em{font-style:normal;font-size:13px;line-height:1.3;padding:2px 4px 0;letter-spacing:1px}
+@media (max-height:500px) and (orientation:landscape){.banner{width:26px;height:33px;font-size:10px;padding:4px 0 6px}.banner em{display:none}#bAll{width:28px;height:33px;font-size:13px}#bAll small{font-size:8px}}
+@media (prefers-reduced-motion:reduce){.banner.war{animation:none}}
+.banner{padding:7px 0 7px;height:42px}.banner:not(.full){order:9}#bAll{height:42px}
+@media (max-height:500px) and (orientation:landscape){.banner{height:34px;padding:6px 0 6px}#bAll{height:34px}}

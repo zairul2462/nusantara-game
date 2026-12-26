@@ -310,6 +310,7 @@ export class Renderer {
     const t = -ray.ray.origin.y / ray.ray.direction.y; if (!(t > 0)) return null;
     return ray.ray.origin.clone().add(ray.ray.direction.clone().multiplyScalar(t));
   }
+  onView(x, z) { v3.set(x, 0.3, z).applyMatrix4(this.cam.matrixWorldInverse); const back = v3.z > -0.1; if (back) v3.z = -0.1; v3.applyMatrix4(this.cam.projectionMatrix); return [(v3.x + 1) / 2 * window.innerWidth, (1 - v3.y) / 2 * window.innerHeight, !back]; } // where a place is on the screen, also outside of it
   // a boss is taller than its tile, so a tap on its body counts too
   pickHex(cx, cy) { const o = this.pickTall(cx, cy); if (o >= 0) return o; const p = this.groundAt(cx, cy); if (!p) return -1; return this.map.pick(p.x, p.z); }
   pan(fromPt, cx, cy) { const p = this.groundAt(cx, cy); if (!p || !fromPt) return; this.target.x += fromPt.x - p.x; this.target.z += fromPt.z - p.z; this.updateCamera(); }
@@ -735,13 +736,15 @@ export class Renderer {
     this.drawIcons(ctx, proj, W, H); this.drawPlaces(ctx, proj, W, H);
     if (this.dist < 16) for (const p of this.life.pickList) if (p.w.o === this.meta.me && !p.w.job && !p.w.path.length) { const [sx, sy] = proj(p.x, p.y + 0.36, p.z); ctx.fillStyle = '#f2c230'; ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2a1c08'; ctx.fillText('z', sx, sy - 0.5); } // villager without a job
     if (this.gain) { this.gain = this.gain.filter(g => this.time - g.t < 1.6); for (const g of this.gain) { const [wx, wz] = m2.world(g.hex), u = this.time - g.t, [sx, sy, sz] = proj(g.x ?? wx, 0.95, g.z ?? wz); if (sz > 1) continue; ctx.save(); ctx.globalAlpha = Math.min(1, (1.6 - u) * 2); ctx.font = '800 15px system-ui, "Segoe UI Emoji", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,8,.85)'; ctx.fillStyle = g.own ? '#a8f088' : '#ff8a7a'; const tx = (g.own ? '+' : '−') + g.n + ' ' + RES_ICON[g.k]; ctx.strokeText(tx, sx, sy - 14 - u * 16); ctx.fillText(tx, sx, sy - 14 - u * 16); ctx.restore(); } } // what a thief takes
-    for (const d of this.drawnSquads || []) {
+    const mine = d => d.q[1] === this.meta.me ? 1 : 0;
+    for (const d of (this.drawnSquads || []).slice().sort((a, b) => mine(a) - mine(b))) { // my own on top
       const q = d.q; const [sx, sy, sz] = proj(d.lx ?? d.x, d.y + (TALL[q[2]] ? TALL[q[2]] : q[2] === 'mecha' ? 1.05 : q[2] === 'ghost' ? (this.meta.players[q[1]].kingdom === 'melaka' ? 0.5 : 0.85) : q[2] === 'shaman' ? 0.72 : q[2] === 'scout' ? 0.85 : 0.52), d.lz ?? d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
       const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + BOAT_CAP : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : q[2] === 'shaman' ? '🔮' : q[2] === 'ghost' ? '👻 ' + q[6] : q[2] === 'dragon' ? '🐉' : q[2] === 'golem' ? '🗿' : q[2] === 'galah' ? '🎋' : q[2] === 'duyung' ? '🧜 ' + q[6] : q[2] === 'ogre' ? '👹' : isBoss(q[2]) ? BOSSES[UNITS[q[2]].boss].icon : (this.dist < 17 && this.mix && this.mix.has(q[0]) ? this.mix.get(q[0]).map(x => MIX_ICON[x[0]]).join('') + ' ' : '') + q[6];
       if (isBoss(q[2])) { ctx.save(); ctx.font = '22px system-ui, "Segoe UI Emoji", sans-serif'; ctx.fillText(txt, sx, sy - 16); ctx.restore(); ctx.fillStyle = '#160c08'; ctx.fillRect(sx - 41, sy - 3, 82, 9); ctx.fillStyle = q[7] > 50 ? '#e8483a' : q[7] > 25 ? '#f08a24' : '#ffd84a'; ctx.fillRect(sx - 39.5, sy - 1.5, 79 * q[7] / 100, 6); continue; }
       const fl = this.fxOf.get(q[0]) || 0, g = groupOf ? groupOf(q[0]) : 0, mark = (fl & 1 ? '☠' : '') + (fl & 2 ? '🛡' : '') + (fl & 4 ? '❄' : '') + (fl & 16 ? '✨' : '') + (fl & 32 ? '😨' : '') + (fl & 64 ? '🌑' : '') + (fl & 8 ? RES_ICON[unitStats(this.meta.players[q[1]].kingdom, 'ghost').steal] || '💰' : '');
+      if (mine(d)) { this.armyFlag(ctx, sx, sy, txt, g, col, q, mark, fl); continue; }
       const w = Math.max(18, ctx.measureText(txt).width + 8) + (g ? 12 : 0);
-      ctx.fillStyle = 'rgba(20,16,12,0.78)'; roundRect(ctx, sx - w / 2, sy - 8, w, 16, 8); ctx.fill();
+      ctx.fillStyle = 'rgba(20,16,12,0.78)'; roundRect(ctx, sx - w / 2, sy - 8, w, 16, 8); ctx.fill(); if (!this.allies.has(q[1])) { ctx.strokeStyle = '#ff5a48'; ctx.lineWidth = 1.2; ctx.stroke(); }
       ctx.fillStyle = col; roundRect(ctx, sx - w / 2, sy - 8, 5, 16, 3); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.fillText(txt, sx + (g ? -4 : 2), sy + 0.5);
       if (g) { ctx.fillStyle = '#f2c230'; ctx.fillText(String(g), sx + w / 2 - 8, sy + 0.5); }
@@ -759,6 +762,17 @@ export class Renderer {
     }
   }
 
+  // the flag over my own army: my colour, big, with the number of its banner. Red light around it = in a fight
+  armyFlag(ctx, sx, sy, txt, g, col, q, mark, fl) {
+    const small = q[2] === 'scout' || q[2] === 'wagon', h = small ? 17 : 22, war = this.war && this.war.has(q[0]), on = this.selected.has(q[0]), y = sy - h / 2 - 1; ctx.font = `800 ${small ? 11 : 14}px system-ui, "Segoe UI Emoji", sans-serif`; const gw = g ? 18 : 0, w = Math.max(24, ctx.measureText(txt).width + 14) + gw, x = sx - w / 2, n = parseInt(col.slice(1), 16), ink = (n >> 16) * 0.3 + (n >> 8 & 255) * 0.59 + (n & 255) * 0.11 > 140 ? '#1d1208' : '#fff';
+    ctx.fillStyle = 'rgba(20,14,8,.9)'; ctx.beginPath(); ctx.moveTo(sx - 5, y + h - 1); ctx.lineTo(sx, y + h + 6); ctx.lineTo(sx + 5, y + h - 1); ctx.fill();
+    if (war) { const k = 0.5 + 0.5 * Math.sin(this.time * 8); ctx.strokeStyle = `rgba(255,42,26,${0.55 + 0.45 * k})`; ctx.lineWidth = 7 + k * 4; roundRect(ctx, x, y, w, h, 6); ctx.stroke(); }
+    ctx.fillStyle = col; roundRect(ctx, x, y, w, h, 6); ctx.fill(); ctx.strokeStyle = on ? '#fff' : 'rgba(20,14,8,.9)'; ctx.lineWidth = on ? 3 : 2; ctx.stroke();
+    if (g) { ctx.fillStyle = '#1d140c'; roundRect(ctx, x + 1, y + 1, gw, h - 2, 5); ctx.fill(); ctx.fillStyle = '#ffd84a'; ctx.fillText(String(g), x + 1 + gw / 2, y + h / 2 + 1); }
+    ctx.fillStyle = ink; ctx.fillText(txt, x + gw + (w - gw) / 2, y + h / 2 + 1);
+    if (q[7] < 100) { const by = y + h + 3; ctx.fillStyle = 'rgba(10,6,4,.85)'; ctx.fillRect(x, by - 1, w, 6); ctx.fillStyle = q[7] > 50 ? '#7dde6a' : q[7] > 25 ? '#f2c230' : '#e85a4a'; ctx.fillRect(x + 1, by, (w - 2) * q[7] / 100, 4); }
+    if (mark) { ctx.font = '700 15px system-ui, "Segoe UI Emoji", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,8,.85)'; ctx.fillStyle = fl & 1 ? '#8ff05a' : fl & 4 ? '#bfeaff' : '#ffd84a'; ctx.strokeText(mark, sx, y - 9); ctx.fillText(mark, sx, y - 9); } ctx.font = '600 10px system-ui, sans-serif';
+  }
   frame(dt, groupOf) {
     this.time += dt; clock.value = this.time % 3600; const now = performance.now();
     if (this.yawGoal !== null) { const d = this.yawGoal - this.yaw; if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; } else this.yaw += d * Math.min(1, dt * 9); }

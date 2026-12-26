@@ -2,7 +2,7 @@
 import {
   RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD, MIX, TEAM, LEAD,
   counterMult, CLEAR, mustClear, rear, creatureMax, PLACE, CREW, crewMax, crewRate, makes, joinsQueue, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
-  repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor, SEM, MAGIC, lootOf, LOOT_FROM, shieldOf, LAIRS, LAIR_IDS, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, POWER, isStrong, isBoss, nightAt, isDark, nightNo, sightOf, nightFx, MOON, RELIC_FX, TRADER,
+  repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor, SEM, MAGIC, lootOf, LOOT_FROM, shieldOf, LAIRS, wildOf, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, POWER, isStrong, isBoss, nightAt, isDark, nightNo, sightOf, nightFx, MOON, RELIC_FX, TRADER,
 } from './data.js';
 import { generateMap, findPath, mulberry32 } from './hex.js';
 
@@ -19,7 +19,7 @@ export class Sim {
     this.seed = seed; this.winMode = winMode; this.crea = crea; // crea: creatures for each wild place, 0 = no limit
     this.t = 0; this.tick = 0; this.nextId = 1; this.over = null;
     const n = slots.length;
-    const { map, starts } = generateMap(seed, mapSizeFor(n, size), n, kind);
+    const { map, starts } = generateMap(seed, mapSizeFor(n, size), n, kind); map.kind = kind;
     this.map = map; this.starts = starts;
     this.hexOwner = new Int16Array(map.n).fill(-1);
     this.occ = new Int32Array(map.n);   // squad id on hex
@@ -625,11 +625,11 @@ export class Sim {
   // Far from every palace, spread out. Small maps have 5, big maps up to 16, so the same kind can be there 2 or 3 times.
   makeLairs() {
     const m = this.map, rnd = mulberry32((this.seed ^ 0x51ab7) >>> 0), S = this.starts, bossy = Object.values(m.sites), land = []; for (let i = 0; i < m.n; i++) if (m.passLand(i) && !m.isWater(i) && bossy.every(b => m.dist(b, i) >= 4)) land.push(i);
-    const want = Math.max(5, Math.min(16, Math.round(land.length / 36))), bag = [], got = {}, size = new Map(); for (let i = 0; i < m.n; i++) if (m.passWater(i)) size.set(m.comp[i], (size.get(m.comp[i]) || 0) + 1); const sea = [...size].sort((a, b) => b[1] - a[1]).map(a => a[0])[0]; while (bag.length < 40) bag.push(...LAIR_IDS.map(t => [rnd(), t]).sort((a, b) => a[0] - b[0]).map(a => a[1]));
+    const want = Math.max(5, Math.min(16, Math.round(land.length / 36))), bag = [], got = {}, size = new Map(); for (let i = 0; i < m.n; i++) if (m.passWater(i)) size.set(m.comp[i], (size.get(m.comp[i]) || 0) + 1); const sea = [...size].sort((a, b) => b[1] - a[1]).map(a => a[0])[0]; while (bag.length < 40) bag.push(...wildOf(m.kind).map(t => [rnd(), t]).sort((a, b) => a[0] - b[0]).map(a => a[1]));
     const spots = far => land.filter(i => !m.high(i) && !m.sloped(i) && !m.deposit[i] && S.every(s => m.dist(s, i) >= far) && m.nb(i).filter(j => m.comp[j] === m.comp[i] && !this.bocc[j]).length >= 3); let C = spots(6); if (C.length < want * 6) C = spots(5);
     for (const t of bag) {
       if (this.lairs.length >= want) break; const L = LAIRS[t]; if ((got[t] || 0) >= (L.most || 3)) continue; let best = -1, bs = -1;
-      for (const i of C) { if (L.coast && !m.coastal(i) || L.sea && m.nb(i).filter(j => m.comp[j] === sea).length < 2) continue; const near = Math.min(9, ...this.lairs.map(b => m.dist(b.hex, i))); if (near < 4) continue; const home = S.map(s => m.dist(s, i)).sort((a, b) => a - b), sc = near + rnd() * 4 + (home.length > 1 ? Math.max(0, 5 - (home[1] - home[0])) * 0.5 : 0); if (sc > bs) { bs = sc; best = i; } } // more often between two kingdoms than beside one
+      for (const i of C) { if (L.coast && !m.coastal(i) || L.sea && (m.nb(i).filter(j => m.comp[j] === sea).length < 2 || m.within(i, 4).filter(j => m.comp[j] === sea).length < 18)) continue; const near = Math.min(9, ...this.lairs.map(b => m.dist(b.hex, i))); if (near < 4) continue; const home = S.map(s => m.dist(s, i)).sort((a, b) => a - b), sc = near + rnd() * 4 + (home.length > 1 ? Math.max(0, 5 - (home[1] - home[0])) * 0.5 : 0); if (sc > bs) { bs = sc; best = i; } } // more often between two kingdoms than beside one
       if (best < 0) continue; got[t] = (got[t] || 0) + 1; const b = this.addBuilding(this.wild, t, best, true); this.lairs.push(b); this.guard(b);
     }
   }

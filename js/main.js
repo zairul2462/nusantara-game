@@ -1,5 +1,5 @@
 // Menus, lobby, online rooms and match start.
-import { KINGDOM_IDS, PLAYER_COLORS, mapSizeFor, SIZES, sizeName, MAP_IDS, mapName, mapLine, BOSSES } from './data.js';
+import { KINGDOM_IDS, PLAYER_COLORS, mapSizeFor, SIZES, sizeName, MAP_IDS, mapName, mapLine, wildIcons, BOSSES } from './data.js';
 import { T, setLang, applyPage } from './lang.js';
 import { generateMap, MAPV, GAMEV } from './hex.js';
 import { Sim } from './sim.js';
@@ -69,7 +69,7 @@ function mapPic(kind, seed, hexes, n) {
 function renderMaps() {
   const n = Math.max(2, lobby.slots.filter(s => s.kind === 'human' || s.kind === 'ai').length), hexes = mapSizeFor(n, lobby.size), cols = lobby.slots.map((s, i) => s.kind[0] + slotColor(i)).join('');
   if (renderMaps.cols !== cols) { renderMaps.cols = cols; pics.clear(); }
-  $('maps').innerHTML = MAP_IDS.map(k => `<button class="map ${k === lobby.map ? 'on' : ''}" data-map="${k}" aria-pressed="${k === lobby.map}" ${isHost ? '' : 'disabled'}><i class="scene" style="background-image:url(assets/art/m_${k}.webp)"></i><img alt="" src="${mapPic(k, lobby.seed, hexes, n)}"><b>${mapName(k)}</b><small>${mapLine(k)}</small></button>`).join('');
+  $('maps').innerHTML = MAP_IDS.map(k => `<button class="map ${k === lobby.map ? 'on' : ''}" data-map="${k}" aria-pressed="${k === lobby.map}" ${isHost ? '' : 'disabled'}><i class="scene" style="background-image:url(assets/art/m_${k}.webp)"></i><img alt="" src="${mapPic(k, lobby.seed, hexes, n)}"><b>${mapName(k)}</b><small>${mapLine(k)}</small><em title="${T('Creatures here', 'Makhluk di sini')}">${wildIcons(k)}</em></button>`).join('');
   $('maps').querySelectorAll('button').forEach(b => b.onclick = () => { lobby.map = b.dataset.map; play('click'); renderLobby(); broadcastLobby(); });
   $('sizes').innerHTML = ['', ...Object.keys(SIZES)].map(k => `<button class="small ${k === (lobby.size || '') ? 'on' : ''}" data-size="${k}" aria-pressed="${k === (lobby.size || '')}" ${isHost ? '' : 'disabled'}>${k ? sizeName(k) : T('Auto', 'Auto')}</button>`).join('');
   $('sizes').querySelectorAll('button').forEach(b => b.onclick = () => { lobby.size = b.dataset.size; play('click'); renderLobby(); broadcastLobby(); }); $('btnNewMap').classList.toggle('hidden', !isHost);
@@ -115,7 +115,7 @@ function hostJoin(p) {
   let s = lobby.slots.find(x => x.uid === p.uid);
   if (!s) { s = lobby.slots.find(x => x.kind === 'open'); if (!s) { room.send('kick', { uid: p.uid, full: 1 }); return; } }
   if (s.uid === p.uid) { broadcastLobby(); return; }
-  missing.delete(p.uid); Object.assign(s, { kind: 'human', uid: p.uid, name: String(p.name || 'Pemain').slice(0, 14), kingdom: KINGDOM_IDS.includes(p.kingdom) ? p.kingdom : s.kingdom });
+  missing.delete(p.uid); Object.assign(s, { kind: 'human', uid: p.uid, name: String(p.name || 'Pemain').replace(/[<>&"]/g, '').slice(0, 14), kingdom: KINGDOM_IDS.includes(p.kingdom) ? p.kingdom : s.kingdom });
   play('click'); renderLobby(); broadcastLobby();
 }
 function hostPick(p) { if (!lobby || game) return; const s = lobby.slots.find(x => x.uid === p.uid); if (!s) return; if (KINGDOM_IDS.includes(p.kingdom)) s.kingdom = p.kingdom; if (Number.isInteger(p.col)) setColour(s, p.col); renderLobby(); broadcastLobby(); }

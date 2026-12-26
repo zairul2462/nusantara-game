@@ -6,6 +6,7 @@ import {
   unitName, bldName, bldUse, bldWhere, usualPaid, refundFor, repairCostFor, unitCost, buildCostFor, unitStats, MAX_SQUAD, MATCH_SECONDS, WONDER_HOLD, UNITS, BOAT_CAP, SEM, MAGIC, magicOf, shieldOf, LAIRS, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, bossOf, isBoss, nightAt, relicName,
 } from './data.js';
 import { DT } from './sim.js';
+import { ARMIES } from './armies.js';
 import { pic } from './pics.js';
 import { T } from './lang.js';
 import { play, ambient, audioUnlock, setSound, soundOn } from './audio.js';
@@ -32,7 +33,7 @@ const TIPS = [
   { id: 'house', text: () => T('Population full? Build a <b>House</b>: +8 population.', 'Penduduk penuh? Bina <b>Rumah</b>: +8 penduduk.'), when: g => g.me.cap - g.me.pop <= 2 },
   { id: 'balai', text: () => T('Build a <b>Hall of learning</b>. Tap it to upgrade: it unlocks new buildings and the next age.', 'Bina <b>Balai Ilmu</b>. Tekan bangunan itu untuk naik taraf: ia membuka bangunan baharu dan zaman seterusnya.'), when: g => g.t > 60 },
   { id: 'army', text: () => T('Build <b>Barracks</b> and train a squad. Tap the squad, then tap a hex to move. Tap an enemy to attack.', 'Bina <b>Berek</b> dan latih pasukan. Tekan pasukan, kemudian tekan petak untuk bergerak. Tekan musuh untuk menyerang.'), when: g => g.t > 100 },
-  { id: 'banner', text: () => T('New squads get a <b>banner</b> at the top. Tap a banner to select that group quickly.', 'Pasukan baharu dapat <b>panji</b> di atas. Tekan panji untuk pilih kumpulan itu dengan cepat.'), when: g => g.mySquads().length > 0 },
+  { id: 'banner', text: () => T('New squads get a <b>banner</b> at the top. Tap: choose. Tap again: go there. <b>Drag it onto another banner</b> to join them, or onto the land or small map to send them.', 'Pasukan baharu dapat <b>panji</b> di atas. Tekan: pilih. Tekan lagi: pergi ke situ. <b>Seret ke panji lain</b> untuk gabung, atau ke tanah atau peta kecil untuk hantar mereka.'), when: g => g.mySquads().length > 0 },
   { id: 'split', text: () => T('<b>Drag</b> from your squad to the next hex to split it. Drag onto another squad to join them into one army: swords, archers, riders and cannons can mix, up to 50 on a tile.', '<b>Seret</b> pasukan ke petak sebelah untuk pecahkan. Seret ke pasukan lain untuk gabung jadi satu: pedang, pemanah, berkuda dan meriam boleh bercampur, hingga 50 satu petak.'), when: g => g.mySquads().some(s => s[6] >= 6) },
   { id: 'age', text: () => T('With 2 research lines done and enough resources, tap <b>Age up</b>. Every building and soldier upgrades at once.', 'Bila 2 kajian siap dan sumber cukup, tekan <b>Naik zaman</b>. Semua bangunan dan askar naik taraf serentak.'), when: g => RESEARCH_IDS.filter(k => g.me.research[k] >= 1).length >= 1 },
   { id: 'flag', text: () => T('Tap your Barracks and press <b>🚩 Put flag</b>. New soldiers walk to that place by themselves.', 'Tekan Berek dan pilih <b>🚩 Letak bendera</b>. Askar baharu berjalan ke tempat itu sendiri.'), when: g => g.snap.b.some(b => b[2] === g.me_id && b[1] === 'berek' && b[5] >= 100) },
@@ -76,7 +77,7 @@ export class Game {
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now; this.bgLast = now;
     if (this.sim && !this.paused) this.tickSim(dt, 5);
     this.R.frame(dt, (id) => this.groupOf(id)); if (this.snap) this.findPlaces(dt); if (this.snap) this.workSounds(dt);
-    this.drawMinimap();
+    this.drawMinimap(); if (this.snap) this.drawEdges();
     requestAnimationFrame(this.loop.bind(this));
   }
   tickSim(dt, maxSteps) {
@@ -100,7 +101,7 @@ export class Game {
     for (let i = 0; i < 10; i++) this.groups[i] = this.groups[i].filter(id => ids.has(id));
     if (this.selB && !snap.b.some(b => b[0] === this.selB)) { this.selB = 0; if (this.panelKind === 'building') this.closePanel(); }
     this.R.selected = new Set(this.sel); this.R.selBuilding = this.selB;
-    this.watchHits(snap); this.updateHud();
+    this.watchHits(snap); this.watchArmies(snap); this.updateHud();
     if (snap.over && !this.ended && !this.overLook) { this.overLook = true; const fell = snap.over.how === 'conquest' && this.lastPalace !== undefined; if (fell) this.R.focusHex(this.lastPalace); setTimeout(() => { if (this.running && !this.ended) this.showEnd(snap.over); }, fell ? 3200 : 600); } // first look at the palace that falls
     if (!this.me.alive && !this.spectating && !this.ended) { this.spectating = true; this.toast(T('Your Palace has fallen. You can keep watching.', 'Istana anda telah tumbang. Anda boleh terus menonton.'), true); this.R.meta.spectate = true; this.R.refreshTiles(); }
     if (this.tipsOn && !this.tipShown) this.nextTip();
@@ -147,15 +148,7 @@ export class Game {
   bindHud() {
     document.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => { $(b.dataset.fold).classList.add('hidden'); document.querySelector(`[data-unfold="${b.dataset.fold}"]`).classList.remove('hidden'); });
     document.querySelectorAll('[data-unfold]').forEach(b => b.onclick = () => { $(b.dataset.unfold).classList.remove('hidden'); b.classList.add('hidden'); });
-    const bl = $('bannerList'); bl.innerHTML = '';
-    for (let i = 0; i < 10; i++) {
-      const b = document.createElement('button'); b.className = 'banner'; b.innerHTML = `<span>${i + 1}</span><small></small>`;
-      let hold = null, held = false;
-      b.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; if (this.sel.length) { this.assignGroup(i); } }, 550); };
-      b.onpointerup = () => { clearTimeout(hold); if (!held) this.tapBanner(i); };
-      b.onpointerleave = () => clearTimeout(hold);
-      bl.appendChild(b);
-    }
+    this.bindBanners();
     $('aBuild').onclick = () => { audioUnlock(); this.openBuild(); };
     $('aMagic').onclick = () => { audioUnlock(); this.openMagic(); };
     $('aBoss').onclick = () => { audioUnlock(); this.aim = ''; this.openBoss(); };
@@ -209,12 +202,7 @@ export class Game {
     $('ageChip').textContent = ageName(me.age) + (me.ageUp >= 0 ? ' ' + Math.round(me.ageUp * 100) + '%' : '');
     const win = this.o.winMode;
     $('timer').textContent = win === 'score' ? fmt(MATCH_SECONDS - this.t) : fmt(this.t); { const sky = !this.R.nightOn || nightAt(this.t) <= 0.5 ? '' : this.snap.mn ? '🌕' : '🌙'; if (sky) $('timer').textContent = sky + $('timer').textContent; }
-    const bs = $('bannerList').children, empty = this.groups.findIndex(g => !g.length);
-    for (let i = 0; i < 10; i++) {
-      const g = this.groups[i]; const n = g.reduce((a, id) => { const s = this.squad(id); return a + (s ? s[6] : 0); }, 0);
-      bs[i].classList.toggle('full', g.length > 0); bs[i].classList.toggle('sel', g.length > 0 && g.every(id => this.sel.includes(id)) && this.sel.length === g.length);
-      bs[i].querySelector('small').textContent = g.length ? n : ''; bs[i].firstChild.textContent = g.length ? i + 1 : '+'; bs[i].classList.toggle('hidden', !g.length && i !== empty); // the groups in use and one empty place
-    }
+    this.drawBanners();
     const hasSel = this.sel.length > 0;
     $('tools').classList.toggle('hidden', !hasSel); document.body.classList.toggle('sel', hasSel); if (hasSel) this.squadBar();
     // the hall of learning calls for attention when there is something to upgrade
@@ -696,7 +684,7 @@ export class Game {
   buildLine(t) {
     const d = BUILDINGS[t]; return [this.useText(t), bldWhere(t) || T('On ', 'Di ') + (d.on.includes('plains') ? ['plains'] : d.on).map(terrName).join('/') + '.', t === 'balai' ? T('Build this first!', 'Bina ini dahulu!') : ''].filter(Boolean).join(' ');
   }
-  buildText() { const t = this.buildType, ok = this.validHexes(t).length, n = bldName(this.kingdom(), t); $('buildBarText').textContent = ok ? (t === 'kubu' ? T('Tap a green line to place ', 'Tekan garisan hijau untuk ') : T('Tap a green hex to place ', 'Tekan petak hijau untuk ')) + n + (this.validHexes(t).some(h => mustClear(t, this.map.terrain[h])) ? T('. On trees: slower, +', '. Atas hutan: lebih lama, +') + CLEAR.wood + ' ' + ICON.wood : '') : T('No free place for ', 'Tiada tempat untuk ') + n + (t !== 'pos' && BUILDINGS[t].on.includes('plains') && this.countMine('pos') < posMax(this.me.age) ? T('. Build a Border post for more land', '. Bina Pos Sempadan untuk lebih tanah') : ''); }
+  buildText() { const t = this.buildType, ok = this.validHexes(t).length, n = bldName(this.kingdom(), t); $('buildBarText').innerHTML = ok ? (t === 'kubu' ? T('Tap a green line to place ', 'Tekan garisan hijau untuk ') : T('Tap a green hex to place ', 'Tekan petak hijau untuk ')) + n + (this.validHexes(t).some(h => mustClear(t, this.map.terrain[h])) ? T('. On trees: slower, +', '. Atas hutan: lebih lama, +') + CLEAR.wood + ' ' + ICON.wood : '') : T('No free place for ', 'Tiada tempat untuk ') + n + (t !== 'pos' && BUILDINGS[t].on.includes('plains') && this.countMine('pos') < posMax(this.me.age) ? T('. Build a Border post for more land', '. Bina Pos Sempadan untuk lebih tanah') : ''); }
   enterBuild(t) {
     if (this.hideInfo) this.hideInfo(); this.magic = null; this.barBtns(false); this.buildType = t; this.select([]); const hexes = this.validHexes(t); this.R.setBuildHighlight(hexes);
     this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open');
@@ -827,6 +815,7 @@ export class Game {
     }
     // red outline where I am attacked now
     if (this.fights && this.fights.length) { const P = (x, z) => [(x - x0 + 0.9) * sx, (z - z0 + 0.8) * sz], u = performance.now() / 1000, k = 0.5 + 0.5 * Math.sin(u * 7); for (const f of this.fights) { ctx.fillStyle = 'rgba(255,40,24,.75)'; for (const h of f.t) { const [X, Z] = P(...m.world(h)); ctx.fillRect(X - sx * 0.85, Z - sz * 0.75, sx * 1.7, sz * 1.5); } const [X, Z] = P(f.x, f.z), r = Math.max(15, (f.r + 1.6) * sx), w = u * 1.1 % 1; ctx.strokeStyle = '#2a0502'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(X, Z, r + k * 3, 0, 7); ctx.stroke(); ctx.strokeStyle = '#ff2a1a'; ctx.lineWidth = 5; ctx.stroke(); ctx.globalAlpha = 1 - w; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(X, Z, r + w * 26, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } }
+    this.mapArmies(ctx, (x, z) => [(x - x0 + 0.9) * sx, (z - z0 + 0.8) * sz]);
     // camera box
     const Wv = window.innerWidth, Hv = window.innerHeight; const cs = [[0, 0], [Wv, 0], [Wv, Hv], [0, Hv]].map(([a, b]) => this.R.groundAt(a, b));
     if (cs.every(Boolean)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); cs.forEach((c, i) => { const X = (c.x - x0 + 0.9) * sx, Z = (c.z - z0 + 0.8) * sz; i ? ctx.lineTo(X, Z) : ctx.moveTo(X, Z); }); ctx.closePath(); ctx.stroke(); }
@@ -844,3 +833,4 @@ export class Game {
     $('endDlg').classList.remove('hidden');
   }
 }
+Object.assign(Game.prototype, ARMIES);

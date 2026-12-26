@@ -349,14 +349,15 @@ export const WONDER_HOLD = 180;
 
 export const SIZES = { small: ['Small', 'Kecil'], medium: ['Medium', 'Sederhana'], large: ['Large', 'Besar'], huge: ['Huge', 'Sangat besar'] };
 export const sizeName = k => P(SIZES[k]);
+// wild: the creatures that live there. Mermaids and pirates only where there is much water
 export const MAPS = {
-  padang: { name: ['Green Plains', 'Padang Hijau'], line: ['Open land. Easy to build and to fight.', 'Tanah lapang. Mudah membina dan berperang.'] },
-  sungai: { name: ['Great River', 'Sungai Besar'], line: ['Rivers between the kingdoms. Hold the crossings.', 'Sungai memisahkan kerajaan. Kawal laluan darat.'] },
-  gunung: { name: ['Mountain Pass', 'Lembah Gunung'], line: ['Mountains with a few narrow passes.', 'Gunung dengan beberapa laluan sempit.'] },
-  pulau: { name: ['Islands', 'Kepulauan'], line: ['Every kingdom has an island. Build boats to attack.', 'Setiap kerajaan ada pulau. Bina bot untuk menyerang.'] },
-  rimba: { name: ['Deep Jungle', 'Rimba Tebal'], line: ['Trees everywhere and a lake in the middle.', 'Hutan di merata tempat dan tasik di tengah.'] },
+  padang: { name: ['Green Plains', 'Padang Hijau'], line: ['Open land. Easy to build and to fight.', 'Tanah lapang. Mudah membina dan berperang.'], wild: ['l_rimau', 'l_batu', 'l_naga', 'l_emas', 'l_bunian', 'l_pokok'] },
+  sungai: { name: ['Great River', 'Sungai Besar'], line: ['Rivers between the kingdoms. Hold the crossings.', 'Sungai memisahkan kerajaan. Kawal laluan darat.'], wild: ['l_duyung', 'l_lanun', 'l_minyak', 'l_rimau', 'l_bunian', 'l_emas', 'l_pokok'] },
+  gunung: { name: ['Mountain Pass', 'Lembah Gunung'], line: ['Mountains with a few narrow passes.', 'Gunung dengan beberapa laluan sempit.'], wild: ['l_naga', 'l_batu', 'l_galah', 'l_emas', 'l_rimau', 'l_bunian'] },
+  pulau: { name: ['Islands', 'Kepulauan'], line: ['Every kingdom has an island. Build boats to attack.', 'Setiap kerajaan ada pulau. Bina bot untuk menyerang.'], wild: ['l_duyung', 'l_lanun', 'l_naga', 'l_emas', 'l_bunian', 'l_pokok'] },
+  rimba: { name: ['Deep Jungle', 'Rimba Tebal'], line: ['Trees everywhere and a lake in the middle.', 'Hutan di merata tempat dan tasik di tengah.'], wild: ['l_pokok', 'l_minyak', 'l_galah', 'l_rimau', 'l_batu', 'l_bunian'] },
 };
-export const MAP_IDS = Object.keys(MAPS);
+export const MAP_IDS = Object.keys(MAPS), wildOf = k => (MAPS[k] || MAPS.padang).wild, mapsWith = t => MAP_IDS.filter(k => MAPS[k].wild.includes(t)), wildIcons = k => wildOf(k).map(t => LAIRS[t].icon).join(' ');
 export const mapName = k => P(MAPS[k].name), mapLine = k => P(MAPS[k].line);
 
 export function mapSizeFor(players, size) {
