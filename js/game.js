@@ -125,6 +125,7 @@ export class Game {
     else if (k === 'noboat' && mine(e[1])) { play('alert'); const pier = this.countMine('jeti') || this.countMine('pelabuhan'); this.toast(e[2] ? T('Not enough boats: some squads stay here', 'Bot tidak cukup: sebahagian pasukan tinggal') : pier ? T('They need a boat to cross the water. Train a Transport boat at the pier', 'Perlu bot untuk menyeberang. Latih Bot pengangkut di jeti') : T('They need a boat to cross the water. Build a pier first', 'Perlu bot untuk menyeberang. Bina jeti dahulu'), true); }
     else if (k === 'aboard' && mine(e[1])) { const now = performance.now(); if (now - (this._ab || 0) > 9000) { this._ab = now; this.toast(T('Soldiers are getting into the boat', 'Askar sedang menaiki bot')); } }
     else if (k === 'landed' && mine(e[1])) { play('order'); this.toast(T('The boat has landed', 'Bot sudah mendarat')); }
+    else if (k === 'hitback' && mine(e[1])) { if (performance.now() - (this._hb || -1e9) > 20000) { this._hb = performance.now(); play('alert'); this.toast(T('⚔ Your army is attacked and fights back. Give a new order to make it leave', '⚔ Askar anda diserang dan melawan balik. Beri arahan baharu untuk pergi'), true); } }
     else if (k === 'sunk' && mine(e[1])) { play('alert'); this.toast(T('A boat sank with soldiers on it!', 'Bot karam bersama askar!'), true); }
     else if (k === 'wagon' && mine(e[1])) { play('order'); this.toast(T('The town wagon is on its way', 'Gerabak kota sedang bergerak')); }
     else if (k === 'nosettle' && mine(e[1])) { play('alert'); this.toast(T('The wagon cannot build there. Tap the wagon and move it', 'Gerabak tidak boleh bina di situ. Tekan gerabak dan gerakkan'), true); }
@@ -594,7 +595,7 @@ export class Game {
   }
   enterMagic(what) {
     const why = this.magicWhy(what); if (why) { play('alert'); this.toast(why, true); return; } if (this.hideInfo) this.hideInfo(); this.barBtns(false); this.select([]); this.buildType = null; this.magic = what; this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open');
-    this._mk = 0; this.magicMark(); $('buildBar').classList.remove('hidden'); const sh = this.shaman(); if (what === 'power' && sh) this.R.focusHex(sh[3]); play('spell', 0.4);
+    this._mk = 0; this.magicMark(); $('buildBar').classList.remove('hidden'); const sh = this.shaman(); if (what === 'power' && sh && !this.powerTargets().some(s => this.onView(s[3]))) this.R.focusHex(sh[3]); play('spell', 0.4);
   }
   magicMark() {
     if (this.magic === 'strike') { this.strikeMark(); return; }
@@ -628,14 +629,17 @@ export class Game {
   // ---------- aiming a great power: tap or drag, look at the red tiles, then press Strike ----------
   enterStrike(k) {
     if (this.hideInfo) this.hideInfo(); this.select([]); this.buildType = null; this.aim = k; this.magic = 'strike'; this.panelKind = null; $('panel').classList.add('hidden'); document.body.classList.remove('panel-open'); $('buildBar').classList.remove('hidden'); this.barBtns(true);
-    $('buildBarOk').textContent = BOSSES[k].power + ' ' + T('Strike', 'Serang'); $('buildBarNext').textContent = '👑 ' + T('Palace', 'Istana'); this._pi = -1; this.aimHex = -1; this.nextPalace();
+    $('buildBarOk').textContent = BOSSES[k].power + ' ' + T('Strike', 'Serang'); $('buildBarNext').textContent = '👑 ' + T('Palace', 'Istana'); this._pi = -1; this.aimHex = -1; this.aimView();
   }
-  nextPalace() { const L = this.snap.b.filter(b => b[1] === 'istana' && this.foe(b[2])); if (!L.length) return; this._pi = (this._pi + 1) % L.length; this.aimAt(L[this._pi][3]); this.R.focusHex(L[this._pi][3], Math.max(this.R.dist, 9)); }
+  onView(h) { const [x, z] = this.map.world(h), v = this.R.target.clone().set(x, this.map.height[h], z).project(this.R.cam); return Math.abs(v.x) < 0.96 && v.y < 0.9 && v.y > -0.75; }
+  // aim at the middle of what the player sees, or the closest explored land to it
+  aimView() { const m = this.map, c = m.pick(this.R.target.x, this.R.target.z); let h = -1, bd = 1e9; if (c >= 0 && this.R.explored[c]) h = c; else for (let i = 0; i < m.n; i++) if (this.R.explored[i]) { const [x, z] = m.world(i), d = Math.hypot(x - this.R.target.x, z - this.R.target.z); if (d < bd) { bd = d; h = i; } } if (h < 0 || h === this.aimHex) return; this.aimHex = h; this._mk = 0; this.strikeMark(); }
+  nextPalace() { const L = this.snap.b.filter(b => b[1] === 'istana' && this.foe(b[2])); if (!L.length) return; this._pi = (this._pi + 1) % L.length; this.R.focusHex(L[this._pi][3], Math.max(this.R.dist, 9)); this.R.updateCamera(); this.R.cam.updateMatrixWorld(); this.aimAt(L[this._pi][3]); }
   aimAt(h) { const ok = this.R.explored[h] || this.snap.b.some(b => b[1] === 'istana' && this.map.on(b, h)); if (!ok) { if (performance.now() - (this._dk || 0) > 1500) { this._dk = performance.now(); this.toast(T('Explore this place first', 'Terokai tempat ini dahulu'), true); } return; } this.aimHex = h; this._mk = 0; this.strikeMark(); }
   strikeMark() {
-    const now = performance.now(); if (now - (this._mk || 0) < 250) return; this._mk = now; if (this.me.pow[BOSS_IDS.indexOf(this.aim)] !== 0) { this.exitBuild(); return; } if (!(this.aimHex >= 0)) return;
+    const now = performance.now(); if (now - (this._mk || 0) < 250) return; this._mk = now; if (this.me.pow[BOSS_IDS.indexOf(this.aim)] !== 0) { this.exitBuild(); return; } if (!(this.aimHex >= 0)) return; if (!this.onView(this.aimHex)) { const o = this.aimHex; this.aimView(); if (this.aimHex !== o) return; } // the map was moved: the aim comes along
     const B = bossOf(this.aim), m = this.map, H = m.within(this.aimHex, B.r), S = new Set(H), L = this.snap.b.filter(b => this.foe(b[2]) && !isLair(b[1]) && (m.foot(b[1], b[3]).some(h => S.has(h)) || b[10] !== undefined && S.has(b[10])) && (this.R.explored[b[3]] || b[1] === 'istana')), q = this.on.filter(s => this.foe(s[1]) && S.has(s[3]) && this.R.seen(s[3]) && !isBoss(s[2])).length, big = L.find(b => BUILDINGS[b[1]].city), Q = POWER[this.aim], small = L.filter(b => !BUILDINGS[b[1]].city && !isStrong(b[1])), wall = Q.walls ? small.filter(b => b[10] !== undefined || b[1] === 'menara').length : 0, gone = wall + Math.min(Q.small, small.length - wall);
-    this.R.setBuildHighlight(H, 0xff4a3a); const tx = B.power + ' ' + (big ? '👑 ' + this.meta.players[big[2]].name + ' · ' : '') + L.length + (L.length === 1 ? T(' building', ' bangunan') : T(' buildings', ' bangunan')) + (gone ? T(' (', ' (') + gone + T(' destroyed)', ' musnah)') : '') + ', ' + q + (q === 1 ? T(' squad', ' pasukan') : T(' squads', ' pasukan')); if ($('buildBarText').textContent !== tx) $('buildBarText').textContent = tx; $('buildBarOk').disabled = !(L.length || q);
+    this.R.setBuildHighlight(H, 0xff4a3a); const tx = !L.length && !q ? B.power + ' ' + T('No enemy here. Move the map or tap a place', 'Tiada musuh di sini. Gerakkan peta atau tekan satu tempat') : B.power + ' ' + (big ? '👑 ' + this.meta.players[big[2]].name + ' · ' : '') + L.length + (L.length === 1 ? T(' building', ' bangunan') : T(' buildings', ' bangunan')) + (gone ? T(' (', ' (') + gone + T(' destroyed)', ' musnah)') : '') + ', ' + q + (q === 1 ? T(' squad', ' pasukan') : T(' squads', ' pasukan')); if ($('buildBarText').textContent !== tx) $('buildBarText').textContent = tx; $('buildBarOk').disabled = !(L.length || q);
   }
   fireStrike() { if (this.magic !== 'strike' || !(this.aimHex >= 0)) return; this.send({ type: 'strike', k: this.aim, hex: this.aimHex }); this.aim = ''; this.exitBuild(); }
 

@@ -275,6 +275,18 @@ export class Sim {
     s.path = p; s.prog = 0;
     return p.length > 0;
   }
+  // An army that is hit stops what it does and fights back. When the attacker is gone it goes on with its order.
+  hitBack(s, st) {
+    if (s.prog > 0) return; const m = this.map, k = s.cmd.k, since = this.t - Math.max(s.hitT || -99, s.hitS || -99);
+    if (k === 'idle') { s.firm = 0; if (s.then && since > 1.5 && (!s.fight || s.then.k === 'attack')) { const c = s.then; s.then = null; if (c.k === 'attack') { const o = c.sid ? this.squads.get(c.sid) : this.buildings.get(c.bid); if (o && !o.in && this.enemies(o.owner, s.owner)) { s.cmd = { ...c }; s.repath = 0; } } else if (c.k !== 'merge' || this.squads.has(c.into)) this.setMove(s, c.hex, c.k, c.k === 'merge' ? { into: c.into } : {}); return; } }
+    if (!(since < 4) || s.firm || s.cmd.re || s.auto || s.home || s.calm > this.t || !(st.atk > 0) || st.cls === 'siege' || st.cls === 'shaman' || s.type === 'scout' || s.type === 'ghost' || k !== 'idle' && k !== 'move' && k !== 'merge' && k !== 'attack') return;
+    if (s.fight && k === 'idle' || st.rideShoot && !s.parts && k === 'move') return; // it fights already, riders with bows shoot back while they ride
+    if (k === 'attack' && s.cmd.sid) { const o = this.squads.get(s.cmd.sid); if (s.cmd.sid === s.foeId || o && m.dist(o.hex, s.hex) <= this.rangeOf(s)) return; }
+    let x = s.foeId && this.t - s.hitS < 4 ? this.squads.get(s.foeId) : null, b = null; const by = m.comp[s.hex];
+    if (x && (x.in || !this.enemies(x.owner, s.owner) || this.hiddenTo(x, s.owner) || m.dist(x.hex, s.hex) > 7 || m.comp[x.hex] !== by && m.dist(x.hex, s.hex) > this.rangeOf(s))) x = null;
+    if (!x && k !== 'attack' && s.hitB && this.t - s.hitBT < 4) { b = this.buildings.get(s.hitB); if (b && (!this.enemies(b.owner, s.owner) || isLair(b.type) || this.distB(s, b) > 5 || m.comp[b.hex] !== by && this.distB(s, b) > this.rangeOf(s))) b = null; } // a tower or palace that shoots
+    if (!x && !b) return; if (k !== 'idle') { s.then = { ...s.cmd }; this.ev('hitback', s.owner, s.hex, s.id); } s.cmd = { k: 'attack', re: 1, leash: s.hex, ...(x ? { sid: x.id } : { bid: b.id }) }; s.path = []; s.repath = 0;
+  }
   setMove(s, hex, kind = 'move', extra = {}) {
     s.cmd = { k: kind, hex, ...extra }; s.wait = 0;
     if (s.prog > 0 && s.path.length) { // mid-step: finish the step it is on, then turn (no snapping back)
@@ -290,6 +302,8 @@ export class Sim {
   // ---------- commands ----------
   command(pid, c) {
     const p = this.players[pid]; if (!p || !p.alive || this.over) return;
+    // a new order of the player goes first: the army forgets the old one, and an army already under attack obeys and does not turn back to fight
+    if (c.type === 'order' || c.type === 'retreat' || c.type === 'stop' || c.type === 'merge' || c.type === 'split') for (const s of this.mySquads(p, [].concat(c.sq || []), true)) { s.then = null; s.firm = c.type === 'order' && this.t - Math.max(s.hitT || -99, s.hitS || -99) < 4 ? 1 : 0; }
     try { this['c_' + c.type] && this['c_' + c.type](p, c); } catch (e) { console.warn('cmd error', c, e); }
   }
   mySquads(p, ids, boarded = false) { return (ids || []).map(id => this.squads.get(id)).filter(s => s && s.owner === p.id && (boarded || !s.in)); }
@@ -424,7 +438,7 @@ export class Sim {
     if (spot < 0) return;
     const hpPer = s.hp / s.count;
     if (!G) { s.count -= n; s.hp -= hpPer * n; }
-    const ns = { ...s, parts: null, id: this.nextId++, hex: spot, count: n, hp: hpPer * n, path: [], prog: 0, cmd: { k: 'idle' }, wait: 0, rsv: -1, goal: -1 };
+    const ns = { ...s, parts: null, id: this.nextId++, hex: spot, count: n, hp: hpPer * n, path: [], prog: 0, cmd: { k: 'idle' }, wait: 0, rsv: -1, goal: -1, then: null, firm: 0 };
     if (G) { const A = s.parts, B = {}; for (const t in G) if (G[t]) { const h = A[t].hp / A[t].n * G[t]; B[t] = { n: G[t], hp: h, cd: 0.4 }; A[t].n -= G[t]; A[t].hp -= h; } this.setParts(ns, B); this.setParts(s, A); }
     this.squads.set(ns.id, ns); this.occ[spot] = ns.id;
     this.ev('split', ns.id, s.id, p.id);
@@ -861,7 +875,7 @@ export class Sim {
           if (s && this.enemies(s.owner, b.owner) && !this.hiddenTo(s, b.owner)) { const d = m.distF(b.type, b.hex, j); if (d < td) { td = d; target = s; } }
         }
         if (target) {
-          if (b.cd <= 0) { b.cd = 1.2; this.shoot(m.nearF(b.type, b.hex, target.hex), target, null, def.shoot.dps * AGE_UNIT_MULT[p.age] * 1.2, b.owner, 'tower', 0); }
+          if (b.cd <= 0) { b.cd = 1.2; this.shoot(m.nearF(b.type, b.hex, target.hex), target, null, def.shoot.dps * AGE_UNIT_MULT[p.age] * 1.2, b.owner, 'tower', 0, 0, b.id); }
         }
       }
     }
@@ -888,7 +902,7 @@ export class Sim {
     let d = amount * 0.8 / AGE_UNIT_MULT[p.age] / (1 + 0.1 * p.research.mil) / FORM[s.form].def; // 0.8: fights last long enough to watch and to move in
     if (byCls === 'archer') for (const [t, n] of this.mixOf(s)) { const k = this.stats(s.owner, t).arrowDodge; if (k) d *= 1 - k * n / s.count; }
     if (!s.parts) { const N = this.nfx(s); if (N) d *= N.def; } if (st.iron) d *= 1 - st.iron; if (s.aGuard > this.t) d *= 0.8;
-    s.hitT = this.t; if (bySquad) s.hitBy = bySquad.id; if (s.type === 'hero' && !s.parts && this.relic && this.relic.own === s.owner) d *= RELIC_FX.def; if (s.boss && byOwner !== undefined) s.by[byOwner] = (s.by[byOwner] || 0) + Math.min(d, Math.max(0, s.hp));
+    s.hitT = this.t; if (bySquad) { s.hitBy = bySquad.id; s.foeId = bySquad.id; s.hitS = this.t; } if (s.type === 'hero' && !s.parts && this.relic && this.relic.own === s.owner) d *= RELIC_FX.def; if (s.boss && byOwner !== undefined) s.by[byOwner] = (s.by[byOwner] || 0) + Math.min(d, Math.max(0, s.hp));
     if (s.ward > this.t) { const floor = Math.min(s.hp, Math.min(5, s.count) * this.fullHp(s) / s.count); s.hp = Math.max(floor, s.hp - d); } else s.hp -= d;
     this.countMen(s, st, byOwner, byCls);
   }
@@ -942,9 +956,10 @@ export class Sim {
   // where a squad really is, also in the middle of a step
   pos(s) { const [x, z] = this.map.world(s.hex); if (!(s.prog > 0 && s.path.length)) return [x, z]; const [u, w] = this.map.world(s.path[0]); return [x + (u - x) * s.prog, z + (w - z) * s.prog]; }
   // An arrow or a cannon ball flies to the place where the target is NOW. A squad that keeps moving is gone when it lands.
-  shoot(from, x, b, dmg, owner, cls, sid, v = 0) { // v: what the villagers at that building get
+  shoot(from, x, b, dmg, owner, cls, sid, v = 0, fb = 0) { // v: what the villagers at that building get
     const m = this.map, [ax, az] = m.world(from), [tx, tz] = x ? this.pos(x) : b.n !== undefined ? (([p, q], [u, w]) => [(p + u) / 2, (q + w) / 2])(m.world(b.hex), m.world(b.n)) : m.world(m.nearF(b.type, b.hex, from)), big = cls === 'siege' || cls === 'ship' || cls === 'mecha' || isBoss(cls), fly = 0.25 + Math.hypot(tx - ax, tz - az) / (big ? 4.6 : 5.6);
-    this.shots.push({ t: this.t + fly, x: tx, z: tz, dmg, owner, cls, sid, bid: b ? b.id : 0, big, v }); this.ev('arrow', from, x ? x.hex : b.hex, owner, sid, cls, Math.round(fly * 100) / 100, Math.round(tx * 100) / 100, Math.round(tz * 100) / 100);
+    if (x && sid) { x.foeId = sid; x.hitS = this.t; } // arrows can miss a marching army, but it knows who shoots
+    this.shots.push({ t: this.t + fly, x: tx, z: tz, dmg, owner, cls, sid, bid: b ? b.id : 0, big, v, fb }); this.ev('arrow', from, x ? x.hex : b.hex, owner, sid, cls, Math.round(fly * 100) / 100, Math.round(tx * 100) / 100, Math.round(tz * 100) / 100);
   }
   stepShots() {
     if (!this.shots.length) return; const later = [];
@@ -952,7 +967,7 @@ export class Sim {
       if (k.t > this.t) { later.push(k); continue; } const by = this.squads.get(k.sid) || null;
       if (k.bid) { const b = this.buildings.get(k.bid); if (b) { if (k.v) this.hurtFolk(b, k.v, k.owner); if (k.dmg && this.buildings.has(b.id)) this.damageBuilding(b, k.dmg, { owner: k.owner }); } continue; }
       let best = null, bd = 0.95; const near = []; for (const s of this.squads.values()) { if (s.in || !this.enemies(s.owner, k.owner)) continue; const [x, z] = this.pos(s), d = Math.hypot(x - k.x, z - k.z); if (k.big) { if (d < 2.1) near.push([s, 1 - d / 2.1]); } else if (d < bd) { bd = d; best = s; } }
-      if (best) near.push([best, Math.min(1, (0.95 - bd) / 0.45)]); for (const [s, f] of near) if (this.squads.has(s.id)) this.damageSquad(s, k.dmg * f * (k.cls === 'siege' || k.cls === 'tower' || k.cls === 'mecha' ? 1 : this.counter(k.cls, s)), k.owner, k.cls, by);
+      if (best) near.push([best, Math.min(1, (0.95 - bd) / 0.45)]); for (const [s, f] of near) if (this.squads.has(s.id)) { if (k.fb) { s.hitB = k.fb; s.hitBT = this.t; } this.damageSquad(s, k.dmg * f * (k.cls === 'siege' || k.cls === 'tower' || k.cls === 'mecha' ? 1 : this.counter(k.cls, s)), k.owner, k.cls, by); }
     }
     this.shots = later;
   }
@@ -1008,7 +1023,7 @@ export class Sim {
       if (s.type === 'ghost' && this.stepGhost(s, st, dt)) continue;
       s.cd = Math.max(0, s.cd - dt); if (s.parts) for (const t in s.parts) s.parts[t].cd = Math.max(0, s.parts[t].cd - dt); if (s.ferry) this.stepBoat(s, dt);
       if (s.auto && s.prog === 0 && (this.tick + s.id) % 5 === 0 && (!s.path.length || s.look >= 0 && this.players[s.owner].seen[s.look])) this.explore(s);
-      const cmd = s.cmd;
+      let cmd = s.cmd;
       if (cmd.k === 'board' && s.prog === 0) {
         const b = this.squads.get(cmd.boat); if (!b || !b.ferry || b.ferry.st !== 'load') s.cmd = { k: 'idle' };
         else if (m.dist(s.hex, b.hex) <= 2 && !b.path.length && b.prog === 0) { for (const h of [s.hex, s.rsv]) if (h >= 0 && this.occ[h] === s.id) this.occ[h] = 0; s.rsv = -1; s.in = b.id; s.hex = b.hex; s.path = []; s.cmd = { k: 'in' }; s.fight = 0; b.ferry.wait.delete(s.id); this.ev('aboard', s.owner, s.id); continue; }
@@ -1018,11 +1033,12 @@ export class Sim {
         s.repath -= dt; if (s.repath <= 0) { s.repath = 1; const p = this.players[s.owner]; if (m.dist(s.hex, cmd.hex) <= 1 && this.canSettle(p, cmd.hex) === true) { this.unpack(s, cmd.hex); continue; } s.tries = (s.tries || 0) + 1; if (s.tries > 6 || m.dist(s.hex, cmd.hex) <= 1) { s.cmd = { k: 'idle' }; s.goal = -1; this.ev('nosettle', s.owner, cmd.hex); } else this.setMove(s, cmd.hex, 'settle'); }
       }
       s.fight = s.fight && this.t - s.fight < 0.3 ? s.fight : 0;
+      this.hitBack(s, st); cmd = s.cmd;
       // --- attacking a specific target
       if (cmd.k === 'attack') {
         const tgt = cmd.sid ? this.squads.get(cmd.sid) : this.buildings.get(cmd.bid);
-        const lost = !tgt || tgt.in || cmd.v && !this.folk(tgt) || cmd.leash !== undefined && s.prog === 0 && m.dist(s.hex, cmd.leash) > 3; // guards do not run after somebody for ever
-        if (lost) { s.cmd = { k: 'idle' }; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; if (cmd.leash !== undefined && s.prog === 0) this.setMove(s, cmd.leash); }
+        const lost = !tgt || tgt.in || cmd.v && !this.folk(tgt) || cmd.leash !== undefined && s.prog === 0 && m.dist(s.hex, cmd.leash) > (cmd.re ? 5 : 3); // guards do not run after somebody for ever
+        if (lost) { s.cmd = { k: 'idle' }; s.path = s.prog > 0 ? s.path.slice(0, 1) : []; if (cmd.re && tgt && !tgt.in) s.calm = this.t + 6; if (cmd.leash !== undefined && s.prog === 0 && !s.then) this.setMove(s, cmd.leash); } // calm: it ran after somebody too far, now it lets go for a while
         else {
           const th = tgt.n !== undefined && m.dist(s.hex, tgt.n) < m.dist(s.hex, tgt.hex) ? tgt.n : cmd.sid ? tgt.hex : m.nearF(tgt.type, tgt.hex, s.hex); const inR = (cmd.sid ? m.dist(s.hex, th) : this.distB(s, tgt)) <= this.rangeOf(s) && !(cmd.sid && this.hiddenTo(tgt, s.owner));
           if (inR && s.prog === 0 && (this.hold(s) || !this.goFree(s, th))) { s.path = []; this.attack(s, cmd.sid ? { s: tgt } : { b: tgt }, dt); continue; }
