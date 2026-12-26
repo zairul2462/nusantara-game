@@ -230,7 +230,7 @@ function beginMatch(info, host) {
   game = new Game({
     map, meta, sim, winMode: info.win, night: info.night ?? 1,
     send: host ? (c) => sim.command(meIdx, c) : (c) => room && room.send('cmd', { uid, cmd: c }),
-    net: host && online ? (snap) => room.send('snap', snap) : null,
+    net: host && online ? (snap) => room.sendSnap(snap) : null,
     onQuit: () => quitToMenu(),
   });
   window.__game = game;
