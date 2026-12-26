@@ -2,7 +2,7 @@
 import {
   RES, AGE_UP, AGE_UNIT_MULT, AGE_PROD_MULT, AGE_BLD_HP, AGE_UNIT_COST, TERRAIN, UNITS, MAX_SQUAD, MIX, TEAM, LEAD,
   counterMult, CLEAR, mustClear, rear, creatureMax, PLACE, CREW, crewMax, crewRate, makes, joinsQueue, posMax, landGain, nearBoss, POS_GAIN, BUILDINGS, TRAINS, RAKYAT, RESEARCH_IDS, researchCost, researchTime, KINGDOMS,
-  repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor, SEM, MAGIC, lootOf, LOOT_FROM, shieldOf, LAIRS, LAIR_IDS, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, isBoss, nightAt, isDark, nightNo, sightOf, nightFx, MOON, RELIC_FX, TRADER,
+  repairCostFor, unitStats, MATCH_SECONDS, WONDER_HOLD, BOAT_CAP, mapSizeFor, unitCost, buildCostFor, unitTimeFor, usualPaid, refundFor, SEM, MAGIC, lootOf, LOOT_FROM, shieldOf, LAIRS, LAIR_IDS, LAIR_TAKE, isLair, reachOf, WILD_COLOR, WILD_TEAM, BOSSES, BOSS_IDS, BOSS, POWER, isStrong, isBoss, nightAt, isDark, nightNo, sightOf, nightFx, MOON, RELIC_FX, TRADER,
 } from './data.js';
 import { generateMap, findPath, mulberry32 } from './hex.js';
 
@@ -206,9 +206,9 @@ export class Sim {
     if (killed && this.heroIn(s)) this.heroFall(s, false);
   }
   passFor(s) {
-    const m = this.map; const naval = !!this.stats(s.owner, s.type).naval;
+    const m = this.map; const naval = !!this.stats(s.owner, s.type).naval, climb = UNITS[s.type].climb && !s.parts;
     return (i, from) => {
-      if (from !== undefined && (this.enemyWall(s, from, i) || !naval && !m.step(from, i))) return false;
+      if (from !== undefined && (this.enemyWall(s, from, i) || !naval && !climb && !m.step(from, i))) return false;
       if (naval ? !m.passWater(i) : !m.passLand(i)) return false;
       const bid = this.bocc[i];
       if (bid) { const b = this.buildings.get(bid); if (b && this.enemies(b.owner, s.owner)) return false; }
@@ -614,7 +614,7 @@ export class Sim {
   spiritSecond() {
     for (const s of [...this.squads.values()]) {
       if (s.in) continue; if (s.type === 'shaman') { const p = this.players[s.owner]; p.sem = Math.min(SEM.max, p.sem + SEM.rate); }
-      const st = this.stats(s.owner, s.parts && s.parts.ponti ? 'ponti' : s.type);
+      const st = this.stats(s.owner, s.parts && Object.keys(s.parts).find(t => UNITS[t].scare) || s.type);
       if (st.scare) for (const b of this.buildings.values()) if (b.workers && this.enemies(b.owner, s.owner) && this.map.dist(b.hex, s.hex) <= st.scare) b.scare = this.t + 3;
       if (s.type !== 'ghost') continue; const g = this.shieldAt(s.hex, s.owner);
       if (g) { s.hp -= st.maxSquad * st.hp * (g === 2 ? 0.1 : 0.03); s.hitT = this.t; this.countMen(s, st); }
@@ -625,16 +625,16 @@ export class Sim {
   // Far from every palace, spread out. Small maps have 5, big maps up to 16, so the same kind can be there 2 or 3 times.
   makeLairs() {
     const m = this.map, rnd = mulberry32((this.seed ^ 0x51ab7) >>> 0), S = this.starts, bossy = Object.values(m.sites), land = []; for (let i = 0; i < m.n; i++) if (m.passLand(i) && !m.isWater(i) && bossy.every(b => m.dist(b, i) >= 4)) land.push(i);
-    const want = Math.max(5, Math.min(16, Math.round(land.length / 36))), bag = [], got = {}; while (bag.length < 40) bag.push(...LAIR_IDS.map(t => [rnd(), t]).sort((a, b) => a[0] - b[0]).map(a => a[1]));
+    const want = Math.max(5, Math.min(16, Math.round(land.length / 36))), bag = [], got = {}, size = new Map(); for (let i = 0; i < m.n; i++) if (m.passWater(i)) size.set(m.comp[i], (size.get(m.comp[i]) || 0) + 1); const sea = [...size].sort((a, b) => b[1] - a[1]).map(a => a[0])[0]; while (bag.length < 40) bag.push(...LAIR_IDS.map(t => [rnd(), t]).sort((a, b) => a[0] - b[0]).map(a => a[1]));
     const spots = far => land.filter(i => !m.high(i) && !m.sloped(i) && !m.deposit[i] && S.every(s => m.dist(s, i) >= far) && m.nb(i).filter(j => m.comp[j] === m.comp[i] && !this.bocc[j]).length >= 3); let C = spots(6); if (C.length < want * 6) C = spots(5);
     for (const t of bag) {
       if (this.lairs.length >= want) break; const L = LAIRS[t]; if ((got[t] || 0) >= (L.most || 3)) continue; let best = -1, bs = -1;
-      for (const i of C) { if (L.coast && !m.coastal(i)) continue; const near = Math.min(9, ...this.lairs.map(b => m.dist(b.hex, i))); if (near < 4) continue; const home = S.map(s => m.dist(s, i)).sort((a, b) => a - b), sc = near + rnd() * 4 + (home.length > 1 ? Math.max(0, 5 - (home[1] - home[0])) * 0.5 : 0); if (sc > bs) { bs = sc; best = i; } } // more often between two kingdoms than beside one
+      for (const i of C) { if (L.coast && !m.coastal(i) || L.sea && m.nb(i).filter(j => m.comp[j] === sea).length < 2) continue; const near = Math.min(9, ...this.lairs.map(b => m.dist(b.hex, i))); if (near < 4) continue; const home = S.map(s => m.dist(s, i)).sort((a, b) => a - b), sc = near + rnd() * 4 + (home.length > 1 ? Math.max(0, 5 - (home[1] - home[0])) * 0.5 : 0); if (sc > bs) { bs = sc; best = i; } } // more often between two kingdoms than beside one
       if (best < 0) continue; got[t] = (got[t] || 0) + 1; const b = this.addBuilding(this.wild, t, best, true); this.lairs.push(b); this.guard(b);
     }
   }
   guard(b) {
-    const m = this.map, [t, n] = LAIRS[b.type].guard, st = this.stats(this.wild, t), h = m.nb(b.hex).filter(j => m.passLand(j) && m.comp[j] === m.comp[b.hex] && !this.occ[j] && !this.bocc[j]).sort((x, y) => m.world(y)[1] - m.world(x)[1])[0]; if (h === undefined) return;
+    const m = this.map, [t, n] = LAIRS[b.type].guard, st = this.stats(this.wild, t), h = m.nb(b.hex).filter(j => (st.naval ? m.passWater(j) : m.passLand(j) && m.comp[j] === m.comp[b.hex]) && !this.occ[j] && !this.bocc[j]).sort((x, y) => m.world(y)[1] - m.world(x)[1])[0]; if (h === undefined) return;
     const s = this.spawnSquad(this.wild, t, n, h); if (s) { s.home = b.id; s.post = s.hex; s.full = n; s.hp = n * st.hp; b.clear = 0; }
   }
   lairSecond() {
@@ -706,9 +706,8 @@ export class Sim {
     const m = this.map, near = this.under(x.k, x.hex, x.by); let gone = 0, pal = 0;
     const men = (r, f) => { for (const s of [...this.squads.values()]) if (!s.in && !s.boss && this.squads.has(s.id) && this.enemies(s.owner, x.by) && m.dist(s.hex, x.hex) <= r) { const st = this.stats(s.owner, s.type); s.hp -= s.hp * f; s.hitT = this.t; this.countMen(s, st, x.by); } };
     const hit = (o, f) => { const d = o.maxHp * f; if (o.hp - d <= 0) gone++; this.damageBuilding(o, d, { owner: x.by }); };
-    if (x.k === 'garuda') { men(1, 0.6); for (const [, o] of near) if (!BUILDINGS[o.type].city) hit(o, 0.6); }
-    else if (x.k === 'laut') { men(2, 0.3); let n = 0; for (const [, o] of near) if (n < 5 && o.n === undefined && !BUILDINGS[o.type].city) { n++; hit(o, 9); } }
-    else { men(3, 0.15); for (const [, o] of near) if (o.n !== undefined || o.type === 'menara') hit(o, 9); else { o.scare = this.t + 30; if (!BUILDINGS[o.type].city) hit(o, 0.15); } }
+    const Q = POWER[x.k]; let n = 0; men(BOSSES[x.k].r, Q.men);
+    for (const [, o] of near) { if (Q.stop && o.n === undefined) o.scare = this.t + Q.stop; if (BUILDINGS[o.type].city) continue; if (isStrong(o.type)) { hit(o, Q.strong); continue; } if (Q.walls && (o.n !== undefined || o.type === 'menara')) { hit(o, 9); continue; } if (n < Q.small) { n++; hit(o, 9); } else hit(o, Q.strong); }
     for (const [, b] of near) if (BUILDINGS[b.type].city && this.buildings.has(b.id)) { const first = b.type === 'istana' && !b.struck, d = b.maxHp * BOSS.half, left = first ? Math.max(b.maxHp * 0.05, b.hp - d) : b.hp - d; b.struck = true; b.rep = 0; if (b.type === 'istana') pal = left <= 0 ? 2 : Math.max(pal, 1); else if (left <= 0) gone++; this.damageBuilding(b, b.hp - left, { owner: x.by }); }
     this.ev('struck', x.k, x.by, x.to, x.hex, gone, pal); // pal: 1 = a palace lost half, 2 = it fell
   }
@@ -809,14 +808,16 @@ export class Sim {
       }
     }
   }
+  dim(s) { return s.type === 'minyak' && !s.parts && !s.fight && this.isNight() && !this.players[s.owner].wild; } // Orang Minyak in the dark, not fighting
   hiddenTo(s, viewer) { // ninja stealth
-    const st = this.stats(s.owner, s.type); if (!st.stealth) return false;
+    const st = this.stats(s.owner, s.type); if (!st.stealth || st.stealth === 'night' && !this.dim(s)) return false;
     if (s.type === 'ghost') { // seen while it steals, near a ward post, tower or town, or by a shaman
       if (this.t - (s.busy ?? -9) < 1) return false;
       for (const b of this.buildings.values()) if (b.built >= 1 && !this.enemies(b.owner, viewer) && (b.type === 'tiang' && this.map.dist(b.hex, s.hex) <= 2 || (b.type === 'menara' || BUILDINGS[b.type].city) && this.map.dist(b.hex, s.hex) <= 1)) return false;
       for (const x of this.squads.values()) if (x.type === 'shaman' && !x.in && !this.enemies(x.owner, viewer) && this.map.dist(x.hex, s.hex) <= 3) return false;
       return true;
     }
+    if (s.type === 'minyak') for (const b of this.buildings.values()) if (b.type === 'tiang' && b.built >= 1 && !this.enemies(b.owner, viewer) && this.map.dist(b.hex, s.hex) <= 2) return false;
     for (const j of this.map.within(s.hex, 1)) {
       const o = this.occ[j]; if (o && o !== s.id) { const x = this.squads.get(o); if (x && x.owner === viewer) return false; }
       const bb = this.bocc[j]; if (bb) { const x = this.buildings.get(bb); if (x && x.owner === viewer && (x.type === 'menara' || BUILDINGS[x.type].city)) return false; }
@@ -976,8 +977,9 @@ export class Sim {
         // chase whoever hit us recently (archers out of reach)
         if (peace || s.path.length || st.cls === 'siege' || st.cls === 'shaman' || (this.tick + s.id) % 5) { if (!s.path.length) continue; } else {
           let x = s.hitBy && this.t - s.hitT < 1 ? this.squads.get(s.hitBy) : null; if (x && (x.in || m.dist(x.hex, s.hex) > 4)) x = null;
-          if (!x) { let bd = 9; for (const j of m.within(s.hex, s.home ? (this.isNight() ? 4 : 3) : this.rangeOf(s) + 1)) { let o = this.foeOn(s, j); if (o && !s.home && this.isNight() && m.dist(j, s.hex) > sightOf(UNITS[s.type], true) && !this.litBy(j, s.owner)) o = null; if (o && !(s.home && (o.type === 'scout' || o.type === 'ghost')) && !this.hiddenTo(o, s.owner) && m.dist(j, s.hex) < bd && (o.boss || m.comp[j] === m.comp[s.hex])) { bd = m.dist(j, s.hex); x = o; } } } // guards charge an enemy who comes close
-          if (x && (x.boss || m.comp[x.hex] === m.comp[s.hex])) { s.cmd = { k: 'attack', sid: x.id, leash: s.home ? s.post : s.hex }; s.repath = 0; }
+          const shore = h => !st.naval && m.passWater(h) && m.nb(h).some(q => m.comp[q] === m.comp[s.hex]); // somebody in the water who can be reached from the beach
+          if (!x) { let bd = 9; for (const j of m.within(s.hex, s.home ? (this.isNight() ? 4 : 3) : this.rangeOf(s) + 1)) { let o = this.foeOn(s, j); if (o && !s.home && this.isNight() && m.dist(j, s.hex) > sightOf(UNITS[s.type], true) && !this.litBy(j, s.owner)) o = null; if (o && !(s.home && (o.type === 'scout' || o.type === 'ghost')) && !this.hiddenTo(o, s.owner) && m.dist(j, s.hex) < bd && (o.boss || m.comp[j] === m.comp[s.hex] || shore(j))) { bd = m.dist(j, s.hex); x = o; } } } // guards charge an enemy who comes close
+          if (x && (x.boss || m.comp[x.hex] === m.comp[s.hex] || shore(x.hex))) { s.cmd = { k: 'attack', sid: x.id, leash: s.home ? s.post : s.hex }; s.repath = 0; }
         }
       }
       // --- movement
@@ -1089,7 +1091,7 @@ export class Sim {
       mn: this.isMoon() ? 1 : 0, kp: this.players.map(p => p.keep || 0), cw: [...this.buildings.values()].filter(b => b.crew.length).map(b => [b.id, b.crew.length]),
       st: this.strikes.map(x => [x.k, x.by, x.to, x.hex, r1(x.t - this.t)]), rl: this.relic ? [this.relic.hex, this.relic.own] : 0,
       tr: this.trader ? [this.trader.hex, this.trader.u, this.trader.n, this.trader.gold, this.trader.t, this.trader.end, this.trader.path, this.trader.by] : 0,
-      fx: [...this.squads.values()].map(s => [s.id, (s.poi > this.t ? 1 : 0) + (s.ward > this.t ? 2 : 0) + (s.ice > this.t ? 4 : 0) + (this.t - (s.busy ?? -9) < 1 ? 8 : 0) + (this.heroIn(s) && this.relic && this.relic.own === s.owner ? 16 : 0) + (s.sad > this.t ? 32 : 0)]).filter(a => a[1]),
+      fx: [...this.squads.values()].map(s => [s.id, (s.poi > this.t ? 1 : 0) + (s.ward > this.t ? 2 : 0) + (s.ice > this.t ? 4 : 0) + (this.t - (s.busy ?? -9) < 1 ? 8 : 0) + (this.heroIn(s) && this.relic && this.relic.own === s.owner ? 16 : 0) + (s.sad > this.t ? 32 : 0) + (this.dim(s) ? 64 : 0)]).filter(a => a[1]),
       mx: [...this.squads.values()].filter(s => s.parts).map(s => [s.id, this.mixOf(s)]),
       pd: [...this.buildings.values()].filter(b => b.paid && this.oddPrice(b)).map(b => [b.id, b.paid]),
       ev: key === 'net' ? this.netEvents : this.events,

@@ -28,7 +28,7 @@ export function pic(kingdom, type, age, color, unit = false) {
 }
 
 // ---------- living pictures: the real model on a dark stage under the moon, slowly turning, with sparks ----------
-const MOOD = { mistik: [0xb98aff, 0x8a5aff], dragon: [0xffb04a, 0xff7a2a], golem: [0x5affc0, 0x2ac8a0] };
+const MOOD = { mistik: [0xb98aff, 0x8a5aff], dragon: [0xffb04a, 0xff7a2a], golem: [0x5affc0, 0x2ac8a0], minyak: [0x8a7ac8, 0x9a6aff], galah: [0xd8f0c0, 0x7ac89a], duyung: [0x7af0ff, 0x2ab8e0] };
 let sr = null, live = [], raf = 0, last = 0, gone = 0; const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function scenery(kingdom, type, age, color) {
   let tm = null;

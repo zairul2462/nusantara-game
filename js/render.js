@@ -19,9 +19,9 @@ const SOFT = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
 const LIT = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, premultipliedAlpha: true }; // lights up what is there, so the ground keeps its own colours
 const RES_ICON = { gold: '🪙', food: '🌾', wood: '🪵', iron: '⛏' };
 const MOONSKY = new THREE.Color(0x3a5488), def0 = isLair, SKY = [new THREE.Color(0xa9cfe0), new THREE.Color(0x141f3a)], SUN = [new THREE.Color(0xffefd0), new THREE.Color(0x8fb0ff)], AIR = [new THREE.Color(0xfff6e6), new THREE.Color(0x7f9ad8)];
-const TALL = { b_garuda: 1.85, b_laut: 1.55, b_ogre: 1.75, dragon: 1.62, golem: 1.15, ogre: 0.85, ponti: 0.8 };
-const HUGE = { dragon: [0.72, 0.62], golem: [0.8, 0.62], ponti: [0.3, 0.32] }; // room one of them needs on a tile
-const CREATURE = { b_garuda: 2.3, b_laut: 2.1, b_ogre: 2.1, dragon: 1.5, golem: 1.5, ogre: 1.35, ponti: 1.3, tiger: 1.05 };
+const TALL = { b_garuda: 1.85, b_laut: 1.55, b_ogre: 1.75, dragon: 1.62, golem: 1.15, ogre: 0.85, ponti: 0.8, galah: 1.75, minyak: 0.62, duyung: 0.58 };
+const HUGE = { dragon: [0.72, 0.62], golem: [0.8, 0.62], ponti: [0.3, 0.32], minyak: [0.3, 0.32], galah: [0.64, 0.5] }; // room one of them needs on a tile
+const CREATURE = { b_garuda: 2.3, b_laut: 2.1, b_ogre: 2.1, dragon: 1.5, golem: 1.5, ogre: 1.35, ponti: 1.3, tiger: 1.05, minyak: 1.3, galah: 1.3, duyung: 1.4 };
 export class Renderer {
   constructor(canvas, map, meta) {
     this.canvas = canvas; this.map = map; this.meta = meta; // meta: {players:[{id,kingdom,color,team}], me}
@@ -88,7 +88,7 @@ export class Renderer {
     // thin hex grid
     const pts = [];
     for (let i = 0; i < n; i++) {
-      if (m.terrain[i] === 'sea') continue;
+      if (m.isWater(i)) continue;
       const [x, z] = m.world(i); const y = m.height[i] + 0.006;
       for (let k = 0; k < 6; k++) {
         const a1 = Math.PI / 6 + k * Math.PI / 3, a2 = a1 + Math.PI / 3;
@@ -97,16 +97,40 @@ export class Renderer {
     }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     this.scene.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x2a3a14, transparent: true, opacity: 0.13 })));
+    this.makeSeaGrid(); this.makeEdge();
     this.makeRamps();
     // fog clouds
     this.makeClouds(n);
     // camera start
     const [x0, z0] = m.world(0); const [x1, z1] = m.world(n - 1); this.bounds = [x0, z0, x1, z1];
   }
+  // Tiles on the water, so everybody sees where a ship can go
+  makeSeaGrid() {
+    const m = this.map, P = []; for (let i = 0; i < m.n; i++) if (m.isWater(i) && !m.block.has(i)) { const [x, z] = m.world(i); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3, b = a + Math.PI / 3; P.push(x + Math.cos(a), 0, z + Math.sin(a), x + Math.cos(b), 0, z + Math.sin(b)); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); this.seaGrid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xd8f6ff, transparent: true, opacity: 0.2, depthWrite: false })); this.seaGrid.position.y = -0.105; this.seaGrid.renderOrder = 1; this.scene.add(this.seaGrid);
+  }
+  // Where the map ends: a bright line around it and dark water behind it
+  makeEdge() {
+    const m = this.map, [wx, wz] = m.world(m.n - 1), W = m.W, H = m.H, P = [], C = [], L = [], S3 = Math.sqrt(3), at = (c, r) => [S3 * (c + (r & 1) * 0.5), r * 1.5], R = 12, dark = [0.02, 0.055, 0.11];
+    const tri = (a, b, c, al) => { for (const q of [a, b, c]) { P.push(q[0], 0, q[1]); C.push(...dark, al); } };
+    for (let r = -R; r < H + R; r++) for (let c = -R; c < W + R; c++) { const out = Math.max(-c, c - W + 1, -r, r - H + 1); if (out <= 0) continue; const [x, z] = at(c, r), al = [0.5, 0.72, 0.86][Math.min(2, out - 1)], v = k => { const a = Math.PI / 6 + k * Math.PI / 3; return [x + Math.cos(a), z + Math.sin(a)]; }; for (let k = 0; k < 6; k++) tri([x, z], v(k + 1), v(k), al); }
+    const x0 = -R * S3 - 0.3, x1 = (W + R - 1) * S3 + 0.3, z0 = -R * 1.5 - 0.3, z1 = (H + R - 1) * 1.5 + 0.3, F = 60, box = (a, b, c, d) => { tri([a, b], [a, d], [c, d], 0.86); tri([a, b], [c, d], [c, b], 0.86); }; box(x0 - F, z0 - F, x1 + F, z0); box(x0 - F, z1, x1 + F, z1 + F); box(x0 - F, z0, x0, z1); box(x1, z0, x1 + F, z1);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })); o.position.y = -0.1; o.renderOrder = 1; o.frustumCulled = false; this.scene.add(o);
+    // the line: a thin band on every outer side of the map
+    const key = (x, z) => Math.round(x * 20) + ',' + Math.round(z * 20), inside = new Set(); for (let i = 0; i < m.n; i++) inside.add(key(...m.world(i)));
+    for (let i = 0; i < m.n; i++) { const c = m.col(i), r = m.row(i); if (c && r && c < W - 1 && r < H - 1) continue; const [x, z] = m.world(i), y = Math.max(m.height[i], -0.1) + 0.02; for (let k = 0; k < 6; k++) { const n = (k + 0.5) * Math.PI / 3 + Math.PI / 6; if (inside.has(key(x + Math.cos(n) * S3, z + Math.sin(n) * S3))) continue; const a = Math.PI / 6 + k * Math.PI / 3, b = a + Math.PI / 3, q = (t, s) => [x + Math.cos(t) * s, y, z + Math.sin(t) * s]; L.push(...q(a, 1), ...q(b, 1), ...q(b, 0.93), ...q(a, 1), ...q(b, 0.93), ...q(a, 0.93)); } }
+    const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); const l = new THREE.Mesh(e, new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide })); l.renderOrder = 2; l.frustumCulled = false; this.scene.add(l);
+  }
+  // Red outline on the tiles that are under attack now. hot: Map tile -> 0..1 (how fresh it is), kept by game.js
+  drawHot() {
+    if (!this.hotMesh) { const g = new THREE.RingGeometry(0.84, 0.99, 6, 1, Math.PI / 6); g.rotateX(-Math.PI / 2); this.hotMesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 90); this.hotMesh.frustumCulled = false; this.hotMesh.renderOrder = 3; this.hotMesh.count = 0; this.scene.add(this.hotMesh); }
+    let n = 0; if (this.hot) for (const [h, f] of this.hot) { if (n >= 90) break; const [x, z] = this.map.world(h), s = 0.6 + 0.4 * Math.min(1, f * 3); m4.makeScale(s, 1, s).setPosition(x, Math.max(this.map.height[h], -0.1) + 0.045, z); this.hotMesh.setMatrixAt(n++, m4); }
+    this.hotMesh.count = n; this.hotMesh.visible = n > 0; if (n) { this.hotMesh.instanceMatrix.needsUpdate = true; this.hotMesh.material.opacity = 0.62 + 0.36 * Math.sin(this.time * 7); }
+  }
   // Trees, stones and the things of every place. Called with the first snapshot, when the wild places are known.
   makeDeco() {
     const m = this.map, n = m.n, lairs = this.snap.b.filter(b => isLair(b[1])).map(b => [b[1], b[3]]), PL = layPlaces(m, lairs); PL.lair = new Set(lairs.map(q => q[1])); this.kind = new Uint8Array(n); let seedv = 77; const rnd = () => { seedv = (seedv * 16807) % 2147483647; return seedv / 2147483647; }, bc = new THREE.Color();
-    for (let i = 0; i < n; i++) { const p = PL.at[i]; if (!p || m.isWater(i)) continue; const B = BIOME[p]; this.kind[i] = B.ground; bc.set(B.col); if (m.terrain[i] === 'forest' || m.terrain[i] === 'jungle') bc.multiplyScalar(0.86); if (!m.arena.has(i)) this.baseCol[i].lerp(bc, m.terrain[i] === 'hills' ? 0.6 : 0.92); }
+    for (let i = 0; i < n; i++) { const p = PL.at[i]; if (p === 'l_duyung' && m.isWater(i)) this.baseCol[i].lerp(bc.set(0xa8f4e4), 0.6); if (!p || m.isWater(i)) continue; const B = BIOME[p]; this.kind[i] = B.ground; bc.set(B.col); if (m.terrain[i] === 'forest' || m.terrain[i] === 'jungle') bc.multiplyScalar(0.86); if (!m.arena.has(i)) this.baseCol[i].lerp(bc, m.terrain[i] === 'hills' ? 0.6 : 0.92); }
     const kinds = this.kinds = { tree: [], palm: [], rock: [], gold: [], iron: [], peak: [], grass: [] };
     this.decoOfHex = Array.from({ length: n }, () => []);
     for (let i = 0; i < n; i++) {
@@ -407,7 +431,7 @@ export class Renderer {
     const col = o => this.pcol[o] ? this.pcol[o].getHex() : 0xffd84a, home = o => this.snap && this.snap.b.find(b => b[1] === 'istana' && b[2] === o), fx = (n, hex, o) => { const [x, z] = m.world(hex); this.FX.moment(n, x, this.floor(x, z), z, o === undefined ? undefined : col(o)); };
     if (k === 'arrow') { this.hurt(e[2]); if (this.seen(e[1]) || this.seen(e[2])) this.volley(e); }
     else if (k === 'clash') { this.hurt(e[2]); const st = this.sqState.get(e[4]); if (st) st.hit = this.time; if (this.seen(e[1])) { const a = at(e[1]), b = at(e[2]); a.lerp(b, 0.5); for (let i = 0; i < 3; i++) this.puff(a.x + (Math.random() - 0.5) * 0.7, a.y - 0.14, a.z + (Math.random() - 0.5) * 0.7, 0xcdb98a, 0.05, 0.45); } }
-    else if (k === 'sdie') { const st = this.sqState.get(e[4]); if (st) { for (const f of st.fig) this.fall(st, f); this.sqState.delete(e[4]); } if ((st && e[2] === 'boat' || e[2] === 'ship') && this.seen(e[1])) { const [x, z] = m.world(e[1]); this.spawnPuff(at(e[1]), 0xbfe4f0, 0.5, 1); this.FX.splash(x, z, 24, 1.6); } }
+    else if (k === 'sdie') { const st = this.sqState.get(e[4]); if (st) { for (const f of st.fig) this.fall(st, f); this.sqState.delete(e[4]); } if ((st && e[2] === 'boat' || e[2] === 'ship' || e[2] === 'duyung') && this.seen(e[1])) { const [x, z] = m.world(e[1]); this.spawnPuff(at(e[1]), 0xbfe4f0, 0.5, 1); this.FX.splash(x, z, 24, 1.6); } }
     else if (k === 'bdie' && this.seen(e[1])) { const p = at(e[1]), i = (this.gone || []).findIndex(o => o.hex === e[1] && o.type === e[2]); if (i >= 0) this.FX.collapse(this.gone.splice(i, 1)[0], !e[4]); if (e[4] || i >= 0) { if (this.onGameEvent) this.onGameEvent(e); return; } for (let i = 0; i < 14; i++) this.puff(p.x + (Math.random() - 0.5) * 1.1, p.y + Math.random() * 0.5 - 0.1, p.z + (Math.random() - 0.5) * 1.1, i % 3 ? 0x8d8375 : 0x5c5650, 0.16 + Math.random() * 0.16, 1.3 + Math.random()); }
     else if (k === 'built' && this.seen(e[1])) { this.spawnPuff(at(e[1]), 0xd8c8a0, 0.35, 0.7); fx('built', e[1]); }
     else if (k === 'repaired' && this.seen(e[1])) fx('fixed', e[1]);
@@ -524,16 +548,16 @@ export class Renderer {
       else if (fhex >= 0) { const [x1, z1] = m.world(fhex); dir = Math.atan2(x1 - st.x, z1 - st.z); }
       if (dir !== null) { let d = dir - st.face; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; st.face += d * Math.min(1, dt * 8); }
       const hexNow = next >= 0 && prog > 0.5 ? next : hex;
-      const slope = m.sloped(hexNow) || m.high(hexNow); st.y = Math.max(slope ? m.groundY(st.x, st.z) : m.height[hexNow], this.dry(hexNow) ? -9 : -0.05);
+      const slope = m.sloped(hexNow) || m.high(hexNow); const y0 = st.y; st.y = Math.max(slope ? m.groundY(st.x, st.z) : m.height[hexNow], this.dry(hexNow) ? -9 : -0.05); if (type === 'galah') st.y = y0 + (st.y - y0) * Math.min(1, dt * 7); // one long step up a cliff
       const pk = this.meta.players[owner]; const age = s.p[owner] ? s.p[owner][2] : 0;
       const key = pk.kingdom + '|' + type + '|' + age;
-      const naval = type === 'ship' || type === 'boat', tank = type === 'cavalry' && age >= 2;
+      const naval = !!UNITS[type].naval, tank = type === 'cavalry' && age >= 2;
       const tankOf = t => t === 'cavalry' && age >= 2, figs = (type, count, tank = tankOf(type)) => type === 'ghost' ? count : type === 'shaman' || type === 'hero' || type === 'mecha' || type === 'boat' || type === 'wagon' || type === 'ogre' || isBoss(type) ? 1 : HUGE[type] ? count : type === 'tiger' ? Math.min(10, Math.ceil(count * (count > 6 ? 0.45 : 1))) : tank ? Math.min(8, Math.ceil(count / 5)) : (type === 'siege' || naval) ? count : Math.min(type === 'cavalry' ? 16 : 25, Math.max(1, Math.ceil(count / 2)));
       const MX = this.mix.get(id), KN = (MX || [[type, count]]).map(([t, n]) => [t, figs(t, n)]), nFig = KN.reduce((a, x) => a + x[1], 0);
-      const slots = MX || nFig > 1 && HUGE[type] ? this.rows(KN, form) : nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => type === 'siege' || naval || type === 'cavalry' || type === 'tiger' || type === 'ponti' ? [a * 1.75, b * (tank ? 2.2 : 1.9)] : [a * 1.02, b * 1.02]);
+      const slots = MX || nFig > 1 && HUGE[type] ? this.rows(KN, form) : nFig === 1 ? [[0, 0]] : this.formation(nFig, form).map(([a, b]) => type === 'siege' || naval || type === 'cavalry' || type === 'tiger' || type === 'ponti' || type === 'minyak' ? [a * 1.75, b * (tank ? 2.2 : 1.9)] : [a * 1.02, b * 1.02]);
       const cos = Math.cos(st.face), sin = Math.sin(st.face);
       const fighting = fhex >= 0, moving = next >= 0, close1 = t => fighting && !moving && reachOf(unitStats(pk.kingdom, t), t, age) < 2, scOf = type => CREATURE[type] || (type === 'mecha' || type === 'scout' ? 1.25 : type === 'cavalry' ? 0.92 : naval ? 0.9 : type === 'wagon' ? 1.15 : type === 'shaman' ? 1.3 : type === 'ghost' ? (pk.kingdom === 'japan' ? 1.15 : 1.4) : 1);
-      const Q = []; for (const [t, n] of KN) { const k = pk.kingdom + '|' + t + '|' + age, sc = scOf(t) * (t === 'hero' && KN.length > 1 ? 1.25 : 1); if (!groups.has(k)) groups.set(k, []); const o = { type: t, tank: tankOf(t), key: k, sc, US: sc * this.US, G: gaitOf(pk.kingdom, t, age), melee: close1(t), cls: UNITS[t].cls, big: ['cavalry', 'golem', 'ogre', 'tiger', 'hero', 'mecha'].includes(t) ? 0.1 : 0 }; for (let i = 0; i < n; i++) Q.push(o); }
+      const Q = []; for (const [t, n] of KN) { const k = pk.kingdom + '|' + t + '|' + age, sc = scOf(t) * (t === 'hero' && KN.length > 1 ? 1.25 : 1); if (!groups.has(k)) groups.set(k, []); const o = { type: t, tank: tankOf(t), key: k, sc, US: sc * this.US, G: gaitOf(pk.kingdom, t, age), melee: close1(t), cls: UNITS[t].cls, big: ['cavalry', 'golem', 'galah', 'ogre', 'tiger', 'hero', 'mecha'].includes(t) ? 0.1 : 0 }; for (let i = 0; i < n; i++) Q.push(o); }
       const melee = Q.some(o => o.melee); Object.assign(st, { key, owner, boat: naval });
       // men who fell since the last picture
       const hurt = fighting || this.hurtAt && this.time - Math.max(this.hurtAt.get(hex) ?? -9, this.hurtAt.get(next) ?? -9) < 1.5; { const have = new Map(); for (const f of st.fig) { if (!have.has(f.key)) have.set(f.key, []); have.get(f.key).push(f); } st.fig = Q.map(o => { const f = have.get(o.key)?.shift() || {}; f.key = o.key; f.sc = o.sc; f.cls = o.cls; return f; }); if (hurt) for (const l of have.values()) for (const f of l) this.fall(st, f); }
@@ -550,7 +574,7 @@ export class Renderer {
         let df = face - F.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; F.face += df * Math.min(1, dt * 11); wx = F.x; wz = F.z; face = F.face;
         let fwd = 0; let hit = 0; if (close) { const u = (this.time * (type === 'cavalry' || big ? 0.85 : 1.15) + F.ph) % 1; if (u >= 0.15 && u < 0.5 && !F.hit) { F.hit = true; this.FX.strike(type, F, US, age, pk.kingdom, owner, !foe); } else if (u < 0.15) F.hit = false; if (u < 0.34) { hit = Math.sin(u / 0.34 * Math.PI); pitch = hit * 0.12; if (!G) fwd = hit * 0.075; } else if (u < 0.5) pitch = -0.1 * Math.sin((u - 0.34) / 0.16 * Math.PI); } // strike, then lean back
         const rec = this.time - st.shot; if (rec < 0.35 && !melee) { pitch = -0.12 * Math.sin(rec / 0.35 * Math.PI); fwd = type === 'siege' ? -0.05 * Math.sin(rec / 0.35 * Math.PI) : 0; }
-        if (type === 'dragon' && rec < 0.9) { pitch = 0; hit = Math.sin(rec / 0.9 * Math.PI) * 0.7; } if (moving && (type === 'golem' || type === 'dragon' || type === 'cavalry') && Math.random() < dt * (type === 'cavalry' ? 1.2 : 5)) this.puff(wx + (Math.random() - 0.5) * 0.2, F.y + 0.03 || 0, wz + (Math.random() - 0.5) * 0.2, 0xcdb98a, type === 'cavalry' ? 0.05 : 0.09, 0.6, 0.15);
+        if (type === 'dragon' && rec < 0.9) { pitch = 0; hit = Math.sin(rec / 0.9 * Math.PI) * 0.7; } if (moving && (type === 'golem' || type === 'dragon' || type === 'galah' || type === 'cavalry') && Math.random() < dt * (type === 'cavalry' ? 1.2 : 5)) this.puff(wx + (Math.random() - 0.5) * 0.2, F.y + 0.03 || 0, wz + (Math.random() - 0.5) * 0.2, 0xcdb98a, type === 'cavalry' ? 0.05 : 0.09, 0.6, 0.15);
         if (isBoss(type)) { const u = this.time - st.shot; F.wp = ((F.wp || 0) + dt * (type === 'b_garuda' ? 0.8 : 0.42)) % 1; F.wu = 0.6; F.wa = u < 0.6 ? -Math.sin(u / 0.6 * Math.PI) : 0.85; pitch = 0; fwd = 0; }
         const air = type === 'scout' && age >= 2; let bob = air ? 0.28 + Math.sin(this.time * 1.6 + id) * 0.05 : !G && !naval ? Math.sin(this.time * 2.2 + i) * 0.008 : 0;
         F.y = nFig > 1 && !naval && (slope || melee || run) ? Math.max(this.floor(wx, wz), st.y < -0.05 || this.dry(m.pick(wx, wz)) ? -9 : -0.05) : st.y;
@@ -582,7 +606,8 @@ export class Renderer {
   }
   ninjaHidden(q) {
     if (q[2] === 'ghost' && !this.meta.spectate) return this.ghostHidden(q);
-    if (q[2] !== 'hero' || this.meta.players[q[1]].kingdom !== 'japan' || this.meta.spectate) return false;
+    if (q[2] === 'minyak') { if (this.meta.spectate || !((this.fxOf.get(q[0]) || 0) & 64)) return false; for (const b of this.snap.b) if (b[1] === 'tiang' && b[5] >= 100 && this.allies.has(b[2]) && this.map.dist(b[3], q[3]) <= 2) return false; }
+    else if (q[2] !== 'hero' || this.meta.players[q[1]].kingdom !== 'japan' || this.meta.spectate) return false;
     const m = this.map;
     for (const j of m.within(q[3], 1)) {
       for (const o of this.snap.s) if (o[3] === j && this.allies.has(o[1])) return false;
@@ -601,10 +626,10 @@ export class Renderer {
   smoke(hex, color, n, spread = 0.5, size = 0.12, life = 1.2) { const [x, z] = this.map.world(hex), y = this.floor(x, z); for (let i = 0; i < n; i++) this.puff(x + (Math.random() - 0.5) * spread * 2, y + 0.05 + Math.random() * 0.4, z + (Math.random() - 0.5) * spread * 2, Array.isArray(color) ? color[i % color.length] : color, size * (0.7 + Math.random() * 0.6), life * (0.7 + Math.random() * 0.6), 0.35); }
   stepSpirits(dt) {
     this._sp = (this._sp || 0) - dt; if (this._sp > 0 || !this.snap) return; this._sp = 0.12;
-    for (const b of this.snap.b) if (isLair(b[1]) && this.seen(b[3]) && Math.random() < 0.3) { const [x, z] = this.map.world(b[3]), c = { l_pokok: 0xa884ff, l_naga: 0xffa04a, l_emas: 0xffe06a, l_bunian: 0xffb8e8, l_batu: 0x7ae8c8 }[b[1]]; if (c) this.puff(x + (Math.random() - 0.5) * 1.1, 0.15 + Math.random() * 0.5, z + (Math.random() - 0.5) * 1.1, c, 0.035, 1.6, 0.22); }
+    for (const b of this.snap.b) if (isLair(b[1]) && this.seen(b[3]) && Math.random() < 0.3) { const [x, z] = this.map.world(b[3]), c = { l_pokok: 0xa884ff, l_naga: 0xffa04a, l_emas: 0xffe06a, l_bunian: 0xffb8e8, l_batu: 0x7ae8c8, l_minyak: 0x7a6aa8, l_galah: 0xe4f0e4, l_duyung: 0x9af4ff }[b[1]]; if (c) this.puff(x + (Math.random() - 0.5) * 1.1, 0.15 + Math.random() * 0.5, z + (Math.random() - 0.5) * 1.1, c, 0.035, 1.6, 0.22); }
     for (const d of this.drawnSquads || []) {
       const f = this.fxOf.get(d.q[0]) || 0, gh = d.q[2] === 'ghost'; if (!f && !gh) continue; const p = (c, s, up) => this.puff(d.x + (Math.random() - 0.5) * 0.7, d.y + 0.08 + Math.random() * 0.25, d.z + (Math.random() - 0.5) * 0.7, c, s, 0.8, up);
-      if (f & 16 && Math.random() < 0.6) p(0xffe27a, 0.035, 0.4); if (f & 1) p(Math.random() < 0.5 ? 0x7ad04a : 0x4a8a2a, 0.07, 0.35); if (f & 2) p(0xffd84a, 0.05, 0.5); if (f & 4) p(Math.random() < 0.5 ? 0xe8f8ff : 0x9ad8ff, 0.08, 0.1); if (gh && Math.random() < 0.35) p(0xb98aff, 0.045, 0.25); if (f & 8 && Math.random() < 0.4) p(0xffd02a, 0.035, 0.3);
+      if (f & 64 && Math.random() < 0.5) p(Math.random() < 0.5 ? 0x1a1420 : 0x4a3a66, 0.05, 0.12); if (f & 16 && Math.random() < 0.6) p(0xffe27a, 0.035, 0.4); if (f & 1) p(Math.random() < 0.5 ? 0x7ad04a : 0x4a8a2a, 0.07, 0.35); if (f & 2) p(0xffd84a, 0.05, 0.5); if (f & 4) p(Math.random() < 0.5 ? 0xe8f8ff : 0x9ad8ff, 0.08, 0.1); if (gh && Math.random() < 0.35) p(0xb98aff, 0.045, 0.25); if (f & 8 && Math.random() < 0.4) p(0xffd02a, 0.035, 0.3);
     }
   }
 
@@ -712,9 +737,9 @@ export class Renderer {
     if (this.gain) { this.gain = this.gain.filter(g => this.time - g.t < 1.6); for (const g of this.gain) { const [wx, wz] = m2.world(g.hex), u = this.time - g.t, [sx, sy, sz] = proj(g.x ?? wx, 0.95, g.z ?? wz); if (sz > 1) continue; ctx.save(); ctx.globalAlpha = Math.min(1, (1.6 - u) * 2); ctx.font = '800 15px system-ui, "Segoe UI Emoji", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,8,.85)'; ctx.fillStyle = g.own ? '#a8f088' : '#ff8a7a'; const tx = (g.own ? '+' : '−') + g.n + ' ' + RES_ICON[g.k]; ctx.strokeText(tx, sx, sy - 14 - u * 16); ctx.fillText(tx, sx, sy - 14 - u * 16); ctx.restore(); } } // what a thief takes
     for (const d of this.drawnSquads || []) {
       const q = d.q; const [sx, sy, sz] = proj(d.lx ?? d.x, d.y + (TALL[q[2]] ? TALL[q[2]] : q[2] === 'mecha' ? 1.05 : q[2] === 'ghost' ? (this.meta.players[q[1]].kingdom === 'melaka' ? 0.5 : 0.85) : q[2] === 'shaman' ? 0.72 : q[2] === 'scout' ? 0.85 : 0.52), d.lz ?? d.z); if (sz > 1 || sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
-      const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + BOAT_CAP : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : q[2] === 'shaman' ? '🔮' : q[2] === 'ghost' ? '👻 ' + q[6] : q[2] === 'dragon' ? '🐉' : q[2] === 'golem' ? '🗿' : q[2] === 'ogre' ? '👹' : isBoss(q[2]) ? BOSSES[UNITS[q[2]].boss].icon : (this.dist < 17 && this.mix && this.mix.has(q[0]) ? this.mix.get(q[0]).map(x => MIX_ICON[x[0]]).join('') + ' ' : '') + q[6];
+      const col = this.meta.players[q[1]].color; const txt = q[2] === 'boat' ? (this.allies.has(q[1]) ? '⛵ ' + (q[13] || 0) + '/' + BOAT_CAP : '⛵') : q[2] === 'wagon' ? '🏰' : q[2] === 'scout' && q[13] && this.allies.has(q[1]) ? '👁 ' + q[6] : q[2] === 'shaman' ? '🔮' : q[2] === 'ghost' ? '👻 ' + q[6] : q[2] === 'dragon' ? '🐉' : q[2] === 'golem' ? '🗿' : q[2] === 'galah' ? '🎋' : q[2] === 'duyung' ? '🧜 ' + q[6] : q[2] === 'ogre' ? '👹' : isBoss(q[2]) ? BOSSES[UNITS[q[2]].boss].icon : (this.dist < 17 && this.mix && this.mix.has(q[0]) ? this.mix.get(q[0]).map(x => MIX_ICON[x[0]]).join('') + ' ' : '') + q[6];
       if (isBoss(q[2])) { ctx.save(); ctx.font = '22px system-ui, "Segoe UI Emoji", sans-serif'; ctx.fillText(txt, sx, sy - 16); ctx.restore(); ctx.fillStyle = '#160c08'; ctx.fillRect(sx - 41, sy - 3, 82, 9); ctx.fillStyle = q[7] > 50 ? '#e8483a' : q[7] > 25 ? '#f08a24' : '#ffd84a'; ctx.fillRect(sx - 39.5, sy - 1.5, 79 * q[7] / 100, 6); continue; }
-      const fl = this.fxOf.get(q[0]) || 0, g = groupOf ? groupOf(q[0]) : 0, mark = (fl & 1 ? '☠' : '') + (fl & 2 ? '🛡' : '') + (fl & 4 ? '❄' : '') + (fl & 16 ? '✨' : '') + (fl & 32 ? '😨' : '') + (fl & 8 ? RES_ICON[unitStats(this.meta.players[q[1]].kingdom, 'ghost').steal] || '💰' : '');
+      const fl = this.fxOf.get(q[0]) || 0, g = groupOf ? groupOf(q[0]) : 0, mark = (fl & 1 ? '☠' : '') + (fl & 2 ? '🛡' : '') + (fl & 4 ? '❄' : '') + (fl & 16 ? '✨' : '') + (fl & 32 ? '😨' : '') + (fl & 64 ? '🌑' : '') + (fl & 8 ? RES_ICON[unitStats(this.meta.players[q[1]].kingdom, 'ghost').steal] || '💰' : '');
       const w = Math.max(18, ctx.measureText(txt).width + 8) + (g ? 12 : 0);
       ctx.fillStyle = 'rgba(20,16,12,0.78)'; roundRect(ctx, sx - w / 2, sy - 8, w, 16, 8); ctx.fill();
       ctx.fillStyle = col; roundRect(ctx, sx - w / 2, sy - 8, 5, 16, 3); ctx.fill();
@@ -737,7 +762,7 @@ export class Renderer {
   frame(dt, groupOf) {
     this.time += dt; clock.value = this.time % 3600; const now = performance.now();
     if (this.yawGoal !== null) { const d = this.yawGoal - this.yaw; if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; } else this.yaw += d * Math.min(1, dt * 9); }
-    this.shake *= Math.exp(-dt * 1.7); this.updateCamera(); this.layoutSquads(dt, now); this.stepWorld(dt, now); this.stepSea(this.time); this.stepFx(dt); if (this.snap) { this.stepBattle(dt); this.drawRally(); } this.FX.step(dt); this.life.frame(dt); this.clock.value = this.time;
+    this.shake *= Math.exp(-dt * 1.7); this.updateCamera(); this.layoutSquads(dt, now); this.stepWorld(dt, now); this.stepSea(this.time); this.stepFx(dt); if (this.snap) { this.stepBattle(dt); this.drawRally(); this.drawHot(); } this.FX.step(dt); this.life.frame(dt); this.clock.value = this.time;
     this.cullBuildings(); this.followSun(dt);
     this.r.render(this.scene, this.cam);
     this.drawLabels(groupOf);

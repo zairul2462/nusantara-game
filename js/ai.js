@@ -180,7 +180,7 @@ class AI {
   }
   manageArmy(threat) {
     const sim = this.sim, m = sim.map, L = this.L; const home = this.istana();
-    const army = this.squads().filter(s => UNITS[s.type].atk > 0 && !['scout', 'ship', 'shaman', 'ghost'].includes(s.type));
+    const army = this.squads().filter(s => UNITS[s.type].atk > 0 && !['scout', 'ship', 'duyung', 'shaman', 'ghost'].includes(s.type));
     for (const w of this.squads()) if (w.type === 'wagon' && w.cmd.k === 'idle' && !w.in) { const h = this.townSpot(w.hex); if (h >= 0) sim.settle(w, h); } // try another place
     // merge small idle squads at home
     const idleHome = army.filter(s => s.cmd.k === 'idle' && !s.path.length && m.dist(s.hex, home.hex) <= 4);
@@ -225,7 +225,7 @@ class AI {
     if (this.hunt) { // on the way to a wild place
       const b = sim.buildings.get(this.hunt.id), men = army.filter(s => this.hunt.ids.has(s.id)), n = men.reduce((a, s) => a + s.count, 0);
       if (!b || b.owner === this.pid || sim.t > this.hunt.end || n < this.hunt.n * 0.35) { this.hunt = null; if (men.length) this.cmd({ type: 'retreat', sq: men.map(s => s.id) }); }
-      else { const idle = men.filter(s => s.cmd.k === 'idle' && !s.fight && m.dist(s.hex, b.hex) > 1); if (idle.length) this.cmd({ type: 'order', sq: idle.map(s => s.id), hex: b.hex }); return; }
+      else { const g = [...sim.squads.values()].find(s => s.home === b.id && UNITS[s.type].naval), idle = men.filter(s => s.cmd.k === 'idle' && !s.fight && (g || m.dist(s.hex, b.hex) > 1)); if (idle.length) this.cmd({ type: 'order', sq: idle.map(s => s.id), hex: g ? g.hex : b.hex }); return; } // mermaids guard from the water: beat them first
     } else if (sim.t > L.firstAttack * 0.6 && soldiers >= 22 && Math.random() < 0.15) {
       const b = sim.lairs.filter(b => sim.enemies(b.owner, this.pid) && m.comp[b.hex] === m.comp[home.hex] && m.dist(b.hex, home.hex) <= 16).sort((x, y) => m.dist(x.hex, home.hex) - m.dist(y.hex, home.hex))[0];
       if (b) { const men = army.filter(s => !s.in && s.type !== 'siege').sort((x, y) => y.count - x.count).slice(0, 4); this.hunt = { id: b.id, ids: new Set(men.map(s => s.id)), n: men.reduce((a, s) => a + s.count, 0), end: sim.t + 100 }; this.cmd({ type: 'order', sq: men.map(s => s.id), hex: b.hex }); return; }

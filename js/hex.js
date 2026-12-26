@@ -1,7 +1,7 @@
 // Hex math, seeded map generation and pathfinding. Pointy-top hexes, odd-r offset storage.
 import { TERRAIN } from './data.js';
 
-export const SQ3 = Math.sqrt(3), HIGH = 0.34, MAPV = 2; // HIGH: height of the high land. MAPV: goes up when the same number makes another map
+export const SQ3 = Math.sqrt(3), HIGH = 0.34, MAPV = 2, GAMEV = 3; // GAMEV: goes up when somebody with the old page cannot play with the new one. HIGH: height of the high land. MAPV: goes up when the same number makes another map
 
 export function mulberry32(a) {
   return function () {

@@ -33,11 +33,11 @@ export class Life {
     for (const e of this.E.values()) { const A = this.N[e.a], B = this.N[e.b]; e.ok = A.hi === B.hi && (!A.hi || e.hex.some(h => m.high(h))); }
     for (const e of this.E.values()) if (e.land && e.ok) { const A = this.N[e.a], B = this.N[e.b], c = 1 + e.water * 0.9 + (2 - e.land - e.water > 0 ? 0.8 : 0) + Math.abs(A.y - B.y) * 4; A.adj.push([e.b, e, c]); B.adj.push([e.a, e, c]); }
     // ramps: low corners -> middle of the ramp tile -> top of the ramp
-    this.top = new Map(); this.topOf = new Map(); const link = (a, b, h) => { const e = { id: Math.min(a, b) * 65536 + Math.max(a, b), a, b, hex: [h], land: 1, water: 0, ok: true }; this.N[a].adj.push([b, e, 1]); this.N[b].adj.push([a, e, 1]); };
+    this.top = new Map(); this.topOf = new Map(); const link = (a, b, h, c = 1) => { const e = { id: Math.min(a, b) * 65536 + Math.max(a, b), a, b, hex: [h], land: 1, water: 0, ok: true }; this.N[a].adj.push([b, e, c]); this.N[b].adj.push([a, e, c]); };
     for (const [l, L] of m.ramps) {
       if (m.isWater(l)) continue; const [x, z] = m.world(l), c = this.N.length; this.N.push({ x, z, y: Math.max(...L.map(h => m.height[h])) * m.rise(0, 0), land: true, hi: false, adj: [] });
       for (let k = 0; k < 6; k++) { const q = this.corner[l * 6 + k]; if (!this.N[q].hi && this.N[q].land) link(q, c, l); }
-      for (const h of L) { const [u, w] = m.world(h), t = this.N.length; this.N.push({ x: (x + u) / 2, z: (z + w) / 2, y: m.height[h], land: true, hi: true, adj: [] }); link(c, t, l); this.top.set(m.edge(l, h), t); if (!this.topOf.has(h)) this.topOf.set(h, []); this.topOf.get(h).push(t); }
+      for (const h of L) { const [u, w] = m.world(h), t = this.N.length; this.N.push({ x: (x + u) / 2, z: (z + w) / 2, y: m.height[h], land: true, hi: true, adj: [] }); link(c, t, l); for (let k = 0; k < 6; k++) { const q = this.corner[h * 6 + k]; if (Math.hypot(this.N[q].x - this.N[t].x, this.N[q].z - this.N[t].z) < 0.6) link(t, q, h, 0.6); } this.top.set(m.edge(l, h), t); if (!this.topOf.has(h)) this.topOf.set(h, []); this.topOf.get(h).push(t); }
     }
   }
   // cheapest way from any of `from` (Set) to node `to`; roads already there are cheap to follow
@@ -228,7 +228,7 @@ export class Life {
   // ---------- villagers ----------
   slot(o, job, i) {
     const T = this.towns.get(o), pl = job ? this.R.place.get(job) : null, hex = pl ? pl.hex : T && T.hub; if (hex == null) return null; const [x, z] = this.map.world(hex); const deg = job ? [62, 118, 22, 158, 90, 200, 340][i % 7] : 90 + (i % 2 ? 1 : -1) * (16 + Math.floor(i / 2) * 15), r = job ? 0.68 : 0.76 + (Math.floor(i / 12) * 0.1), a = deg * Math.PI / 180;
-    return { hex, x: x + Math.cos(a) * r, z: z + Math.sin(a) * r * (job ? 0.94 : 1), cx: x, cz: z };
+    const k = Math.min(1, 0.84 / r), u = x + Math.cos(a) * r, v = z + Math.sin(a) * r * (job ? 0.94 : 1), over = this.map.pick(u, v) !== hex; return { hex, x: over ? x + (u - x) * k : u, z: over ? z + (v - z) * k : v, cx: x, cz: z }; // never over the edge of the tile
   }
   syncWorkers(o, list, p) {
     const sites = new Set(list.filter(b => b[5] < 100 || b[9] & 2).map(b => b[0]));
@@ -262,14 +262,25 @@ export class Life {
     }
     for (const q of idle) if (q.w.leave) C.push(q); else this.sendHome(o, q.w);
   }
-  step(w, st) { while (w.path.length && st > 0) { const [x, z] = w.path[0], dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz); if (d <= st) { w.x = x; w.z = z; w.path.shift(); st -= d; } else { w.x += dx / d * st; w.z += dz / d * st; w.r = Math.atan2(dx, dz); st = 0; } } }
+  step(w, st) { while (w.path.length && st > 0) { const [x, z, y] = w.path[0], dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz); if (d <= st) { w.x = x; w.z = z; w.fl = y; w.path.shift(); st -= d; } else { w.x += dx / d * st; w.z += dz / d * st; w.r = Math.atan2(dx, dz); st = 0; } } }
+  // Villagers walk like the army: up and down only over a ramp. A path is [x, z, height] from corner to corner; the height keeps them
+  // on the rim when they walk along the edge of a hill.
   walkTo(w, to, o) {
-    const T = this.towns.get(o), shut = T && T.wshut, xt = T && T.xtra, here = this.map.pick(w.x, w.z);
-    if (Math.hypot(w.x - to.x, w.z - to.z) < 0.9 && !(shut && here !== to.hex)) { w.path = [[to.x, to.z]]; return; }
-    const near = (hex, x, z) => { let b = -1, bd = 1e9; const top = this.topOf.get(hex), hi = this.map.high(hex); if (top) return top[0]; for (let k = 0; k < 6; k++) { const id = this.corner[hex * 6 + k]; if (this.N[id].hi !== hi || shut && shut.has(id)) continue; const n = this.N[id], d = Math.hypot(n.x - x, n.z - z); if (n.land && d < bd) { bd = d; b = id; } } return b; };
-    const h0 = this.map.pick(w.x, w.z), a = h0 >= 0 ? near(h0, w.x, w.z) : -1, b = near(to.hex, to.x, to.z); const r = a >= 0 && b >= 0 ? this.route(new Set([a]), b, null, 40, shut, xt) || this.route(new Set([a]), b, null, 40) : null; w.path = [];
-    if (r) { let c = a; w.path.push([this.N[a].x, this.N[a].z]); for (const e of r) { c = e.a === c ? e.b : e.a; w.path.push([this.N[c].x, this.N[c].z]); } } w.path.push([to.x, to.z]);
+    const m = this.map, T = this.towns.get(o), shut = T && T.wshut, xt = T && T.xtra, N = this.N, go = w.path[0], mid = go && go[3] >= 0 ? go[3] : -1, here = w.on >= 0 && Math.hypot(w.x - w.ox, w.z - w.oz) < 0.02 ? w.on : m.pick(w.x, w.z);
+    const lift = h => h >= 0 && m.high(h) ? m.height[h] : undefined, end = [to.x, to.z, lift(to.hex)]; if (mid < 0) w.fl = lift(here);
+    if (mid < 0 && here === to.hex) { w.path = [end]; this.stand(w, to); return; }
+    const near = (hex, x, z) => { let b = -1, bd = 1e9; const hi = m.high(hex), L = [0, 1, 2, 3, 4, 5].map(k => this.corner[hex * 6 + k]).concat(this.topOf.get(hex) || []); for (const id of L) { const n = N[id]; if (n.hi !== hi || !n.land || shut && shut.has(id)) continue; const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = id; } } return b; };
+    const a = mid >= 0 ? mid : here >= 0 ? near(here, w.x, w.z) : -1, b = near(to.hex, to.x, to.z), at = id => [N[id].x, N[id].z, N[id].hi ? N[id].y : undefined, id];
+    const r = a >= 0 && b >= 0 ? this.route(new Set([a]), b, null, 60, shut, xt) || shut && this.route(new Set([a]), b, null, 60) : null;
+    if (r) { let c = a; w.path = [at(a)]; for (const e of r) { c = e.a === c ? e.b : e.a; w.path.push(at(c)); } w.path.push(end); this.stand(w, to); return; }
+    // no way along the corners: tile by tile, like the soldiers. No way at all: then they are simply there, nobody walks through a cliff
+    const H = here >= 0 ? this.tileWay(here, to.hex) : null; w.path = []; if (!H) { w.x = to.x; w.z = to.z; w.y = null; this.stand(w, to); return; }
+    let p = here; for (const h of H) { const [x, z] = m.world(p), [u, v] = m.world(h); w.path.push([(x + u) / 2, (z + v) / 2, m.high(p) || m.high(h) ? Math.max(m.height[p], m.height[h]) : undefined]); p = h; } w.path.push(end); this.stand(w, to);
   }
+  stand(w, to) { w.on = to.hex; w.ox = to.x; w.oz = to.z; } // the tile they stand on when they arrive
+  tileWay(a, b) { const m = this.map, prev = new Map([[a, -1]]), q = [a]; for (let i = 0; i < q.length && q.length < 900; i++) { if (q[i] === b) { const out = []; for (let c = b; c !== a; c = prev.get(c)) out.push(c); return out.reverse(); } for (const j of m.nb(q[i])) if (!prev.has(j) && m.passLand(j) && !m.isWater(j) && m.step(q[i], j)) { prev.set(j, q[i]); q.push(j); } } return null; }
+  // height under the feet of somebody who walks: between two places up on the hill they stay up
+  footY(w) { const g = this.map.groundY(w.x, w.z), n = w.path[0]; return n && n[2] !== undefined && w.fl !== undefined ? Math.max(g, Math.min(n[2], w.fl)) : !n && w.on >= 0 && this.map.high(w.on) ? Math.max(g, this.map.height[w.on]) : g; }
   pick(cx, cy, touch, foe = false) { let best = null, bd = touch ? 20 : 15; for (const q of this.pickList) { if (foe !== (q.w.o !== this.R.meta.me)) continue; const d = Math.hypot(q.sx - cx, q.sy - cy); if (d < bd) { bd = d; best = q.w; } } return best; }
 
   // ---------- drawing ----------
@@ -305,7 +316,7 @@ export class Life {
       }
       for (const w of T.rings) {
         const q = w.key && this.arr.get(w.key); if (q) { // still on the way from the palace
-          if (q.wait > 0) { q.wait -= dt; continue; } if (q.path.length) { this.step(q, 0.55 * Math.min(dt, 0.1)); if (small && near(q.x, q.z) && vis(q.x, q.z)) cit(age, w.g, q.x, Math.max(m.groundY(q.x, q.z), 0) + 0.016, q.z, w, w.c); continue; }
+          if (q.wait > 0) { q.wait -= dt; continue; } if (q.path.length) { this.step(q, 0.55 * Math.min(dt, 0.1)); if (small && near(q.x, q.z) && vis(q.x, q.z)) cit(age, w.g, q.x, Math.max(this.footY(q), 0) + 0.016, q.z, w, w.c); continue; }
         }
         if (!small || !near(w.x, w.z) || !vis(w.x, w.z)) { if (q) this.arr.delete(w.key); continue; } const a = w.a + (t + Math.sin(t * 0.3 + w.a * 5) * 1.2) * w.v * (w.pet ? 1.5 : 1), rr = 0.68 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)) * 0.98, 0.86), tx1 = w.x + Math.cos(a) * rr * 0.97, tz1 = w.z + Math.sin(a) * rr * 0.94; let x = tx1, z = tz1; if (q) { const d = Math.hypot(x - q.x, z - q.z), st = 0.55 * Math.min(dt, 0.1); if (d < st * 1.5) this.arr.delete(w.key); else { q.x += (x - q.x) / d * st; q.z += (z - q.z) / d * st; x = q.x; z = q.z; } } if (w.pet) { track(w, x, z, dw, 1.15, PET); this.put(w.pet, () => prop(w.pet), x, w.y + 0.012 + Math.abs(Math.sin(w.wd * 70)) * 0.009 * w.wa, z, w.th || 0, 1.15, undefined, null, w); } else cit(age, w.g, x, w.y + 0.012, z, w, w.c); }
       for (const S of T.scenes) if (near(S.x, S.z) && vis(S.x, S.z)) this.drawScene(S, age, own, t, cit, small, dw);
@@ -334,7 +345,7 @@ export class Life {
       const age = T.age, busy = w.path.length > 0; if (busy) this.step(w, (w.v || 0.7) * dd);
       const at = !w.path.length; if (crew && w.leave && at) { w.gone = true; return; }
       if (!crew && w.job && at) this.haul(o, w, T, dd);
-      if (!near(w.x, w.z)) return; const h = m.pick(w.x, w.z); if (h < 0 || (!ally && !R.seen(h))) return; const gy = Math.max(m.groundY(w.x, w.z), 0) + 0.016; w.y = w.y === null ? gy : w.y + (gy - w.y) * Math.min(1, dt * 9);
+      if (!near(w.x, w.z)) return; const h = m.pick(w.x, w.z); if (h < 0 || (!ally && !R.seen(h))) return; const gy = Math.max(this.footY(w), 0) + 0.016; w.y = w.y === null ? gy : w.y + (gy - w.y) * Math.min(1, dt * 9);
       let x = w.x, z = w.z, r = w.r, y = w.y, tilt = 0; w.hit = 0;
       if (at && w.to && w.trip !== 2) {
         if (w.job || crew) { const q = crew ? 0 : Math.max(-1, Math.min(1, Math.sin(t * 0.45 + w.seed) * 3)) * 0.08, ca = Math.atan2(w.to.z - w.to.cz, w.to.x - w.to.cx); x += -Math.sin(ca) * q; z += Math.cos(ca) * q; r = Math.atan2(w.to.cx - x, w.to.cz - z); const v = w.wa > 0.02 ? 0 : Math.sin(t * 5 + w.seed); w.hit = Math.max(0, v); tilt = w.hit * 0.14; if (v > 0.93 && R.dist < 18) puff(x + Math.sin(r) * 0.14, y + 0.05, z + Math.cos(r) * 0.14, 0.016); }

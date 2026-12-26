@@ -6,11 +6,11 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
 float fb(vec2 p){return vn(p)*.55+vn(p*2.1+7.3)*.3+vn(p*4.7+3.1)*.15;}`;
 
 // o.tint: picture with the colour and the kind of every tile (biomes.js). Without it every tile keeps its own colour (showroom).
-// Kinds: 1 sand, 2 burnt land with fire in the cracks, 3 haunted soil, 4 old stones, 5 dry grass, 6 gold dust, 7 flower field, 8 bare rock, 9 trampled earth
-const MIX3 = `uniform highp sampler2D tint; uniform vec2 grid; uniform float t; vec3 gGlow; vec4 K1; vec4 K2; float K9;
+// Kinds: 1 sand, 2 burnt land with fire in the cracks, 3 haunted soil, 4 old stones, 5 dry grass, 6 gold dust, 7 flower field, 8 bare rock, 9 trampled earth, 10 oil swamp, 11 misty wood, 12 pink sand
+const MIX3 = `uniform highp sampler2D tint; uniform vec2 grid; uniform float t; vec3 gGlow; vec4 K1; vec4 K2; vec4 K3;
 void corner(int q,int r,float w,inout vec3 c){ r=clamp(r,0,int(grid.y)-1); int o=q+((r-(r&1))>>1); vec4 v=texelFetch(tint,ivec2(clamp(o,0,int(grid.x)-1),r),0); c+=v.rgb*w; int k=int(v.a+.5);
- if(k==1)K1.x+=w; else if(k==2)K1.y+=w; else if(k==3)K1.z+=w; else if(k==4)K1.w+=w; else if(k==5)K2.x+=w; else if(k==6)K2.y+=w; else if(k==7)K2.z+=w; else if(k==8)K2.w+=w; else if(k==9)K9+=w; }
-vec3 landColour(vec2 p){ p+=(vec2(vn(p*1.9),vn(p*1.9+31.7))-.5)*.62+(vec2(vn(p*6.),vn(p*6.+11.))-.5)*.14; float r=p.y/1.5,q=p.x/1.7320508-r*.5,a=fract(q),b=fract(r); int fq=int(floor(q)),fr=int(floor(r)); vec3 w,c=vec3(0.); K1=vec4(0.);K2=vec4(0.);K9=0.;
+ if(k==1)K1.x+=w; else if(k==2)K1.y+=w; else if(k==3)K1.z+=w; else if(k==4)K1.w+=w; else if(k==5)K2.x+=w; else if(k==6)K2.y+=w; else if(k==7)K2.z+=w; else if(k==8)K2.w+=w; else if(k==9)K3.x+=w; else if(k==10)K3.y+=w; else if(k==11)K3.z+=w; else if(k==12)K3.w+=w; }
+vec3 landColour(vec2 p){ p+=(vec2(vn(p*1.9),vn(p*1.9+31.7))-.5)*.62+(vec2(vn(p*6.),vn(p*6.+11.))-.5)*.14; float r=p.y/1.5,q=p.x/1.7320508-r*.5,a=fract(q),b=fract(r); int fq=int(floor(q)),fr=int(floor(r)); vec3 w,c=vec3(0.); K1=vec4(0.);K2=vec4(0.);K3=vec4(0.);
  bool lo=a+b<1.; w=lo?vec3(1.-a-b,a,b):vec3(a+b-1.,1.-a,1.-b); w=w*w*w; w/=w.x+w.y+w.z; if(lo){corner(fq,fr,w.x,c);corner(fq+1,fr,w.y,c);corner(fq,fr+1,w.z,c);}else{corner(fq+1,fr+1,w.x,c);corner(fq,fr+1,w.y,c);corner(fq+1,fr,w.z,c);} return c; }
 float crack(vec2 p){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.; for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ vec2 g=vec2(x,y),o=vec2(h21(i+g),h21(i+g+17.3)); float d=length(g+o-f); if(d<a){b=a;a=d;}else if(d<b)b=d; } return b-a; }
 float dots(vec2 p,float n,float r){ p*=n; vec2 i=floor(p); vec2 o=vec2(h21(i),h21(i+5.7))*.6+.2; return 1.-smoothstep(r*.7,r,length(fract(p)-o)); }`;
@@ -31,7 +31,10 @@ export function groundMaterial(o = null) {
         if(K2.y>.01){ lush=mix(lush,c*(.78+.5*b),K2.y); float g=dots(p,7.,.09)*far; lush=mix(lush,vec3(1.,.72,.12),K2.y*g); gGlow+=vec3(.7,.45,.05)*K2.y*g*smoothstep(.6,1.,sin(t*1.6+h21(floor(p*7.))*40.)); }
         if(K2.z>.01){ lush=mix(lush,c*(.85+.32*a),K2.z); float h=h21(floor(p*8.)+2.); vec3 fl=h<.35?vec3(1.,.42,.66):h<.65?vec3(1.,.95,.9):h<.85?vec3(1.,.82,.2):vec3(.6,.4,1.); lush=mix(lush,fl,K2.z*far*dots(p,8.,.13)*step(.38,b)); }
         if(K2.w>.01){ float k=crack(p*1.1+4.); lush=mix(lush,c*(.72+.42*b)*(.8+.2*smoothstep(.02,.12,k)),K2.w); lush=mix(lush,vec3(.86,.88,.9),K2.w*.55*smoothstep(.55,.75,a)); }
-        if(K9>.01) lush=mix(lush,c*(.6+.75*b)*(1.-.35*smoothstep(.55,.7,vn(p*4.))),K9);
+        if(K3.x>.01) lush=mix(lush,c*(.6+.75*b)*(1.-.35*smoothstep(.55,.7,vn(p*4.))),K3.x);
+        if(K3.y>.01){ lush=mix(lush,c*(.62+.7*b),K3.y); float q=fb(p*.85+5.), o=smoothstep(.5,.535,q)*K3.y; vec3 oil=vec3(.012,.01,.018); float sw=fb(p*1.7+vec2(t*.02,-t*.015)); oil+=(.5+.5*cos(6.283*(sw*2.6+vec3(0.,.33,.67))))*vec3(.075,.055,.1)*smoothstep(.46,.62,sw); oil+=vec3(.5,.52,.6)*smoothstep(.02,.0,abs(vn(p*2.6+vec2(t*.06,0.))-.62))*.35; lush=mix(lush,vec3(.10,.085,.06),smoothstep(.45,.5,q)*K3.y*.8); lush=mix(lush,oil,o); gGlow+=oil*o*.35; }
+        if(K3.z>.01){ lush=mix(lush,c*mix(vec3(.62,.74,.6),vec3(1.12,1.14,1.),smoothstep(.3,.7,b)),K3.z); float mi=smoothstep(.42,.72,fb(p*.5+vec2(t*.045,t*.02))); lush=mix(lush,vec3(.80,.88,.84),mi*.6*K3.z); }
+        if(K3.w>.01){ float rip=sin(p.x*8.+p.y*19.+fb(p*1.3)*9.); lush=mix(lush,c*(.95+.05*rip+.1*(a-.5)),K3.w); lush=mix(lush,vec3(1.,.55,.52),K3.w*.75*far*dots(p,5.,.06)); lush=mix(lush,vec3(1.),K3.w*.8*far*dots(p+3.7,4.1,.05)); }
         #ifdef RAMP
         lush=mix(lush,vec3(.396,.262,.112)*(.85+.3*d)*vColor.g,vColor.r); // worn path up a ramp
         #endif` : ''}

@@ -1,7 +1,7 @@
 // Menus, lobby, online rooms and match start.
 import { KINGDOM_IDS, PLAYER_COLORS, mapSizeFor, SIZES, sizeName, MAP_IDS, mapName, mapLine, BOSSES } from './data.js';
 import { T, setLang, applyPage } from './lang.js';
-import { generateMap, MAPV } from './hex.js';
+import { generateMap, MAPV, GAMEV } from './hex.js';
 import { Sim } from './sim.js';
 import { makeAI } from './ai.js';
 const SEATS = 16;
@@ -241,7 +241,8 @@ function kept() { try { const k = JSON.parse(localStorage.getItem(KEEP)); return
 function showResume() { $('btnResume').classList.toggle('hidden', !kept()); }
 window.addEventListener('pagehide', () => { if (game && !game.ended) keepHere(); });
 async function resume() {
-  const k = kept(); if (!k) { forget(); return; } const mine = k.info.players.findIndex(p => p.uid === uid); if (mine < 0) { forget(); return; }
+  const k = kept(); if (!k) { forget(); return; } if (k.info.v === 2) k.info.v = GAMEV; // same maps, so the match goes on in the new version
+  const mine = k.info.players.findIndex(p => p.uid === uid); if (mine < 0) { forget(); return; }
   if (!k.code) { isHost = true; online = false; startInfo = k.info; beginMatch(k.info, true, k.sim); return; }
   resuming = true; const N = await net(); isHost = false; online = true; lobby = null; lobbyText(); $('codeBox').classList.remove('hidden'); $('roomCode').textContent = k.code; $('btnStart').classList.add('hidden'); $('slots').innerHTML = '<p class="tiny">' + T('Looking for your battle…', 'Mencari pertempuran anda…') + '</p>'; show('lobby'); await startRoom(k.code, false);
   for (let i = 0; i < 16 && !game && resuming; i++) await new Promise(r => setTimeout(r, 500)); if (game || !resuming) { resuming = false; return; }
@@ -258,7 +259,7 @@ $('btnStart').onclick = () => {
   if (act.length < 2) return;
   const players = act.map((s, i) => ({ name: s.kind === 'ai' ? aiName(s.kingdom) : s.name, kingdom: s.kingdom, color: s.color, uid: s.uid, ai: s.kind === 'ai' ? s.ai : null, human: s.kind === 'human',
     team: lobby.teams === 'ffa' ? i : lobby.teams === '2' ? (s.idx % 2) : s.team }));
-  startInfo = { v: MAPV, seed: lobby.seed, map: lobby.map, size: lobby.size, players, win: lobby.win, boss: lobby.boss, night: lobby.night, crea: lobby.crea };
+  startInfo = { v: GAMEV, seed: lobby.seed, map: lobby.map, size: lobby.size, players, win: lobby.win, boss: lobby.boss, night: lobby.night, crea: lobby.crea };
   if (online && room) room.send('start', startInfo);
   beginMatch(startInfo, true);
 };
@@ -268,7 +269,7 @@ function clientStart(p) {
   resuming = false; startInfo = p; beginMatch(p, false);
 }
 function beginMatch(info, host, data = null) {
-  if ((info.v || 1) !== MAPV) { alert(T('A new version of the game is out. Everybody must refresh the page.', 'Versi baharu permainan sudah ada. Semua orang perlu muat semula halaman.')); location.reload(); return; }
+  if ((info.v || 1) !== GAMEV) { alert(T('A new version of the game is out. Everybody must refresh the page.', 'Versi baharu permainan sudah ada. Semua orang perlu muat semula halaman.')); location.reload(); return; }
   const meIdx = info.players.findIndex(p => p.uid === uid);
   if (meIdx < 0) { alert(T('This battle started without you.', 'Pertempuran ini bermula tanpa anda.')); quitToMenu(); return; }
   closeColours(); for (const s of ['menu', 'lobby', 'how', 'nations']) $(s).classList.add('hidden');

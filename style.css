@@ -412,3 +412,7 @@ body.panel-open #actions,body.panel-open #tools{display:none}
 @media (max-height:500px) and (orientation:landscape){.rs{line-height:1.05;padding:0 2px}}
 @media (max-width:560px){.rs{padding:0 1px}.rs small{font-size:8px}}
 .cards .card.res4{flex-basis:196px}.card.res4 .d{-webkit-line-clamp:5}
+
+.toast.go{pointer-events:auto;cursor:pointer}
+#mapBox.hot,.unfold.hot{border-color:#ff3a2a;animation:hot .7s ease-in-out infinite alternate}@keyframes hot{from{box-shadow:0 0 0 1px rgba(255,42,26,.5)}to{box-shadow:0 0 0 3px #ff2a1a,0 0 16px rgba(255,42,26,.8)}}
+@media (prefers-reduced-motion:reduce){#mapBox.hot,.unfold.hot{animation:none;box-shadow:0 0 0 3px #ff2a1a}}

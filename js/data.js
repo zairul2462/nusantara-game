@@ -56,6 +56,9 @@ export const UNITS = {
   dragon:  { cls: 'dragon', hp: 420, atk: 11, range: 2, speed: 1.0, sight: 4, pop: 8, cost: { food: 400, gold: 400 }, time: 35, at: 'l_naga', maxSquad: 1, over: true },
   golem:   { cls: 'golem', hp: 460, atk: 10, range: 1, speed: 0.55, sight: 2, pop: 7, cost: { food: 200, wood: 250, gold: 100 }, time: 30, at: 'l_batu', maxSquad: 1, bldMult: 3 },
   tiger:   { cls: 'tiger', hp: 24, atk: 2.4, range: 1, speed: 1.4, sight: 3, pop: 2, cost: { food: 45, gold: 10 }, time: 3, at: 'l_rimau', maxSquad: 25 },
+  minyak:  { cls: 'minyak', hp: 32, atk: 2.8, range: 1, speed: 1.3, sight: 3, pop: 3, cost: { food: 60, gold: 50 }, time: 6, at: 'l_minyak', maxSquad: 3, scare: 2, stealth: 'night', arrowDodge: 0.5 }, // black oil: nobody sees him in the dark, arrows slide off
+  galah:   { cls: 'galah', hp: 330, atk: 9, range: 1, speed: 1.05, sight: 5, pop: 7, cost: { food: 250, wood: 200, gold: 100 }, time: 28, at: 'l_galah', maxSquad: 1, over: true, climb: true }, // so tall that walls and cliffs are only a step
+  duyung:  { cls: 'duyung', hp: 60, atk: 3, range: 1, speed: 1.5, sight: 3, pop: 2, cost: { food: 60, gold: 40 }, time: 5, at: 'l_duyung', maxSquad: 4, naval: true }, // lives in the sea, pulls boats and ships down
   ogre:    { cls: 'ogre', hp: 320, atk: 9, range: 1, speed: 0.8, sight: 2, pop: 0, cost: {}, time: 0, maxSquad: 1 },
   elf:     { cls: 'archer', hp: 9, atk: 1, range: 2, speed: 0.9, sight: 3, pop: 0, cost: {}, time: 0 },
   // the three bosses, see BOSSES. They never leave their place
@@ -67,16 +70,16 @@ export const UNITS = {
 export const MAX_SQUAD = 50; // men on one tile
 // soldiers who can march together in one army, and how much room one takes. From the front row to the back row
 // creatures are big: 5 Pontianak and 2 dragons fill a tile (49 of 50), or 3 stone giants, or 4 dragons
-export const MIX = { hero: 1, golem: 15, spear: 1, sword: 1, pirate: 1, tiger: 2, cavalry: 1, ponti: 5, dragon: 12, archer: 1, siege: 5 };
+export const MIX = { hero: 1, golem: 15, spear: 1, sword: 1, pirate: 1, tiger: 2, cavalry: 1, ponti: 5, minyak: 5, galah: 12, dragon: 12, archer: 1, siege: 5 };
 export const rear = t => UNITS[t].range >= 2 && t !== 'dragon'; // who stands behind the front row
 // how many creatures you may have for each wild place you hold (times the number chosen before the match, 0 = no limit)
-export const PLACE = { dragon: 1, golem: 1, ponti: 3 };
+export const PLACE = { dragon: 1, golem: 1, ponti: 3, minyak: 3, galah: 1, duyung: 4 };
 export const creatureMax = (u, places, per) => !PLACE[u] || !per ? Infinity : places * PLACE[u] * per;
 export const TEAM = { back: 0.25, atk: 1.2, need: 5 }; // men behind a front row are hit much less; at least 5 in front and 5 behind: +20% attack
 export const LEAD = { atk: 1.25, sad: 0.8, time: 20, hit: 1.7 }; // a hero in front makes the army braver; when the hero falls it loses heart for a while
-export const MIX_ICON = { hero: '⭐', spear: '🔱', sword: '⚔️', pirate: '🏴‍☠️', tiger: '🐅', cavalry: '🐎', archer: '🏹', siege: '💣', ponti: '👻', dragon: '🐉', golem: '🗿' };
+export const MIX_ICON = { hero: '⭐', spear: '🔱', sword: '⚔️', pirate: '🏴‍☠️', tiger: '🐅', cavalry: '🐎', archer: '🏹', siege: '💣', ponti: '👻', minyak: '🛢️', galah: '🎋', duyung: '🧜', dragon: '🐉', golem: '🗿' };
 export const BOAT_CAP = 4;
-export const SQUAD_TYPES = ['sword', 'spear', 'archer', 'cavalry', 'siege', 'ship', 'scout', 'hero', 'mecha', 'boat', 'wagon', 'shaman', 'ghost', 'pirate', 'ponti', 'dragon', 'golem', 'tiger'];
+export const SQUAD_TYPES = ['sword', 'spear', 'archer', 'cavalry', 'siege', 'ship', 'scout', 'hero', 'mecha', 'boat', 'wagon', 'shaman', 'ghost', 'pirate', 'ponti', 'dragon', 'golem', 'tiger', 'minyak', 'galah', 'duyung'];
 
 // attacker cls -> defender cls -> multiplier
 export function counterMult(a, d = '') {
@@ -85,6 +88,7 @@ export function counterMult(a, d = '') {
   if (a === 'archer' && d === 'spear') return 2;
   if (a === 'shaman' && d === 'ghost') return 3;
   if (a === 'tiger' && d === 'archer') return 1.6;
+  if (a === 'duyung' && (d === 'ship' || d === 'boat')) return 2;
   if (a === 'siege') return d.startsWith('b_') ? 1 : 0.4; // vs units
   return 1;
 }
@@ -124,6 +128,9 @@ export const BUILDINGS = {
   l_rimau:  { name: 'Gua Harimau Jadian', en: 'Weretiger cave', lair: true, hp: 100, cost: {}, time: 1, on: [], passive: { food: 1.0 } },
   l_emas:   { name: 'Harta Gergasi', en: 'Giant\'s treasure', lair: true, hp: 100, cost: {}, time: 1, on: [], passive: { gold: 2.0 } },
   l_bunian: { name: 'Kampung Bunian', en: 'Hidden village', lair: true, hp: 100, cost: {}, time: 1, on: [], boon: 0.1 },
+  l_minyak: { name: 'Lubuk Minyak', en: 'Black oil pool', lair: true, hp: 100, cost: {}, time: 1, on: [], passive: { gold: 0.6, iron: 0.3 } },
+  l_galah:  { name: 'Rumah Hantu Galah', en: 'House on stilts', lair: true, hp: 100, cost: {}, time: 1, on: [], passive: { wood: 1.0 } },
+  l_duyung: { name: 'Gua Duyung', en: 'Mermaid grotto', lair: true, hp: 100, cost: {}, time: 1, on: [], passive: { food: 0.8, gold: 0.3 } },
   tiang:    { name: 'Tiang Penangkal', en: 'Ward post', hp: 250, cost: { wood: 60, gold: 25 }, time: 8, sight: 2, on: ['plains', 'hills'], minAge: 1, ward: 2, light: 3 },
   wonder:   { name: 'Keajaiban Agung', en: 'Wonder', hp: 3000, cost: { food: 800, wood: 800, gold: 950, iron: 280 }, time: 90, pop: 20, on: ['plains'], req: { sci: 2 }, minAge: 2, max: 1 },
 };
@@ -157,6 +164,9 @@ const BLD_USE = {
   l_rimau: ['Makes food and trains weretigers, fast hunters of archers.', 'Hasilkan makanan dan latih harimau jadian, pemburu pemanah yang laju.'],
   l_emas: ['Makes a lot of gold.', 'Hasilkan banyak emas.'],
   l_bunian: ['All work gives 10% more, and your soldiers heal while they rest.', 'Semua hasil 10% lebih, dan askar anda sembuh semasa berehat.'],
+  l_minyak: ['Makes gold and iron and calls Orang Minyak, whom nobody sees at night.', 'Hasilkan emas dan besi, dan panggil Orang Minyak yang tidak kelihatan pada waktu malam.'],
+  l_galah: ['Makes wood and calls Hantu Galah, who steps over walls and cliffs.', 'Hasilkan kayu dan panggil Hantu Galah yang melangkah tembok dan tebing.'],
+  l_duyung: ['Makes food and gold and calls mermaids, who pull boats down.', 'Hasilkan makanan dan emas, dan panggil duyung yang menarik bot ke dasar.'],
   wonder: ['The great wonder. Homes for 20 more people.', 'Keajaiban agung. Rumah untuk 20 orang lagi.'],
 };
 const BLD_WHERE = { jeti: ['Beside water.', 'Di tepi air.'], pelabuhan: ['Beside water.', 'Di tepi air.'], kayu: ['In a forest.', 'Di hutan.'], emas: ['On a gold hill.', 'Di bukit emas.'], besi: ['On an iron hill.', 'Di bukit besi.'], kota: ['A wagon drives there.', 'Gerabak pergi ke sana.'], kubu: ['On the grid lines.', 'Di garisan petak.'], pos: ['Near the edge of your land.', 'Dekat tepi tanah anda.'] };
@@ -175,7 +185,7 @@ export const BUILD_ORDER = ['rumah', 'sawah', 'kayu', 'emas', 'jeti', 'balai', '
 export function joinsQueue(kingdom, len, lastU, lastN, u, n) { if (len < 2 || lastU !== u) return false; const st = u === 'rakyat' ? {} : unitStats(kingdom, u); return !st.max && lastN + n <= Math.min(5, st.maxSquad || 5); }
 // what each building trains
 export const TRAINS = {
-  istana: ['rakyat', 'scout'], mistik: ['shaman', 'hero'], l_lanun: ['pirate'], l_pokok: ['ponti'], l_naga: ['dragon'], l_batu: ['golem'], l_rimau: ['tiger'], kota: ['rakyat'], berek: ['sword', 'spear'], panah: ['archer'],
+  istana: ['rakyat', 'scout'], mistik: ['shaman', 'hero'], l_lanun: ['pirate'], l_pokok: ['ponti'], l_naga: ['dragon'], l_batu: ['golem'], l_rimau: ['tiger'], l_minyak: ['minyak'], l_galah: ['galah'], l_duyung: ['duyung'], kota: ['rakyat'], berek: ['sword', 'spear'], panah: ['archer'],
   kandang: ['cavalry'], pandai: ['siege', 'mecha'], jeti: ['boat'], pelabuhan: ['boat', 'ship'],
 };
 export const RAKYAT = { cost: { food: 30 }, time: 2.5, pop: 1 };
@@ -212,7 +222,7 @@ export function researchCost(level) { // level being researched: 1..3
 export function researchTime(level) { return 15 + 10 * level; }
 
 // ---------- kingdoms ----------
-const UNIT_N = { sword: ['Swordsmen', 'Askar pedang'], spear: ['Spearmen', 'Askar tombak'], archer: ['Archers', 'Pemanah'], cavalry: ['Cavalry', 'Askar berkuda'], siege: ['Siege', 'Jentera kepung'], ship: ['Warship', 'Kapal perang'], scout: ['Scout', 'Peninjau'], boat: ['Transport boat', 'Bot pengangkut'], wagon: ['Town wagon', 'Gerabak kota'], hero: ['Hero', 'Wira'], mecha: ['Giant robot', 'Robot gergasi'], shaman: ['Shaman', 'Bomoh'], ghost: ['Ghost', 'Hantu'], rakyat: ['Villager', 'Rakyat'], pirate: ['Pirates', 'Lanun'], ponti: ['Pontianak', 'Pontianak'], dragon: ['Dragon', 'Naga'], golem: ['Stone giant', 'Gergasi batu'], tiger: ['Weretigers', 'Harimau jadian'], ogre: ['Giant', 'Gergasi'], elf: ['Bunian archers', 'Pemanah bunian'], b_garuda: ['Garuda', 'Garuda'], b_laut: ['Sea monster', 'Raksasa Laut'], b_ogre: ['Ogre king', 'Raja Gergasi'] };
+const UNIT_N = { sword: ['Swordsmen', 'Askar pedang'], spear: ['Spearmen', 'Askar tombak'], archer: ['Archers', 'Pemanah'], cavalry: ['Cavalry', 'Askar berkuda'], siege: ['Siege', 'Jentera kepung'], ship: ['Warship', 'Kapal perang'], scout: ['Scout', 'Peninjau'], boat: ['Transport boat', 'Bot pengangkut'], wagon: ['Town wagon', 'Gerabak kota'], hero: ['Hero', 'Wira'], mecha: ['Giant robot', 'Robot gergasi'], shaman: ['Shaman', 'Bomoh'], ghost: ['Ghost', 'Hantu'], rakyat: ['Villager', 'Rakyat'], pirate: ['Pirates', 'Lanun'], ponti: ['Pontianak', 'Pontianak'], dragon: ['Dragon', 'Naga'], golem: ['Stone giant', 'Gergasi batu'], tiger: ['Weretigers', 'Harimau jadian'], minyak: ['Orang Minyak', 'Orang Minyak'], galah: ['Hantu Galah', 'Hantu Galah'], duyung: ['Mermaids', 'Duyung'], ogre: ['Giant', 'Gergasi'], elf: ['Bunian archers', 'Pemanah bunian'], b_garuda: ['Garuda', 'Garuda'], b_laut: ['Sea monster', 'Raksasa Laut'], b_ogre: ['Ogre king', 'Raja Gergasi'] };
 // the army changes its name (and its look, see units.js) in every age
 const ERA = {
   melaka: { sword: [['Silat warriors', 'Pendekar silat'], ['Keris guard', 'Pengawal keris'], ['Keris riflemen', 'Askar senapang keris'], ['Sun keris troopers', 'Pendekar keris suria']], cavalry: [['Keris riders', 'Penunggang keris'], ['Royal keris riders', 'Penunggang diraja'], ['Harimau tank', 'Kereta kebal Harimau'], ['Garuda hover tank', 'Kereta kebal Garuda']], archer: [['Archers', 'Pemanah'], ['Royal archers', 'Pemanah diraja'], ['Sharpshooters', 'Penembak tepat'], ['Ray snipers', 'Penembak sinar']], spear: [['Spearmen', 'Askar tombak'], ['Royal spearmen', 'Tombak diraja'], ['Bayonet line', 'Askar bayonet'], ['Light spears', 'Tombak cahaya']], siege: [['Stone thrower', 'Pelontar batu'], ['Swivel cannon', 'Lela rentaka'], ['Steam cannon', 'Meriam wap'], ['Solar walker', 'Jentera suria']] },
@@ -276,16 +286,23 @@ export const LAIRS = {
   l_naga: { icon: '🐉', guard: ['dragon', 1], prize: { gold: 200, food: 200 }, most: 2 },
   l_batu: { icon: '🗿', guard: ['golem', 1], prize: { iron: 100 } },
   l_rimau: { icon: '🐅', guard: ['tiger', 6], prize: { food: 200 } },
+  l_minyak: { icon: '🛢️', guard: ['minyak', 3], prize: { gold: 120, iron: 60 } },
+  l_galah: { icon: '🎋', guard: ['galah', 1], prize: { wood: 200 }, most: 2 },
+  l_duyung: { icon: '🧜', guard: ['duyung', 3], prize: { food: 150, gold: 80 }, sea: true, most: 2 },
   l_emas: { icon: '💎', guard: ['ogre', 1], prize: { gold: 250 } },
   l_bunian: { icon: '🌸', guard: ['elf', 10], prize: { food: 100, wood: 150 } },
 };
 // ---------- bosses ----------
 // All three wake at the same time. Whoever lands the last blow has the power for the rest of the match, nobody loses one. Each use needs a rest.
 export const BOSSES = {
-  garuda: { r: 1, unit: 'b_garuda', icon: '🦅', power: '☄️', place: ['on the high mountain', 'di gunung tinggi'], strike: ['Meteor strike', 'Hujan Meteor'], line: ['You aim it. Small circle, very hot: burns soldiers and buildings. A palace or town loses half.', 'Anda sasarkan. Bulatan kecil, sangat panas: membakar askar dan bangunan. Istana atau kota hilang separuh.'] },
-  laut: { r: 2, unit: 'b_laut', icon: '🐙', power: '🌀', place: ['on the island in the ocean', 'di pulau tengah laut'], strike: ['Hurricane', 'Taufan'], line: ['You aim it. Destroys up to 5 buildings in the circle. A palace or town loses half.', 'Anda sasarkan. Musnahkan hingga 5 bangunan dalam bulatan. Istana atau kota hilang separuh.'] },
-  ogre: { r: 3, unit: 'b_ogre', icon: '👹', power: '💥', place: ['in the deep pit', 'di dalam lubang besar'], strike: ['Earthquake', 'Gempa Bumi'], line: ['You aim it. Big circle: breaks walls and towers, and work stops for 30 seconds. A palace or town loses half.', 'Anda sasarkan. Bulatan besar: tembok dan menara roboh, kerja henti 30 saat. Istana atau kota hilang separuh.'] },
+  garuda: { r: 1, unit: 'b_garuda', icon: '🦅', power: '☄️', place: ['on the high mountain', 'di gunung tinggi'], strike: ['Meteor strike', 'Hujan Meteor'], line: ['You aim it. Small circle, very hot. Every house and small building in it is gone, barracks and other strong buildings lose 60%, a palace or town loses half. Soldiers lose 60%.', 'Anda sasarkan. Bulatan kecil, sangat panas. Semua rumah dan bangunan kecil musnah, berek dan bangunan kukuh lain hilang 60%, istana atau kota hilang separuh. Askar hilang 60%.'] },
+  laut: { r: 2, unit: 'b_laut', icon: '🐙', power: '🌀', place: ['on the island in the ocean', 'di pulau tengah laut'], strike: ['Hurricane', 'Taufan'], line: ['You aim it. Blows away up to 8 houses and small buildings in the circle. Strong buildings lose 40%, a palace or town loses half. Soldiers lose 30%.', 'Anda sasarkan. Menerbangkan hingga 8 rumah dan bangunan kecil dalam bulatan. Bangunan kukuh hilang 40%, istana atau kota hilang separuh. Askar hilang 30%.'] },
+  ogre: { r: 3, unit: 'b_ogre', icon: '👹', power: '💥', place: ['in the deep pit', 'di dalam lubang besar'], strike: ['Earthquake', 'Gempa Bumi'], line: ['You aim it. Big circle. All walls and towers and up to 5 houses fall, other buildings lose 30%, a palace or town loses half. Work stops for 30 seconds.', 'Anda sasarkan. Bulatan besar. Semua tembok dan menara serta hingga 5 rumah roboh, bangunan lain hilang 30%, istana atau kota hilang separuh. Kerja henti 30 saat.'] },
 };
+// what a great power does. men: share of the soldiers, small: how many houses and other small buildings fall (the closest first), strong: share of the strong buildings, stop: seconds without work
+export const POWER = { garuda: { men: 0.6, small: 99, strong: 0.6 }, laut: { men: 0.3, small: 8, strong: 0.4 }, ogre: { men: 0.15, small: 5, strong: 0.3, walls: true, stop: 30 } };
+const STRONG = new Set(['balai', 'berek', 'panah', 'kandang', 'pandai', 'pelabuhan', 'mistik', 'wonder']); // everything else that is not a palace or a town is small
+export const isStrong = t => STRONG.has(t);
 export const BOSS_IDS = Object.keys(BOSSES), BOSS = { at: 10, again: 120, cool: 180, warn: 5, prize: { gold: 500, food: 300, iron: 300 }, half: 0.5 }; // at: minutes. again: seconds until a beaten boss comes back. cool: seconds until a used power is ready again
 export const bossOf = k => { const b = BOSSES[k]; return { ...b, name: P(UNIT_N[b.unit]), place: P(b.place), strike: P(b.strike), line: P(b.line) }; };
 export const isBoss = u => !!(UNITS[u] && UNITS[u].boss);
@@ -296,14 +313,14 @@ export const isDark = t => nightAt(t) > 0.5, nightNo = t => Math.floor(t / (DAY 
 // how far somebody sees: one tile less in the dark, but buildings with torches (light) keep their circle
 export const sightOf = (d, dark) => dark ? d.light || Math.max(1, (d.sight || 2) - 1) : d.sight || 2;
 // who is stronger in the dark. all: every soldier of that nation
-export const NIGHT_FX = { ghost: { atk: 1.3, def: 0.7, spd: 1.2 }, ponti: { atk: 1.3, def: 0.7, spd: 1.2 }, japan: { hero: { atk: 1.4, def: 0.8, spd: 1.15 } }, daiviet: { all: { atk: 1.15, def: 1, spd: 1 } } };
+export const NIGHT_FX = { ghost: { atk: 1.3, def: 0.7, spd: 1.2 }, ponti: { atk: 1.3, def: 0.7, spd: 1.2 }, minyak: { atk: 1.2, def: 0.8, spd: 1.25 }, japan: { hero: { atk: 1.4, def: 0.8, spd: 1.15 } }, daiviet: { all: { atk: 1.15, def: 1, spd: 1 } } };
 export const nightFx = (kingdom, type) => NIGHT_FX[type] || (NIGHT_FX[kingdom] || {})[type] || (NIGHT_FX[kingdom] || {}).all || null;
 export const MOON = { warn: 30, wait: 4 }; // one full moon in a match: ghosts cost no Spirit. wait: seconds between two free calls
 const RELIC = { melaka: ['Taming Sari keris', 'Keris Taming Sari'], ayutthaya: ['Sword of Naresuan', 'Pedang Naresuan'], japan: ['Muramasa blade', 'Pedang Muramasa'] };
 export const relicName = k => P(RELIC[k] || RELIC.melaka), RELIC_FX = { atk: 1.6, def: 0.6 };
-export const TRADER = { first: 240, stay: 90, again: 210, offers: [['tiger', 6, 260], ['ponti', 3, 280], ['pirate', 14, 240], ['golem', 1, 420], ['dragon', 1, 600]] };
+export const TRADER = { first: 240, stay: 90, again: 210, offers: [['tiger', 6, 260], ['ponti', 3, 280], ['pirate', 14, 240], ['golem', 1, 420], ['minyak', 3, 260], ['galah', 1, 420], ['dragon', 1, 600]] };
 // names of the lands around the wild places
-const PLACE_N = { l_lanun: ['Pirate beach', 'Pantai Lanun'], l_pokok: ['Haunted wood', 'Hutan Berhantu'], l_naga: ['Burnt land of the dragon', 'Tanah Hangus Naga'], l_batu: ['Valley of the stone giant', 'Lembah Gergasi Batu'], l_rimau: ['Tiger bamboo', 'Rimba Buluh Harimau'], l_emas: ['Land of gold', 'Bumi Emas'], l_bunian: ['Hidden village', 'Kampung Bunian'] };
+const PLACE_N = { l_lanun: ['Pirate beach', 'Pantai Lanun'], l_pokok: ['Haunted wood', 'Hutan Berhantu'], l_naga: ['Burnt land of the dragon', 'Tanah Hangus Naga'], l_batu: ['Valley of the stone giant', 'Lembah Gergasi Batu'], l_rimau: ['Tiger bamboo', 'Rimba Buluh Harimau'], l_minyak: ['Black oil swamp', 'Paya Minyak Hitam'], l_galah: ['Misty bamboo', 'Buluh Berkabus'], l_duyung: ['Coral lagoon', 'Lagun Karang'], l_emas: ['Land of gold', 'Bumi Emas'], l_bunian: ['Hidden village', 'Kampung Bunian'] };
 export const placeName = t => PLACE_N[t] ? P(PLACE_N[t]) : '';
 export const LAIR_IDS = Object.keys(LAIRS), LAIR_TAKE = 5; // seconds to stand beside it
 export const isLair = t => !!LAIRS[t];
