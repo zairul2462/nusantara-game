@@ -1,7 +1,8 @@
 // Painted ground, water and shore foam. All made in small shaders, so there is nothing to download.
 import * as THREE from 'three';
 
-const NOISE = `float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+// h21: a random number for a grid point. Whole numbers only: with fractions some phones got another number for the same point in the next square, and the ground looked cut into squares
+const NOISE = `float h21(vec2 p){uvec2 q=uvec2(ivec2(floor(p+.5)))*uvec2(1597334673u,3812015801u);highp uint h=(q.x^q.y)*1597334673u;h=(h^(h>>15u))*2246822519u;return float(h>>12u)*9.5367431640625e-7;}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){return vn(p)*.55+vn(p*2.1+7.3)*.3+vn(p*4.7+3.1)*.15;}`;
 

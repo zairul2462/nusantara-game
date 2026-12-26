@@ -1,4 +1,5 @@
 // three.js view of the match: terrain, fog, borders, buildings, squads, labels, effects.
+import { Edges } from './edges.js';
 import * as THREE from 'three';
 import { buildingGeometry, unitGeometry, decoGeometry } from './models.js';
 import { makes, crewMax, RESEARCH_IDS, MIX, MIX_ICON, BUILDINGS, UNITS, AGE_PROD_MULT, BOAT_CAP, unitStats, MAGIC, LAIRS, isLair, reachOf, BOSSES, BOSS_IDS, isBoss, nightAt, isDark, sightOf } from './data.js';
@@ -98,7 +99,7 @@ export class Renderer {
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     this.scene.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x2a3a14, transparent: true, opacity: 0.13 })));
     this.makeSeaGrid(); this.makeEdge();
-    this.makeRamps();
+    this.makeRamps(); this.edges = new Edges(m, this.scene);
     // fog clouds
     this.makeClouds(n);
     // camera start
@@ -197,7 +198,7 @@ export class Renderer {
         const [xn, zn] = m.world(j); const a = Math.atan2(zn - z, xn - x);
         const a1 = a - Math.PI / 6, a2 = a + Math.PI / 6;
         const p1 = [x + Math.cos(a1), z + Math.sin(a1)], p2 = [x + Math.cos(a2), z + Math.sin(a2)];
-        const q1 = [x + Math.cos(a1) * 0.9, z + Math.sin(a1) * 0.9], q2 = [x + Math.cos(a2) * 0.9, z + Math.sin(a2) * 0.9];
+        const q1 = [x + Math.cos(a1) * 0.85, z + Math.sin(a1) * 0.85], q2 = [x + Math.cos(a2) * 0.85, z + Math.sin(a2) * 0.85];
         pos.push(p1[0], y, p1[1], p2[0], y, p2[1], q2[0], y, q2[1], p1[0], y, p1[1], q2[0], y, q2[1], q1[0], y, q1[1]);
         for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
       }
@@ -776,7 +777,7 @@ export class Renderer {
   frame(dt, groupOf) {
     this.time += dt; clock.value = this.time % 3600; const now = performance.now();
     if (this.yawGoal !== null) { const d = this.yawGoal - this.yaw; if (Math.abs(d) < 0.002) { this.yaw = this.yawGoal; this.yawGoal = null; } else this.yaw += d * Math.min(1, dt * 9); }
-    this.shake *= Math.exp(-dt * 1.7); this.updateCamera(); this.layoutSquads(dt, now); this.stepWorld(dt, now); this.stepSea(this.time); this.stepFx(dt); if (this.snap) { this.stepBattle(dt); this.drawRally(); this.drawHot(); } this.FX.step(dt); this.life.frame(dt); this.clock.value = this.time;
+    this.shake *= Math.exp(-dt * 1.7); this.updateCamera(); this.layoutSquads(dt, now); this.stepWorld(dt, now); this.stepSea(this.time); this.stepFx(dt); if (this.snap) { this.stepBattle(dt); this.drawRally(); this.drawHot(); } this.edges.step(dt, this.selected.size > 0, this.time, this.dark || 0); this.FX.step(dt); this.life.frame(dt); this.clock.value = this.time;
     this.cullBuildings(); this.followSun(dt);
     this.r.render(this.scene, this.cam);
     this.drawLabels(groupOf);
